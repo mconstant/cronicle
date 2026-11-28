@@ -1,6 +1,16 @@
 import XCTest
 
 final class WatchFlowTests: XCTestCase {
+    func testAmbientCaptureProofStartsIdle() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_AMBIENT_CAPTURE_PROOF"] = "1"
+        app.launch()
+
+        XCTAssertTrue(app.buttons["Start capture"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Watch mic recording"].exists)
+        XCTAssertFalse(app.buttons["Stop"].exists)
+    }
+
     func testFocusBriefStartsNextTask() {
         let app = XCUIApplication()
         app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
