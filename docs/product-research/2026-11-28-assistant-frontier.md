@@ -1,5 +1,9 @@
 # Research journal — 2026-11-28 — Assistant frontier
 
+> Terminology update: Assistant Mode and Silent Assistant are the current
+> names for Helper Mode and Silent Helper. This entry preserves the terms
+> used in the original discussion.
+
 ## Scope and evidence
 
 A primary-source desk review of adjacent assistants, capture hardware, and
