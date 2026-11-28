@@ -8,6 +8,8 @@ struct AmbientSessionView: View {
     @AppStorage("cronicle.ambient.endpoint") private var endpoint = ""
     @StateObject private var capture = AmbientCapture()
     @State private var code = ""
+    @State private var storedCode: String?
+    @State private var rememberCode = true
     @State private var batch: [AmbientProposal]?
     @State private var sending: Task<Void, Never>?
     @State private var error: String?
@@ -17,6 +19,10 @@ struct AmbientSessionView: View {
             if let batch {
                 AmbientReview(proposals: batch, save: save) { dismiss() }
                     .navigationTitle("Review")
+                    .alert("Access code wasn’t saved", isPresented: Binding(
+                        get: { error != nil },
+                        set: { if !$0 { error = nil } }
+                    )) { Button("OK", role: .cancel) {} }
             } else {
                 List {
                     if let error { Text(error).foregroundStyle(.secondary) }
@@ -29,6 +35,11 @@ struct AmbientSessionView: View {
                 }
                 .navigationTitle("Ambient Assistant")
             }
+        }
+        .onAppear { loadSavedCode() }
+        .onChange(of: endpoint) { _, _ in
+            code = ""
+            loadSavedCode()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { capture.reconcile() }
@@ -81,7 +92,17 @@ struct AmbientSessionView: View {
             Label("Recording ready", systemImage: "mic.slash")
             Section("Process recording") {
                 TextField("HTTPS service URL", text: $endpoint)
-                SecureField("Access code", text: $code)
+                if storedCode != nil {
+                    Button("Forget saved code", role: .destructive) {
+                        if let address = AmbientProcessor.destination(endpoint) {
+                            AmbientCredentials.remove(for: address)
+                            loadSavedCode()
+                        }
+                    }
+                } else {
+                    SecureField("Access code", text: $code)
+                    Toggle("Remember code", isOn: $rememberCode)
+                }
                 if let host = AmbientProcessor.destination(endpoint)?.host {
                     Text("Send this clip to \(host) for task suggestions.")
                         .font(.caption2)
@@ -92,19 +113,29 @@ struct AmbientSessionView: View {
         }
     }
 
+    private func loadSavedCode() {
+        storedCode = AmbientProcessor.destination(endpoint).flatMap { AmbientCredentials.read(for: $0) }
+    }
+
     private func process() {
         guard sending == nil, let file = capture.recordedFile else { return }
         guard let url = AmbientProcessor.destination(endpoint) else {
             error = AmbientProcessorError.invalidURL.localizedDescription
             return
         }
+        let token = storedCode ?? code
+        let shouldRemember = storedCode == nil && rememberCode
         error = nil
         sending = Task { @MainActor in
             do {
-                let proposals = try await AmbientProcessor.propose(file: file, endpoint: url, token: code)
+                let proposals = try await AmbientProcessor.propose(file: file, endpoint: url, token: token)
                 guard !Task.isCancelled else { return }
+                let rememberFailed = shouldRemember && !AmbientCredentials.save(token, for: url)
                 code = ""
                 capture.discard()
+                if rememberFailed {
+                    error = "The Watch couldn’t remember the access code."
+                }
                 batch = proposals
             } catch {
                 guard !Task.isCancelled else { return }

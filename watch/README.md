@@ -24,7 +24,7 @@ separate. Syncing and reminders require further work.
 
 Open **Ambient** on the Watch and tap **Start listening** to record an
 explicit session of up to five minutes with the Watch microphone. Stop
-the recording, enter your gateway address and access code, then tap
+the recording, enter your gateway address and access code on first use, then tap
 **Send for review**. Turn the Digital Crown or tap the arrows to browse
 the resulting proposals. Approve or skip each one. Closing review leaves
 unreviewed items unapplied. Approval can add or complete a Watch task.
@@ -53,8 +53,9 @@ with a certificate trusted by the Watch, a two-megabyte request limit,
 and access controls appropriate for a single tester. Route only
 `POST /ambient` to the loopback gateway. The Watch needs the full
 `https://your-host.example/ambient` URL and gateway access code. Keep the
-OpenAI key on the server. The address stays in Watch settings and the
-access code stays in the current session.
+OpenAI key on the server. The address stays in Watch settings. If you choose **Remember code**,
+the Watch saves the verified code in its Keychain for that address.
+Choose **Forget saved code** to remove it.
 
 The gateway sends the audio to OpenAI file transcription and sends the
 transcript to a text model to propose changes. It holds request content
