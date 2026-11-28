@@ -12,7 +12,7 @@ grep -Fq 'Conversational tier. State is in this chat' <<< "$chat"
 grep -Fq 'Independent Human Work' <<< "$chat"
 if grep -Eq 'docker run|ghcr\.io' <<< "$chat"; then exit 1; fi
 for prompt in "$chat" "$standard" "$developer"; do
-    grep -Fq 'Helper Mode and Ambient Mode are for real-time voice chats.' <<< "$(tr '\n' ' ' <<< "$prompt")"
+    grep -Fq 'Assistant Mode and Ambient Mode are for real-time voice chats.' <<< "$(tr '\n' ' ' <<< "$prompt")"
 done
 for prompt in "$standard" "$developer"; do
     grep -Fq "$skill/skills/cronicle/SKILL.md" <<< "$prompt"
@@ -20,7 +20,7 @@ for prompt in "$standard" "$developer"; do
     grep -Fq 'cronicle-data:/data' <<< "$prompt"
     grep -Fq 'Verify Docker setup' <<< "$prompt"
     grep -Fq 'docker exec cronicle cronicle status' <<< "$prompt"
-    grep -Fq 'Silent Helper' <<< "$prompt"
+    grep -Fq 'Silent Assistant' <<< "$prompt"
 done
 grep -Fq 'Enable Developer Mode' <<< "$developer"
 for prompt in "$chat" "$developer"; do
@@ -29,3 +29,7 @@ for prompt in "$chat" "$developer"; do
     grep -Fq 'publication authorization' <<< "$(tr '\n' ' ' <<< "$prompt")"
 done
 if bash scripts/release-notes.sh v1.0.0 "$skill" latest >/dev/null 2>&1; then exit 1; fi
+
+grep -Fq 'Enter Helper Mode' <<< "$chat"
+grep -Fq 'Silent Assistant' <<< "$chat"
+grep -Fq 'Enter Helper Mode' skills/cronicle/SKILL.md

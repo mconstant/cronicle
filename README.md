@@ -124,10 +124,13 @@ timer and leaves the task open. “Mark the stuffing complete” closes it.
 Use the [developer handoff](docs/development-handoff.md) to pick up Cronicle
 work in a new coding-agent session, including by voice.
 
-## Helper Mode and Developer Mode
+## Assistant Mode and Developer Mode
 
-Helper Mode and Ambient Mode are meant for real-time voice chats. Say
-“Enter Helper Mode” to quietly apply well-supported updates as work
+Assistant Mode was previously called Helper Mode. Existing spoken commands
+continue to work in updated skills.
+
+Assistant Mode and Ambient Mode are meant for real-time voice chats. Say
+“Enter Assistant Mode” to quietly apply well-supported updates as work
 happens. Ambient Mode holds changes for exit review. Developer Mode is
 independent and keeps improvement observations separate from tasks.
 See the [command guide and Thanksgiving trial](docs/coordination.md).
@@ -140,10 +143,10 @@ requires a v1 image.
 
 ## MVP voice opening
 
-Cronicle opens by telling you, “Helper Mode and Ambient Mode are for
+Cronicle opens by telling you, “Assistant Mode and Ambient Mode are for
 real-time voice chats.” Start by working on a task or saying “Catch me up.”
 In a real-time voice
-chat, you can also say “Enter Helper Mode” to apply well-supported updates
+chat, you can also say “Enter Assistant Mode” to apply well-supported updates
 as you work, or “Enter Ambient Mode” to review proposed changes when you
 exit. Catch-up and Ambient Mode ask for approval before saving changes.
 

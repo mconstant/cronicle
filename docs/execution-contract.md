@@ -47,9 +47,9 @@ Ending a chat does not stop a native timer.
 
 | Enhancement | Required behavior and fallback |
 | --- | --- |
-| Helper | An opted-in real-time voice host can apply supported updates quietly. Use explicit task controls without one. |
+| Assistant Mode | An opted-in real-time voice host can apply supported updates quietly. Use explicit task controls without one. |
 | Ambient | Opt-in real-time speech produces a review batch. No batch changes apply before approval. |
-| Silent Helper | Requires a real-time voice host. Skip routine acknowledgments and partial utterances. If the host requires output, use its least intrusive response. Report material failures when appropriate. |
+| Silent Assistant | Requires a real-time voice host. Skip routine acknowledgments and partial utterances. If the host requires output, use its least intrusive response. Report material failures when appropriate. |
 | Independent Human Work | Explicit opt-in restricts assistance to administration across mode changes. Keep counts, milestones, and compensation terms. Decline substantive assignment assistance. |
 | Developer Mode | Opt-in keeps improvement observations separate from user tasks. Capture evidence and generate handoffs without initiating development or release. |
 | Notifications | Show due times by default. Schedule only with a working host capability and confirmation. |

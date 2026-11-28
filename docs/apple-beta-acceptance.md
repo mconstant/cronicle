@@ -28,9 +28,9 @@ equivalents. Keep the Crown's press behavior available to watchOS.
 
 | Given | When | Then |
 | --- | --- | --- |
-| No voice session is active | I open Cronicle on the Watch | Helper and Ambient are reachable immediately, and I can turn the Crown to browse modes and task controls |
+| No voice session is active | I open Cronicle on the Watch | Assistant and Ambient are reachable immediately, and I can turn the Crown to browse modes and task controls |
 | A voice session is active | I glance at the Watch | The display shows the mode, actual microphone state, and any connection issue. Stop is accessible from the session screen |
 | Ambient has proposed changes | I stop listening and rotate the Crown | I can move one item at a time, see which item has focus, and choose which changes to approve |
-| Helper detects clear task updates | I glance at the Watch | I can see the latest saved action without a spoken acknowledgment for every update |
+| Assistant detects clear task updates | I glance at the Watch | I can see the latest saved action without a spoken acknowledgment for every update |
 | I scroll, turn the Crown, or change the selected item | I have yet to confirm an action | The app leaves the microphone and task ledger in their current states |
 | My paired iPhone is handling speech | Its audio session stops or the connection drops | The Watch shows the changed state promptly and gives me a way to recover |
