@@ -59,6 +59,20 @@ If the upload result is ambiguous, check App Store Connect for the build
 before retrying. The workflow uses a build number derived from the GitHub
 workflow run and attempt.
 
+## Internal Watch candidates
+
+After the candidate is reviewed, tested in CI, and merged to the default
+branch, tag that reviewed commit as `watch-beta-vX.Y.Z`. Then dispatch
+**TestFlight** from the default branch with that tag and **watch** selected.
+The workflow resolves the tagged commit, checks that it is on the default
+branch history, tests the exact source on a Watch simulator, and uploads
+using Apple version `X.Y.Z`. The build is for internal testing. This tag
+does not trigger container or GitHub Release publication.
+
+For Ambient Assistant, use the [Watch setup](README.md#ambient-voice) and
+the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md)
+to verify capture and review before a stable release.
+
 ## Standalone iPhone beta
 
 Register the explicit ID `com.mconstant.cronicle.ios` and create the iOS app
