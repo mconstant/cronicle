@@ -5,6 +5,15 @@ and paste the **Start in chat** block into an AI chat or voice-capable agent.
 It includes the full instructions and keeps tasks in the conversation. Say
 “Export Cronicle” to carry a snapshot to another chat.
 
+## Product philosophy
+
+**Engineer-first, not engineer-only.** Built by engineers, for engineers,
+and designed so that nobody needs to be an engineer to benefit from it.
+Cronicle keeps its CLI, open formats, and inspectable internals while making
+everyday task capture and reporting easy to use. The
+[product research journal](docs/product-research/README.md) records the
+reasoning, evidence, and open questions behind that direction.
+
 ## Share Cronicle
 
 **Standard**
@@ -16,7 +25,7 @@ Use Cronicle from https://github.com/mconstant/cronicle to manage my tasks and t
 **Developer Mode**
 
 ```text
-Use Cronicle from https://github.com/mconstant/cronicle to manage my tasks and track time. Read the README, follow the latest stable release's installation instructions, tell me the execution tier and where my tasks are stored, and enable Developer Mode to continuously capture improvements and generate Markdown development handoffs on request.
+Use Cronicle from https://github.com/mconstant/cronicle to manage my tasks and track time. Read the README, follow the latest stable release's installation instructions, tell me the execution tier and where my tasks are stored, and enable Developer Mode to continuously capture improvements and draft curated product research entries, and generate Markdown development handoffs on request.
 ```
 
 ## Execution and portability

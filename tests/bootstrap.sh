@@ -23,4 +23,9 @@ for prompt in "$standard" "$developer"; do
     grep -Fq 'Silent Helper' <<< "$prompt"
 done
 grep -Fq 'Enable Developer Mode' <<< "$developer"
+for prompt in "$chat" "$developer"; do
+    grep -Fq 'product-research' <<< "$prompt"
+    grep -Fq 'complete Markdown' <<< "$(tr '\n' ' ' <<< "$prompt")"
+    grep -Fq 'publication authorization' <<< "$(tr '\n' ' ' <<< "$prompt")"
+done
 if bash scripts/release-notes.sh v1.0.0 "$skill" latest >/dev/null 2>&1; then exit 1; fi

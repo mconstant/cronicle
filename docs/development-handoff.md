@@ -7,7 +7,8 @@ agent without shell access can still discuss decisions and acceptance criteria.
 ```text
 Help me continue development on Cronicle by voice. Read the development handoff
 at https://github.com/mconstant/cronicle/blob/main/docs/development-handoff.md
-and the README. If you have a checkout, inspect its status, branch, recent
+the README, and linked product research when relevant. Use the recommended
+execution settings for the work. If you have a checkout, inspect its status, branch, recent
 commits, and relevant files. Check CI and releases before reporting what passed
 or shipped. If you only have voice or chat, tell me what you can verify.
 
@@ -18,7 +19,33 @@ small, verify them, and tell me what remains untested. Pause before publishing
 a release unless I've authorized it.
 ```
 
-## Session digest
+## Project knowledge
+
+Read the [product research journal](product-research/README.md) for dated
+discoveries and rationale, the [execution contract](execution-contract.md)
+for expected behavior, and the [capability matrix](capabilities.md) for
+verified support. The [development backlog](development-backlog.md) is the
+shared repo priority list. Run `cronicle report unresolved` against a
+configured executable ledger for that installation's Developer Mode
+observations. State the source when presenting a backlog report and keep
+installation-specific observations private unless publication is authorized.
+
+## Recommended execution settings
+
+Include the model variant, Intelligence, and Speed in every development
+handoff. These are provisional Codex selections for the receiving agent.
+Cronicle-specific model benchmarks are still open. Use the requested
+settings when supplied and disclose any substitutions.
+
+| Work | Model | Intelligence | Speed |
+| --- | --- | --- | --- |
+| Routine implementation | 6.2 Sol | Medium | Standard |
+| Major implementation | 6.2 Sol | High | Standard |
+| Complex architecture | 6.2 Astra | High | Standard |
+| Independent review | 6.2 Astra | High | Standard |
+| Deep security investigation | 6.2 Astra | Extra High | Standard |
+
+## Historical session digest
 
 - Cronicle is an independent Docker project based on the workflow we liked
   in Jig. Its interactive view puts Tasksh below a live Timewarrior summary.
@@ -43,14 +70,13 @@ a release unless I've authorized it.
   commit and image digest. The README on main links to the latest release
   and includes a tested fallback. Check data compatibility and back up
   the volume before rollback.
-- As of this handoff, main CI has passed. Interactive tmux and live voice
-  acceptance checks are pending, and the tag-triggered release path has
-  yet to be exercised. Check the current run and release state before
-  assuming this is still true. The README lists the acceptance scenarios.
+- At the time of the original session, main CI had passed and the first
+  tag-triggered release was pending. Later releases exercised that path.
+  Use the capability matrix and current CI for today's evidence.
 
-After a development session, update this digest when a decision or a pending
-check changes. Keep account details, credentials, and raw voice transcripts
-out of the public handoff.
+When a decision changes, write a dated follow-up in the research journal.
+Update the capability matrix and backlog as evidence changes. Keep account
+details, credentials, and raw voice transcripts out of the public handoff.
 
 ## Commit and release notes
 
