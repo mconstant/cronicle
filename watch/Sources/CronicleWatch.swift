@@ -72,6 +72,7 @@ private struct WatchHome: View {
                     }
                     Section {
                         Button("Ambient", systemImage: "waveform") { showingAmbient = true }
+                            .accessibilityLabel("Ambient Assistant")
                             .accessibilityIdentifier("ambient-mode")
                     }
                     Section("Tasks") {

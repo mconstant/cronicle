@@ -1,5 +1,9 @@
 # Research journal — 2026-11-28 — Engineer-first portable companion
 
+> Terminology update: Assistant Mode and Silent Assistant are the current
+> names for Helper Mode and Silent Helper. This entry preserves the terms
+> used in the original discussion.
+
 ## Context and conversation digest
 
 The maintainer and conversational AI explored whether Cronicle solves a real

@@ -42,7 +42,7 @@ coordinator own retrieving probes. Set up the gateway only if requested.
 Record cooking as elapsed activity, delegated monitoring separately, and
 cleanup as personal effort. Say “I’ll repair the tool” and later “I put
 the spring back in.” The first statement establishes intent, the second
-establishes completion. In Helper Mode, the skill applies supported
+establishes completion. In Assistant Mode, the skill applies supported
 updates quietly. In Ambient Mode, it presents the changes at exit.
 
 Ask what’s in play and verify the cooking deadline, ready equipment task,
@@ -58,7 +58,7 @@ delivery, and real notification cancellation.
 
 ## Trial findings addressed in v1.0.0
 
-- Repeated spoken acknowledgments → quiet Helper Mode instructions.
+- Repeated spoken acknowledgments → quiet Assistant Mode instructions (called Helper Mode in v1.0.0).
 - Missing ownership and conditional work → coordination metadata and reports.
 - Parallel cooking and cleanup → separate activity tracking and personal time.
 - Missing feedback trail → persistent observations and Markdown handoffs.

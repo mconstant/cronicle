@@ -14,6 +14,7 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
     }
 
     @Published private(set) var phase: Phase = .idle
+    @Published private(set) var startedAt: Date?
     private(set) var recordedFile: URL?
     private var recorder: AVAudioRecorder?
     private var requestedSession = UUID()
@@ -57,6 +58,7 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
         if let recordedFile { try? FileManager.default.removeItem(at: recordedFile) }
         recordedFile = nil
         deactivateAudio()
+        startedAt = nil
         phase = .idle
     }
 
@@ -80,6 +82,7 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
                 return
             }
             recorder = capture
+            startedAt = .now
             phase = .listening
         } catch {
             finish(file, success: false)
@@ -88,6 +91,7 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
 
     private func finish(_ file: URL, success: Bool) {
         recorder = nil
+        startedAt = nil
         deactivateAudio()
         let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         if success && bytes > 0 {

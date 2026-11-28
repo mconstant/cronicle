@@ -27,7 +27,7 @@ struct AmbientSessionView: View {
                         controls
                     }
                 }
-                .navigationTitle("Ambient")
+                .navigationTitle("Ambient Assistant")
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -71,6 +71,11 @@ struct AmbientSessionView: View {
         case .listening:
             Label("Listening on Watch", systemImage: "waveform")
                 .accessibilityIdentifier("ambient-listening")
+            if let startedAt = capture.startedAt {
+                Text(startedAt, style: .timer)
+                    .monospacedDigit()
+                    .accessibilityLabel("Recording time")
+            }
             Button("Stop listening", systemImage: "stop.fill") { capture.stop() }
         case .recorded:
             Label("Recording ready", systemImage: "mic.slash")
