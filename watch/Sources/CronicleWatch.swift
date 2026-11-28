@@ -3,7 +3,17 @@ import SwiftUI
 @main
 struct ChronicleWatchApp: App {
     var body: some Scene {
-        WindowGroup { WatchHome() }
+        WindowGroup {
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["CRONICLE_AMBIENT_CAPTURE_PROOF"] == "1" {
+                NavigationStack { AmbientCaptureProof() }
+            } else {
+                WatchHome()
+            }
+            #else
+            WatchHome()
+            #endif
+        }
     }
 }
 

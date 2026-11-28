@@ -22,6 +22,9 @@ targets:
         SWIFT_VERSION: "5.0"
         MARKETING_VERSION: "1.5.0"
         CURRENT_PROJECT_VERSION: 1
+      configs:
+        Debug:
+          INFOPLIST_KEY_NSMicrophoneUsageDescription: Record only while a Watch Ambient capture is active.
   CronicleWatchUITests:
     type: bundle.ui-testing
     platform: watchOS
