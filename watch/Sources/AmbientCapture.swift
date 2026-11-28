@@ -1,4 +1,3 @@
-#if DEBUG
 import AVFoundation
 import Foundation
 import SwiftUI
@@ -30,6 +29,12 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
                 if granted { self.beginRecording() }
                 else { self.phase = .failed("Microphone access is off.") }
             }
+        }
+    }
+
+    func reconcile() {
+        if let recorder, !recorder.isRecording {
+            finish(recorder.url, success: true)
         }
     }
 
@@ -108,4 +113,3 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
         }
     }
 }
-#endif

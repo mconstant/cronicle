@@ -35,6 +35,25 @@ struct LedgerTests {
         let data = try JSONEncoder().encode(ledger)
         let restored = try JSONDecoder().decode(WatchLedger.self, from: data)
         precondition(restored == ledger)
-        print("Watch ledger tests passed")
+        let batch = try AmbientBatch.decode(Data("""
+        {"schema_version":1,"proposals":[
+          {"action":"add","title":"Gather supplies"},
+          {"action":"complete","title":"gather supplies"},
+          {"action":"add","title":"Check calendar"}
+        ]}
+        """.utf8))
+        precondition(batch.map(\.action) == [.complete, .add])
+        var reviewed = WatchLedger()
+        let running = reviewed.add("Current work")!
+        reviewed.start(running, at: start)
+        precondition(reviewed.tasks.count == 1)
+        reviewed.apply(batch[0], at: start)
+        precondition(reviewed.tasks.count == 2)
+        precondition(reviewed.tasks.last?.done == true)
+        precondition(reviewed.active?.id == running)
+        reviewed.apply(batch[0], at: start)
+        precondition(reviewed.tasks.count == 2)
+        precondition(!reviewed.tasks.contains { $0.title == "Check calendar" })
+        print("Watch ledger and Ambient proposal tests passed")
     }
 }
