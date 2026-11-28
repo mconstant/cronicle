@@ -26,6 +26,7 @@ private struct WatchHome: View {
     @State private var error = false
     @State private var showingBrief = false
     @State private var showingAmbient = false
+    @State private var revealTimerAfterBrief = false
 
     init() {
         var defaults = UserDefaults.standard
@@ -51,75 +52,86 @@ private struct WatchHome: View {
     var body: some View {
         NavigationStack(path: $path) {
             if let ledger {
-                List {
-                    if let active = ledger.active,
-                       let task = ledger.tasks.first(where: { $0.id == active.id }) {
-                        Section("Now") {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(task.title).font(.headline)
-                                Text(active.startedAt, style: .timer)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                ScrollViewReader { scroll in
+                    List {
+                        if let active = ledger.active,
+                           let task = ledger.tasks.first(where: { $0.id == active.id }) {
+                            Section("Now") {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(task.title).font(.headline)
+                                    Text(active.startedAt, style: .timer)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                                .id("running-timer")
+                                Button("Stop timer", systemImage: "stop.fill") {
+                                    update { $0.stop(at: .now) }
+                                }
+                                .accessibilityIdentifier("stop-timer")
+                                Button("Mark complete", systemImage: "checkmark.circle") {
+                                    update { $0.complete(task.id, at: .now) }
+                                }
                             }
-                            Button("Stop timer", systemImage: "stop.fill") {
-                                update { $0.stop(at: .now) }
+                        }
+                        Section {
+                            Button("Ambient", systemImage: "waveform") { showingAmbient = true }
+                                .accessibilityLabel("Ambient Assistant")
+                                .accessibilityIdentifier("ambient-mode")
+                        }
+                        Section("Tasks") {
+                            TextField(
+                                "New task",
+                                text: $title,
+                                prompt: Text("New task").foregroundColor(.primary)
+                            )
+                                .submitLabel(.done)
+                                .onSubmit(addTask)
+                            if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Button("Add task", systemImage: "plus", action: addTask)
                             }
-                            .accessibilityIdentifier("stop-timer")
-                            Button("Mark complete", systemImage: "checkmark.circle") {
-                                update { $0.complete(task.id, at: .now) }
+                            ForEach(ledger.tasks.filter { !$0.done && $0.id != ledger.active?.id }) { task in
+                                NavigationLink(value: task.id) {
+                                    Text(task.title)
+                                }
+                                .accessibilityIdentifier("open-task-" + task.title)
+                            }
+                        }
+                        Section {
+                            Button("Focus Brief", systemImage: "list.bullet.rectangle") {
+                                showingBrief = true
+                            }
+                            .accessibilityIdentifier("focus-brief")
+                        }
+                        if ledger.tasks.contains(where: \.done) {
+                            Section("Completed") {
+                                ForEach(ledger.tasks.filter(\.done)) { task in
+                                    Text(task.title)
+                                        .accessibilityIdentifier("completed-task-" + task.title)
+                                }
                             }
                         }
                     }
-                    Section {
-                        Button("Ambient", systemImage: "waveform") { showingAmbient = true }
-                            .accessibilityLabel("Ambient Assistant")
-                            .accessibilityIdentifier("ambient-mode")
-                    }
-                    Section("Tasks") {
-                        TextField(
-                            "New task",
-                            text: $title,
-                            prompt: Text("New task").foregroundColor(.primary)
-                        )
-                            .submitLabel(.done)
-                            .onSubmit(addTask)
-                        if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Button("Add task", systemImage: "plus", action: addTask)
+                    .navigationTitle("Cronicle")
+                    .sheet(isPresented: $showingBrief, onDismiss: {
+                        if revealTimerAfterBrief {
+                            scroll.scrollTo("running-timer", anchor: .top)
+                            revealTimerAfterBrief = false
                         }
-                        ForEach(ledger.tasks.filter { !$0.done && $0.id != ledger.active?.id }) { task in
-                            NavigationLink(value: task.id) {
-                                Text(task.title)
-                            }
-                            .accessibilityIdentifier("open-task-" + task.title)
-                        }
-                    }
-                    Section {
-                        Button("Focus Brief", systemImage: "list.bullet.rectangle") {
-                            showingBrief = true
-                        }
-                        .accessibilityIdentifier("focus-brief")
-                    }
-                    if ledger.tasks.contains(where: \.done) {
-                        Section("Completed") {
-                            ForEach(ledger.tasks.filter(\.done)) { task in
-                                Text(task.title)
-                                    .accessibilityIdentifier("completed-task-" + task.title)
+                    }) {
+                        FocusBriefView(brief: ledger.focusBrief) { id in
+                            if update({ $0.start(id, at: .now) }) {
+                                revealTimerAfterBrief = true
+                                showingBrief = false
                             }
                         }
                     }
+                    .sheet(isPresented: $showingAmbient) {
+                        AmbientSessionView { proposal in
+                            update { $0.apply(proposal, at: .now) }
+                        }
+                    }
+                    .navigationDestination(for: UUID.self) { id in taskDetail(id) }
                 }
-                .navigationTitle("Cronicle")
-                .sheet(isPresented: $showingBrief) {
-                    FocusBriefView(brief: ledger.focusBrief) { id in
-                        if update({ $0.start(id, at: .now) }) { showingBrief = false }
-                    }
-                }
-                .sheet(isPresented: $showingAmbient) {
-                    AmbientSessionView { proposal in
-                        update { $0.apply(proposal, at: .now) }
-                    }
-                }
-                .navigationDestination(for: UUID.self) { id in taskDetail(id) }
             } else {
                 Text("Saved tasks couldn’t be read.")
                     .navigationTitle("Cronicle")
