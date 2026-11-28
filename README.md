@@ -100,6 +100,12 @@ and designed so that nobody needs to be an engineer to benefit from it.
 Use a conversation or a Watch when those fit. Use a terminal, inspect
 your data, and run Cronicle yourself when you want that control.
 
+## GitHub backlog
+
+Use the [host GitHub adapter](docs/github-backlog.md) to read open issues
+and an optional Project board. GitHub retains its planning state while
+Cronicle keeps tasks and time local.
+
 ## Explore further
 
 - [Cronicle website, guides, and test reports](https://mconstant.github.io/cronicle/)
