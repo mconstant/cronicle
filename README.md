@@ -38,6 +38,12 @@ the draft, and save it. Typed tasks, timers, and completion work locally.
 See [TestFlight setup](watch/TESTFLIGHT.md) for signed beta availability
 and [Apple beta acceptance](docs/apple-beta-acceptance.md) for test coverage.
 
+## GitHub backlog
+
+Use the [host GitHub adapter](docs/github-backlog.md) to read open issues
+and an optional Project board. GitHub retains its planning state while
+Cronicle keeps tasks and time local.
+
 ## Optional Docker setup
 
 The Docker version pairs Taskwarrior and Timewarrior in a persistent volume.
