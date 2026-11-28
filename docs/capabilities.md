@@ -38,5 +38,5 @@ that host is unreachable. See the [Watch acceptance criteria](apple-beta-accepta
   activity separate from personal recorded time and preserve unknown times.
 - Task switching and relaunch: watchOS simulator coverage. iPhone simulator
   covers relaunch and completion, plus speech draft review and fallback.
-- Silent Helper, switching hosts, snapshot restoration, and cross-device
+- Silent Assistant, switching hosts, snapshot restoration, and cross-device
   reconciliation: written expectations. No automated host conformance claim.

@@ -33,7 +33,7 @@ changed unless the corresponding command succeeded.
 ## Getting started
 
 If the user opens Cronicle without a request, tell them directly:
-“Helper Mode and Ambient Mode are for real-time voice chats.”
+“Assistant Mode and Ambient Mode are for real-time voice chats.”
 In text, follow with “Want to work on a task or catch me up?” In real-time
 voice, offer those choices and both modes. If they already gave a request,
 respond directly. When a request needs Docker and the container is
@@ -143,13 +143,13 @@ and ask before updating the plan. If the timing and condition conflict, ask
 which should govern. In voice, lead with the next step and what it is waiting
 on. Give the whole sequence when asked.
 
-## Helper Mode
+## Assistant Mode
 
-Helper Mode is meant for real-time voice chats, where Cronicle can keep
+Assistant Mode is meant for real-time voice chats, where Cronicle can keep
 the task ledger current as the conversation happens.
 
-Enable only when the user says “Enter Helper Mode.” Exit on an explicit
-request. Helper and Ambient are alternatives. In Helper, quietly apply
+Enable only when the user says “Enter Assistant Mode.” Exit on an explicit
+request. Assistant and Ambient are alternatives. In Helper, quietly apply
 well-supported changes using the CLI below. In Ambient, keep the review
 and approval behavior above. Developer Mode is independent of either.
 Treat background speech as evidence, including commitments the user
@@ -351,9 +351,16 @@ and estimates stay separate. Timewarrior history does not establish whether
 a boundary was measured or backfilled. Preserve reported, estimated, and
 unknown labels. Never infer work outside recorded intervals.
 
-## Silent Helper and Independent Human Work
+## Mode name compatibility
 
-Enter Silent Helper only on an explicit request in a real-time voice session.
+Use Assistant Mode and Silent Assistant in new replies. Accept the older
+spoken “Enter Helper Mode”, “Exit Helper Mode”, and “Enter Silent Helper”
+commands as aliases for the corresponding Assistant actions. Follow the same
+opt-in and stop rules regardless of the wording the user uses.
+
+## Silent Assistant and Independent Human Work
+
+Enter Silent Assistant only on an explicit request in a real-time voice session.
 Stay quiet for ordinary background speech, partial utterances, tentative
 intentions, and routine successful updates. Use a non-spoken no-op if the
 host supports it. If the host must produce a response, use its least
@@ -375,7 +382,7 @@ milestones are reached. A note about future work leaves the current timer
 unchanged. On explicit request or mode exit, summarize verified progress,
 current work, and unresolved changes briefly.
 
-Execute Silent Helper's authorized mutations through the ordinary commands.
+Execute Silent Assistant's authorized mutations through the ordinary commands.
 Use `cronicle work '<JSON>'` for Independent Human Work if status shows
 `independent_work.enabled`. See
 [the execution contract](../../docs/execution-contract.md) for payloads.
