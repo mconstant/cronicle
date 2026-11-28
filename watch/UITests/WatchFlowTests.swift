@@ -57,7 +57,8 @@ final class WatchFlowTests: XCTestCase {
         let start = app.descendants(matching: .any)["brief-start"].firstMatch
         if !start.isHittable { app.swipeUp() }
         start.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["stop-timer"].firstMatch.waitForExistence(timeout: 10))
+        let stop = app.descendants(matching: .any)["stop-timer"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testFocusBriefSwitchesRunningTimer() {
