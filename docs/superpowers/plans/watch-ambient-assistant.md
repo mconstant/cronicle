@@ -56,3 +56,18 @@ reliable evidence and review behavior.
 - [watchOS runtime policies](https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions)
 - [Apple Watch connectivity](https://developer.apple.com/documentation/WatchConnectivity/transferring-data-with-watch-connectivity)
 - [Apple speech platform support](https://developer.apple.com/videos/play/wwdc2025/277/)
+
+## Processing milestone
+
+Use a watch-native recorder and an explicitly configured HTTPS processing
+host for the first standalone path. Keep the audio on the Watch until the
+user taps Send for review, show the destination host, and require an access
+code. The service returns versioned add/complete proposals. The Watch
+validates and deduplicates the batch, then saves only individual approvals.
+The network operation is cancellable. The proposal transport and task
+ledger remain independent of the transcription provider.
+
+Follow up with a runnable reference gateway and CI tests. Acceptance still
+requires a real microphone, a real processing provider, and wrist-down
+testing on hardware. The injected simulator fixture tests approval and
+persistence only.

@@ -25,6 +25,7 @@ private struct WatchHome: View {
     @State private var title = ""
     @State private var error = false
     @State private var showingBrief = false
+    @State private var showingAmbient = false
 
     init() {
         var defaults = UserDefaults.standard
@@ -69,6 +70,10 @@ private struct WatchHome: View {
                             }
                         }
                     }
+                    Section {
+                        Button("Ambient", systemImage: "waveform") { showingAmbient = true }
+                            .accessibilityIdentifier("ambient-mode")
+                    }
                     Section("Tasks") {
                         TextField(
                             "New task",
@@ -106,6 +111,11 @@ private struct WatchHome: View {
                 .sheet(isPresented: $showingBrief) {
                     FocusBriefView(brief: ledger.focusBrief) { id in
                         if update({ $0.start(id, at: .now) }) { showingBrief = false }
+                    }
+                }
+                .sheet(isPresented: $showingAmbient) {
+                    AmbientSessionView { proposal in
+                        update { $0.apply(proposal, at: .now) }
                     }
                 }
                 .navigationDestination(for: UUID.self) { id in taskDetail(id) }

@@ -11,6 +11,36 @@ final class WatchFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Stop"].exists)
     }
 
+    func testAmbientAppliesOnlyReviewedTask() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        app.launchEnvironment["CRONICLE_AMBIENT_TEST_BATCH"] = """
+        {"schema_version":1,"proposals":[
+          {"action":"add","title":"Gather supplies"},
+          {"action":"add","title":"Check calendar"}
+        ]}
+        """
+        continueAfterFailure = false
+        app.launch()
+        let gather = app.descendants(matching: .any)["open-task-Gather supplies"].firstMatch
+        XCTAssertFalse(gather.exists)
+        app.buttons["ambient-mode"].tap()
+        let proposal = app.staticTexts["ambient-proposal"]
+        XCTAssertTrue(proposal.waitForExistence(timeout: 8))
+        XCTAssertEqual(proposal.label, "Gather supplies")
+        app.buttons["ambient-approve"].tap()
+        XCTAssertEqual(proposal.label, "Check calendar")
+        let done = app.buttons["Done"]
+        if !done.isHittable { app.swipeUp() }
+        done.tap()
+
+        app.terminate()
+        app.launch()
+        for _ in 0..<3 where !gather.isHittable { app.swipeUp() }
+        XCTAssertTrue(gather.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.descendants(matching: .any)["open-task-Check calendar"].firstMatch.exists)
+    }
+
     func testFocusBriefStartsNextTask() {
         let app = XCUIApplication()
         app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
@@ -73,6 +103,7 @@ final class WatchFlowTests: XCTestCase {
         continueAfterFailure = false
         app.launch()
         let openTask = app.descendants(matching: .any)["open-task-Collect probes"].firstMatch
+        if !openTask.isHittable { app.swipeUp() }
         XCTAssertTrue(openTask.waitForExistence(timeout: 10), app.debugDescription)
         openTask.tap()
         app.buttons["Start timer"].tap()

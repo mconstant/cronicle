@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 app="$PWD/build/derived/Build/Products/Release-watchsimulator/CronicleWatch.app"
 build_app() {
-    swiftc Sources/WatchLedger.swift Tests/LedgerTests.swift -o build/ledger-tests
+    swiftc Sources/WatchLedger.swift Sources/AmbientBatch.swift Tests/LedgerTests.swift -o build/ledger-tests
     build/ledger-tests
     xcodegen generate
     xcodebuild -project CronicleWatch.xcodeproj -scheme CronicleWatch \
