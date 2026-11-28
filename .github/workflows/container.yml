@@ -32,6 +32,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check the host GitHub backlog adapter
+        run: python3 tests/github_backlog.py
+
       - name: Validate release tag
         if: github.ref_type == 'tag'
         run: bash scripts/release-notes.sh "$GITHUB_REF_NAME" unused "image@sha256:$(printf '%064d' 0)" >/dev/null
