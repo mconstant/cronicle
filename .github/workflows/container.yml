@@ -38,6 +38,9 @@ jobs:
       - name: Check bootstrap prompts
         run: bash tests/bootstrap.sh
 
+      - name: Check the host GitHub backlog adapter
+        run: python3 tests/github_backlog.py
+
       - name: Run container tests
         run: bash tests/container.sh "ghcr.io/${GITHUB_REPOSITORY,,}-cli:latest"
 
