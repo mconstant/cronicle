@@ -18,7 +18,55 @@ synthesis. Audio follows the active system route. Headset routing and
 offline playback still need a physical Watch test.
 
 This app works offline. The Watch ledger and the Docker ledger are
-separate. Ambient Mode, syncing, and reminders require further work.
+separate. Syncing and reminders require further work.
+
+## Ambient voice
+
+Open **Ambient** on the Watch and tap **Start listening** to record an
+explicit session of up to five minutes with the Watch microphone. Stop
+the recording, enter your gateway address and access code, then tap
+**Send for review**. Turn the Digital Crown or tap the arrows to browse
+the resulting proposals. Approve or skip each one. Closing review leaves
+unreviewed items unapplied. Approval can add or complete a Watch task.
+Completion uses the time of approval and does not backfill spoken times.
+
+Recording stays on the Watch until you send it. The gateway needs a
+connection for transcription and interpretation. If the service fails,
+retry or discard the local clip. Closing the sheet discards the clip and
+cancels any pending client request. If you already sent a clip, its
+processing may have begun. Use synthetic speech for testing and avoid
+recording people who have not agreed to participate.
+
+### Set up a processing gateway
+
+The reference gateway runs on a host with Python 3 and an OpenAI API key.
+Load `OPENAI_API_KEY` on that host and generate a random
+`CRONICLE_AMBIENT_ACCESS_CODE` of at least 16 ASCII characters. Keep both
+out of shell history and committed files. Then run from the checkout:
+
+```sh
+python3 scripts/ambient-gateway.py
+```
+
+It binds to loopback at port 8765. Use an existing HTTPS reverse proxy
+with a certificate trusted by the Watch, a two-megabyte request limit,
+and access controls appropriate for a single tester. Route only
+`POST /ambient` to the loopback gateway. The Watch needs the full
+`https://your-host.example/ambient` URL and gateway access code. Keep the
+OpenAI key on the server. The address stays in Watch settings and the
+access code stays in the current session.
+
+The gateway sends the audio to OpenAI file transcription and sends the
+transcript to a text model to propose changes. It holds request content
+in memory and omits it from its own logs. The provider's data handling
+still applies. See [file transcription](https://developers.openai.com/api/docs/guides/speech-to-text)
+and [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+Set `CRONICLE_AMBIENT_PROPOSAL_MODEL` if the default `gpt-5-mini` is
+unavailable to your project.
+
+Use a reachable, approved gateway before testing real speech. Simulator
+fixtures validate proposal review, not microphone capture or wrist-down
+behavior. See the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md).
 
 ## Try the simulator build
 

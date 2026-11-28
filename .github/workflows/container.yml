@@ -38,6 +38,9 @@ jobs:
       - name: Check bootstrap prompts
         run: bash tests/bootstrap.sh
 
+      - name: Test the Watch Ambient processing gateway
+        run: PYTHONDONTWRITEBYTECODE=1 python3 tests/ambient_gateway.py
+
       - name: Run container tests
         run: bash tests/container.sh "ghcr.io/${GITHUB_REPOSITORY,,}-cli:latest"
 
