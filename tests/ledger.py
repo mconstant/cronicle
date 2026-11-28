@@ -125,7 +125,11 @@ class LedgerTest(unittest.TestCase):
         self.assertNotEqual(first["id"], other["id"])
         self.assertEqual(second["frequency"], 2)
         self.assertEqual(second["description"], first["description"])
-        self.assertIn("Repeated speech", self.run_cli("handoff", "--format", "markdown"))
+        handoff = self.run_cli("handoff", "--format", "markdown")
+        self.assertIn("Repeated speech", handoff)
+        for setting in ("Model: 6.2 Sol", "Intelligence: High", "Speed: Standard"):
+            self.assertIn(setting, handoff)
+        self.assertIn("/docs/product-research", handoff)
         self.assertNotIn("Publish", self.run_cli("handoff"))
         self.assertIn("Publish", self.run_cli("handoff", "--release", "v1.1.0"))
         self.put("observation", id=first["id"], status="resolved", resolved_version="v1.0.0")

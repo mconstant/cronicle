@@ -1,5 +1,8 @@
 # Development backlog
 
+Research evidence and proposed experiments live in the
+[product research journal](product-research/README.md).
+
 - **P0 · Verify live Silent Helper.** Exercise explicit mode transitions,
   partial utterances, unrelated speech, no-op turns, completion evidence,
   and Independent Human Work on a real voice host. Record host and model
@@ -21,3 +24,20 @@
 - **P2 · Reporting.** Add Markdown and compact native renderers against
   the canonical JSON corpus. Add coverage windows before reporting
   untracked time. Carry unknown and estimated values through every renderer.
+
+
+## Product research
+
+- **P1 · Test value in ordinary use.** Recruit a small volunteer cohort
+  across engineering and nontechnical backgrounds. Compare attention spent
+  maintaining the system, recovery after interruptions, report accuracy,
+  and voluntary return over roughly two weeks.
+  [Study outline](product-research/2026-11-28-engineer-first-portable-companion.md#proposed-experiment)
+- **P1 · Compare voice hosts and quiet status.** Run the same synthetic
+  session on available hosts. Compare muted or non-spoken status with
+  spoken acknowledgments and verify writes with receipts. Apply findings
+  to the existing Silent Helper and Watch work.
+  [Frontier review](product-research/2026-11-28-assistant-frontier.md#what-to-test-first)
+- **P2 · Evaluate local-only research notes.** Test whether a private,
+  user-owned Markdown directory is enough before adding a journal storage
+  feature. Keep publication an explicit step.

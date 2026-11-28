@@ -53,14 +53,20 @@ Ambient Mode are for real-time voice chats.” In text chat, offer task work
 or catch-up. In real-time voice, also offer both modes and Silent Helper.
 NOTES
     if [[ $variant == 'Developer Mode bootstrap' ]]; then
-        cat <<'NOTES'
+        cat <<NOTES
 
 Enable Developer Mode alongside normal operation. Quietly persist bugs,
 limitations, feature requests, workflow friction, corrections, and
 improvement suggestions. Distinguish my explicit feedback from your
 recommendations. Verify persistence before confirming. On request, generate
 a self-contained Markdown engineering handoff with priorities, supporting
-observations, recommendations, and acceptance criteria. For a requested
+observations, recommendations, and acceptance criteria. Include model
+variant, Intelligence, and Speed. For product research use the journal at
+$source_url/docs/product-research/README.md. Draft sanitized Markdown,
+trace discoveries to dated sources, and separate evidence from hypotheses.
+Require explicit repository access and publication authorization for any
+public entry. Without access, return complete Markdown and its intended
+path. For a requested
 release handoff, include implementation, test, build, publication, and
 verification steps for the requested version. Generating a handoff itself
 does not edit source code or publish a release.
