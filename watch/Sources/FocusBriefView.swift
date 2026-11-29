@@ -11,12 +11,15 @@ struct FocusBriefView: View {
         NavigationStack {
             List {
                 Section("Now") {
-                    Text(brief.running?.title ?? "No timer running")
-                        .accessibilityIdentifier("brief-running")
-                    if let startedAt = brief.startedAt {
-                        Text(startedAt, style: .timer)
-                            .monospacedDigit()
-                            .accessibilityLabel("Current timer")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(brief.running?.title ?? "No timer running")
+                            .accessibilityIdentifier("brief-running")
+                        if let startedAt = brief.startedAt {
+                            Text(startedAt, style: .timer)
+                                .font(.caption)
+                                .monospacedDigit()
+                                .accessibilityLabel("Current timer")
+                        }
                     }
                 }
                 Section("Next") {
