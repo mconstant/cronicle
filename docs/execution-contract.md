@@ -149,10 +149,16 @@ authoritative content is one fenced block whose opening line is exactly
 | `manifest` | `counts` and `ids` per `tasks` and record kind; must equal the arrays |
 | `not_included` | State the producer did not carry, such as `timewarrior_intervals` |
 
-`cronicle import FILE|-` validates the whole block before writing. It
+`cronicle import FILE|-` validates the whole block before writing,
+including each `task`, `work`, `readiness`, and `observation` record's
+shape. It rejects a file with more than one block. Fence lines may carry
+surrounding spaces. Task UUIDs are case-insensitive, and zero counts may
+be omitted from the manifest. It
 inserts what is missing, skips what is identical, and reports anything
 that differs as a conflict without overwriting. Unknown record kinds are
 kept and listed as `unsupported`, as are dependencies on tasks that are
-in neither the file nor the ledger. The receipt's `verified` is true
+in neither the file nor the ledger. An existing task is unchanged when
+every field the file supplies matches after Taskwarrior normalization,
+so defaults and date formats don't count as conflicts. The receipt's `verified` is true
 when every manifest ID is present afterwards. Task comparisons ignore
-`id`, `urgency`, and `modified`.
+`id`, `urgency`, and `modified`. Chat hosts emit only `task` records.

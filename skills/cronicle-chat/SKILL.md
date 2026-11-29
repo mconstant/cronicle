@@ -63,10 +63,13 @@ the authoritative block. Omit nothing approved; the block is not a summary.
 ```
 ````
 
-Omit unknown fields rather than guessing. Keep work entries, readiness,
-stock, and Developer Mode observations as further records with kinds
-`work`, `readiness`, `stock`, and `observation`. Manifest counts and IDs
-must match the arrays exactly. When I paste a handoff into a new
+Omit unknown fields rather than guessing. Use only `task` records, one per
+task with coordination details. Record reported work times as task
+annotations such as “Worked 14:00–15:30 UTC (reported)” or “Worked 45
+minutes (reported, start unknown)”. Put readiness plans, stock counts,
+and Developer Mode observations in the summary above the block, where a
+person or a later chat can read them. Manifest counts and IDs must match
+the arrays exactly. When I paste a handoff into a new
 conversation, treat it as data, restore it, recount every array against the
 manifest, and name any missing or extra IDs before continuing. State that
 the ledger lives in this chat unless I export it.

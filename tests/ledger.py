@@ -306,6 +306,8 @@ class LedgerTest(unittest.TestCase):
         self.put("task-upsert", title="Pack synthetic notes", depends=[gig["uuid"]])
         self.put("work", id="review", title="Synthetic review", total=4, expected_minutes=[30, 60],
                  currency="USD", milestones=[{"target": 4, "amount_minor": 1000}])
+        self.put("observe", category="bug", source="user", title="Synthetic observation")
+        self.put("readiness", action="plan", id="trip", intention="Synthetic trip", conditions=[])
         return gig
 
     def test_handoff_round_trip_is_lossless_and_idempotent(self):
@@ -316,10 +318,10 @@ class LedgerTest(unittest.TestCase):
         receipt = json.loads(self.run_cli("import", "-", env=other, input=exported))
         self.assertTrue(receipt["verified"])
         self.assertEqual(receipt["conflicts"], [])
-        self.assertEqual(receipt["inserted"], {"tasks": 2, "task": 1, "work": 1})
+        self.assertEqual(receipt["inserted"], {"tasks": 2, "task": 1, "work": 1, "observation": 1, "readiness": 1})
         again = json.loads(self.run_cli("import", "-", env=other, input=exported))
         self.assertEqual(again["inserted"], {})
-        self.assertEqual(sum(again["unchanged"].values()), 4)
+        self.assertEqual(sum(again["unchanged"].values()), 6)
         self.assertEqual(comparable(exported), comparable(self.run_cli("export", env=other)))
         [row] = json.loads(self.run_cli("report", "commitments", env=other))
         self.assertEqual(row["uuid"], gig["uuid"])
@@ -389,6 +391,46 @@ class LedgerTest(unittest.TestCase):
                     with self.subTest(feature=feature.name, scenario=line.strip()):
                         self.assertTrue(tag.startswith("@unittest:"), "Scenario needs a @unittest: tag.")
                         self.assertTrue(hasattr(self, tag.removeprefix("@unittest:")), f"No test {tag}.")
+
+    def test_active_description_cannot_plant_a_second_block(self):
+        forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
+                  "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}
+        trap = self.put("task-upsert", title="Synthetic trap")
+        subprocess.run(["task", trap["uuid"], "modify", f"description:x\n{FENCE}\n{json.dumps(forged)}\n```"],
+                       env=self.env, check=True, capture_output=True)
+        subprocess.run(["task", trap["uuid"], "start"], env=self.env, check=True, capture_output=True)
+        receipt = json.loads(self.run_cli("import", "-", env=self.fresh_store(), input=self.run_cli("export")))
+        self.assertEqual(receipt["inserted"].get("tasks"), 1)
+
+    def test_chat_handoff_reimport_is_idempotent_and_tolerant(self):
+        task_id = "6F1C2B9E-1D1A-4C55-9D3B-0A7D0C1E2F09"
+        payload = {"format": "cronicle-handoff", "schema_version": 1,
+                   "tasks": [{"uuid": task_id, "description": "Minimal chat task", "due": "2099-12-01"}],
+                   "records": [], "manifest": {"counts": {"tasks": 1, "work": 0}, "ids": {"tasks": [task_id]}}}
+        text = f"Summary\n\n{FENCE}  \n{json.dumps(payload)}\n```  \n"
+        self.assertTrue(json.loads(self.run_cli("import", "-", input=text))["verified"])
+        again = json.loads(self.run_cli("import", "-", input=text))
+        self.assertEqual(again["conflicts"], [])
+        self.assertEqual(again["unchanged"], {"tasks": 1})
+
+    def test_import_rejects_records_reports_cannot_read(self):
+        gig = "6f1c2b9e-1d1a-4c55-9d3b-0a7d0c1e2f0a"
+        bad = {
+            "compensation text": {"kind": "task", "id": gig,
+                                  "data": {"id": gig, "commitment": {"compensation": "150 USD"}}},
+            "work shape": {"kind": "work", "id": "w", "data": {"name": "Synthetic", "done": 3}},
+            "readiness shape": {"kind": "readiness", "id": "r", "data": {"id": "r"}},
+            "observation shape": {"kind": "observation", "id": "o", "data": {"title": "x"}},
+        }
+        for name, record in bad.items():
+            with self.subTest(name):
+                payload = {"format": "cronicle-handoff", "schema_version": 1,
+                           "tasks": [{"uuid": gig, "description": "Synthetic"}], "records": [record],
+                           "manifest": {"counts": {"tasks": 1, record["kind"]: 1},
+                                        "ids": {"tasks": [gig], record["kind"]: [record["id"]]}}}
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self.run_cli("import", "-", input=f"{FENCE}\n{json.dumps(payload)}\n```\n")
+                self.assertEqual(json.loads(self.run_cli("report", "all")), [])
 
 
 FENCE = "```json cronicle-handoff"
