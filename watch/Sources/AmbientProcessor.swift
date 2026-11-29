@@ -61,7 +61,7 @@ enum AmbientProcessor {
     }
 
     private static func verificationResponse(for request: URLRequest) async throws -> URLResponse {
-        #if DEBUG
+        #if DEBUG && targetEnvironment(simulator)
         if let url = request.url, url.host == "cronicle-test.invalid",
            let receipt = ProcessInfo.processInfo.environment["CRONICLE_TEST_GATEWAY_RECEIPT"] {
             let headers = receipt == "verified" ? ["X-Cronicle-Ambient": "1"] : [:]

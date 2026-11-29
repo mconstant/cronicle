@@ -11,7 +11,7 @@ struct AmbientConnectionView: View {
 
     init(endpoint: String, onCredentialsChanged: @escaping (URL?) -> Void) {
         self.onCredentialsChanged = onCredentialsChanged
-        #if DEBUG
+        #if DEBUG && targetEnvironment(simulator)
         let environment = ProcessInfo.processInfo.environment
         if environment["CRONICLE_TEST_GATEWAY_RECEIPT"] != nil,
            let fixture = environment["CRONICLE_TEST_LEDGER"] {
@@ -45,6 +45,7 @@ struct AmbientConnectionView: View {
                 }
                 if verified {
                     Label("Gateway verified", systemImage: "checkmark.circle")
+                        .accessibilityIdentifier("openai-gateway-verified")
                 }
                 if let error {
                     Text(error).font(.footnote)

@@ -60,7 +60,7 @@ final class WatchFlowTests: XCTestCase {
         for _ in 0..<3 where !verify.isHittable { app.swipeUp() }
         XCTAssertTrue(verify.isHittable, app.debugDescription)
         XCTAssertFalse(verify.isEnabled)
-        XCTAssertFalse(app.staticTexts["Gateway verified"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["openai-gateway-verified"].firstMatch.exists)
     }
 
     func testOpenAIGatewaySavesOnlyAVerifiedReceiptAndCanForgetIt() {
@@ -88,14 +88,14 @@ final class WatchFlowTests: XCTestCase {
         let error = app.staticTexts["openai-gateway-error"]
         for _ in 0..<3 where !error.isHittable { app.swipeUp() }
         XCTAssertTrue(error.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Gateway verified"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["openai-gateway-verified"].firstMatch.exists)
         XCTAssertFalse(app.buttons["openai-gateway-forget"].exists)
         app.terminate()
 
         openSetup(receipt: "verified")
-        let verified = app.staticTexts["Gateway verified"]
+        let verified = app.descendants(matching: .any)["openai-gateway-verified"].firstMatch
         for _ in 0..<3 where !verified.isHittable { app.swipeUp() }
-        XCTAssertTrue(verified.waitForExistence(timeout: 5))
+        XCTAssertTrue(verified.waitForExistence(timeout: 5), app.debugDescription)
         let forget = app.buttons["openai-gateway-forget"]
         for _ in 0..<3 where !forget.isHittable { app.swipeUp() }
         XCTAssertTrue(forget.isHittable, app.debugDescription)

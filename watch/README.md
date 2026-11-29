@@ -88,8 +88,8 @@ Set `CRONICLE_AMBIENT_PROPOSAL_MODEL` if the default `gpt-5-mini` is
 unavailable to your project.
 
 Use a reachable, approved gateway before testing real speech. Simulator tests use synthesized audio and a fixture processing response. Real
-microphone capture, wrist-down behavior, and provider interpretation are device
-checks. See the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md).
+microphone capture, wrist-down behavior, Keychain storage, and provider
+interpretation are device checks. See the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md).
 
 ## Share beta feedback
 
