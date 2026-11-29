@@ -54,6 +54,22 @@ final class PhoneFlowTests: XCTestCase {
         add(screenshot)
     }
 
+    func testImportedTranscriptStaysOutOfTaskList() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        app.launchEnvironment["CRONICLE_TEST_CLIP_TRANSCRIPT"] = "Check the calendar."
+        continueAfterFailure = false
+        app.launch()
+
+        app.buttons["transcribe-clip"].tap()
+        app.buttons["choose-clip"].tap()
+        let transcript = app.staticTexts["clip-transcript"]
+        XCTAssertTrue(transcript.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(transcript.label, "Check the calendar.")
+        app.buttons["Done"].tap()
+        XCTAssertFalse(app.buttons["start-Check the calendar."].exists)
+    }
+
     func testVoiceUnavailableKeepsTypingAvailable() {
         let app = XCUIApplication()
         app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
