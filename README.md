@@ -46,6 +46,7 @@ your data, and run Cronicle yourself when you want that control.
 
 ## Explore further
 
+- [Cronicle website, guides, and test reports](https://mconstant.github.io/cronicle/)
 - [Voice and task guide](docs/coordination.md)
 - [Docker setup, pinned installs, and Developer Mode](docs/setup.md)
 - [Supported platforms and limitations](docs/capabilities.md)

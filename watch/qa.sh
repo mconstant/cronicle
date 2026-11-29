@@ -26,6 +26,7 @@ test_app() {
       [.devices | to_entries | sort_by(.key) | reverse[] | select(.key | contains("watchOS"))
        | .value[] | select(.name | startswith("Apple Watch"))]
       | (map(select(.name | contains("40mm"))) + .)[0].udid')
+    xcrun simctl bootstatus "$device" -b
     xcodebuild -project CronicleWatch.xcodeproj -scheme CronicleWatch \
         -sdk watchsimulator -destination "platform=watchOS Simulator,id=$device" \
         -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 60 \
