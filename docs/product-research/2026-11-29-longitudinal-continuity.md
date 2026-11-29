@@ -1,0 +1,54 @@
+# Longitudinal continuity
+
+**Date:** 2026-11-29 · **Status:** v1.8.0 implementation in progress ·
+**Sources:** maintainer dogfooding report and handoff, recorded here as
+a sanitized digest.
+
+## Observation (maintainer report)
+
+The maintainer used the chat skill in ChatGPT voice, in Helper (Assistant)
+Mode. Within sessions of roughly six hours it "took care of everything".
+On Saturday they described something they would do on Sunday, with
+details. On Sunday, in a new session, that plan and its details were gone.
+Markdown handoffs made to switch to Claude when voice credits ran out also
+lost some information.
+
+## Root causes (verified against the skill text)
+
+1. The chat tier keeps its ledger in the conversation. A new ChatGPT
+   session starts with nothing.
+2. The chat export asked for "a copyable Markdown snapshot" without
+   required fields, stable IDs or counts. The producing model could drop
+   detail, and the receiving model could not tell.
+
+The executable ledger had no commitment fields either, so a durable host
+could only have stored a generic task.
+
+## Decisions
+
+- Commitments are an optional `commitment` object on a Taskwarrior task's
+  coordination record. There is no separate store. Every daily report
+  lists every open one, whatever the day. (AI proposal, maintainer approved)
+- Handoff format v1 is one Markdown file with an authoritative JSON block
+  and a manifest. Import is idempotent and reports conflicts rather than
+  overwriting. (AI proposal, maintainer approved)
+- Hermes Agent is the first durable host, using the same `SKILL.md`. Chat
+  sessions warn that state is chat-local. (Maintainer direction)
+- The knowledge wiki, consolidation, memory providers, bitemporal history,
+  archives and sync are deferred to issues. (AI proposal, maintainer approved)
+
+## Three dimensions, judged separately
+
+Horizontal continuity (across hosts) is what handoff v1 addresses.
+Longitudinal continuity (across time) is what durable commitments plus
+Hermes address. Cumulative intelligence is not addressed in this release.
+
+## Open questions
+
+- Can live voice on a phone or Watch reach Hermes directly? The
+  maintainer wants iOS and Watch voice and text with Hermes behind them.
+  This is a separate project.
+- How well do small local models follow the activation prompt? This is
+  being tested on qwen3:14b.
+
+See the [prior-art review](lifetime-memory-prior-art.md).
