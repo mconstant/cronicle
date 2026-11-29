@@ -34,7 +34,10 @@ should indicate when to open Cronicle on iPhone to complete the provider's
 browser sign-in. Verify the actual iOS app and embedded Watch build
 identifiers together before distributing a companion beta. The current
 Watch TestFlight wrapper and the separate iPhone target have different
-bundle IDs.
+bundle IDs. An optional **companion preflight** in iPhone QA checks an
+unsigned archive with an iPhone executable and a Watch app using the
+existing TestFlight wrapper and Watch bundle IDs. Signed installation
+and a paired-device transfer still require separate verification.
 
 Sign in with ChatGPT is the first provider target. OpenAI's open-source
 preview supports eligible text requests and excludes its transcription API.
