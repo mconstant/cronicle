@@ -43,6 +43,26 @@ final class WatchFlowTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["open-task-Check calendar"].firstMatch.exists)
     }
 
+    func testOpenAIConnectionIsAvailableBeforeRecording() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        continueAfterFailure = false
+        app.launch()
+        app.buttons["ambient-mode"].tap()
+
+        XCTAssertTrue(app.staticTexts["Mic off"].waitForExistence(timeout: 8))
+        let connect = app.buttons["ambient-connect-openai"]
+        for _ in 0..<3 where !connect.isHittable { app.swipeUp() }
+        XCTAssertTrue(connect.isHittable, app.debugDescription)
+        connect.tap()
+        XCTAssertTrue(app.textFields["openai-gateway-url"].waitForExistence(timeout: 8))
+        let verify = app.buttons["openai-gateway-verify"]
+        for _ in 0..<3 where !verify.isHittable { app.swipeUp() }
+        XCTAssertTrue(verify.isHittable, app.debugDescription)
+        XCTAssertFalse(verify.isEnabled)
+        XCTAssertFalse(app.staticTexts["Gateway verified"].exists)
+    }
+
     func testVoiceModeSwitchKeepsMicrophoneOff() {
         let app = XCUIApplication()
         app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString

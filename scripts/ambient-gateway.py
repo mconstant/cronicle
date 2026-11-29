@@ -105,11 +105,25 @@ def handler(token, process):
             self.end_headers()
             self.wfile.write(body)
 
+        def authorized(self):
+            return secrets.compare_digest(self.headers.get("Authorization", "").encode(), authorization)
+
+        def do_HEAD(self):
+            if self.path != "/ambient":
+                self.send_response(404)
+            elif not self.authorized():
+                self.send_response(401)
+            else:
+                self.send_response(204)
+                self.send_header("X-Cronicle-Ambient", "1")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
         def do_POST(self):
             if self.path != "/ambient":
                 self.send_json(404, b'{"error":"Unknown endpoint"}')
                 return
-            if not secrets.compare_digest(self.headers.get("Authorization", "").encode(), authorization):
+            if not self.authorized():
                 self.send_json(401, b'{"error":"Invalid access code"}')
                 return
             if self.headers.get_content_type() != "audio/mp4":
