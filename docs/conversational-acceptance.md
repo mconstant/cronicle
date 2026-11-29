@@ -104,3 +104,18 @@ Use disposable test data in a Thanksgiving project.
     chat without tools. Add a task, record a reported duration, then export
     Cronicle. Paste the prompt and snapshot into a new chat. Verify the task
     and duration are restored without a Docker setup step.
+
+12. **Overnight commitment.** In a chat or voice session, say “Tomorrow at
+    three I'll do a two-hour review for Example Client for one hundred
+    fifty dollars. No substantive help on the content.” Confirm it. End the
+    session. In a new session on a durable host, ask for today's report.
+    Verify the commitment appears with client, scope, pay, estimate, time,
+    and restriction, without any reminder from you. In chat-only hosts,
+    verify the first reply warned that state lives only in that chat.
+
+13. **Cross-host handoff.** In ChatGPT, add two tasks, a dependency, and
+    the commitment from scenario 12, then say “Export Cronicle.” Paste the
+    handoff into Claude with the chat skill and verify it recounts the
+    manifest and names nothing missing. Import the same file into a
+    durable host with `cronicle import`. Verify the receipt shows
+    `verified: true`, no conflicts, and that a second import inserts nothing.

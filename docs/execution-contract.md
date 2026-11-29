@@ -119,3 +119,40 @@ both live and backfilled intervals in the same format. The calculated total
 describes recorded time. It does not prove how the times were obtained.
 Renderers should preserve this distinction. The CLI produces JSON or a plain-text summary with
 `--format text`. The skills can render summaries from the same data. Native terminal reports remain available.
+
+## Commitments
+
+`task-meta` accepts an optional `commitment` object on a task: `state`
+(`tentative`, `accepted`, `declined`, `fulfilled`; default `tentative`),
+`counterparty`, `scope`, `compensation` (`amount_minor` integer and
+three-letter `currency`), `estimated_minutes` (ordered positive pair), and
+`restrictions` (single-line strings). Updates merge. `fulfilled` requires a
+completed task. The daily report's `commitments` array lists every pending
+or waiting task whose commitment is tentative or accepted, whatever the
+report day. Each row's `timing` is `overdue`, `due_today`, `upcoming`, or
+`unscheduled`, relative to the report window. `report commitments` uses
+today's window. The text renderer prints commitments first.
+
+## Handoff format v1
+
+A handoff is a UTF-8 Markdown file. Any human summary comes first. The
+authoritative content is one fenced block whose opening line is exactly
+```` ```json cronicle-handoff ```` and whose closing line is exactly
+```` ``` ````. The block holds:
+
+| Field | Meaning |
+| --- | --- |
+| `format`, `schema_version` | `"cronicle-handoff"`, `1` |
+| `exported_at`, `source` | Export time and `{tier, host, version?}` |
+| `tasks` | Taskwarrior export objects; `uuid` and `description` are required |
+| `records` | `{kind, id, data}` coordination records such as `task`, `work`, `readiness`, `stock`, `stock-event`, `observation`, `activity`, `reminder` |
+| `manifest` | `counts` and `ids` per `tasks` and record kind; must equal the arrays |
+| `not_included` | State the producer did not carry, such as `timewarrior_intervals` |
+
+`cronicle import FILE|-` validates the whole block before writing. It
+inserts what is missing, skips what is identical, and reports anything
+that differs as a conflict without overwriting. Unknown record kinds are
+kept and listed as `unsupported`, as are dependencies on tasks that are
+in neither the file nor the ledger. The receipt's `verified` is true
+when every manifest ID is present afterwards. Task comparisons ignore
+`id`, `urgency`, and `modified`.
