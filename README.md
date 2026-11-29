@@ -13,7 +13,17 @@ look back on what you did and where your time went.
    to see the next action.
 
 Chat mode works without an installation. It keeps your records in that
-conversation. Say **“Export Cronicle”** to take a copy with you.
+conversation only, so a new chat starts empty. Say **“Export Cronicle”**
+before you leave. The handoff lists every commitment and ends with a
+block the next chat or a Cronicle installation can restore and check.
+
+## Keep your records between sessions
+
+[Hermes Agent](docs/integrations/hermes-agent.md) runs Cronicle's
+ledger on your own machine, so plans you make on Saturday are still
+there on Sunday. Paste the [activation prompt](prompts/hermes-cronicle-activation.md)
+into Hermes. It checks what is actually installed and warns you if
+anything won't persist.
 
 Share this short prompt with someone who wants to try it:
 
@@ -56,6 +66,8 @@ your data, and run Cronicle yourself when you want that control.
 
 - [Cronicle website, guides, and test reports](https://mconstant.github.io/cronicle/)
 - [Voice and task guide](docs/coordination.md)
+- [Cronicle in Hermes Agent](docs/integrations/hermes-agent.md) and its [activation prompt](prompts/hermes-cronicle-activation.md)
+- [Execution contract and handoff format](docs/execution-contract.md)
 - [Docker setup, pinned installs, and Developer Mode](docs/setup.md)
 - [Supported platforms and limitations](docs/capabilities.md)
 - [Product research journal](docs/product-research/README.md)

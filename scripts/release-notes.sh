@@ -11,17 +11,25 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
 fi
 
 cat <<NOTES
-## Readiness and stockkeeping
+## Commitments that survive the night
 
-Mise en Place Mode helps you identify what is sufficient to start, record
-waived preparation, and transition into participation. The executable
-ledger also keeps physical and digital stock with replay-safe event IDs.
+Commitments now keep their counterparty, scope, pay, estimate, date and
+restrictions, and every daily report lists each open one. Handoff format
+v1 moves state between ChatGPT, Claude and Cronicle without silent loss:
+import is idempotent and reports conflicts instead of overwriting. Chat
+sessions now warn that their state lives only in that chat.
 
-[Readiness guide]($source_url/docs/readiness.md) · [Platform capabilities]($source_url/docs/capabilities.md)
+[Execution contract and handoff format]($source_url/docs/execution-contract.md) · [Platform capabilities]($source_url/docs/capabilities.md) · [Prior-art review]($source_url/docs/product-research/lifetime-memory-prior-art.md)
 
-The release adds records to the existing SQLite ledger. Preserve and back
-up the cronicle-data volume. Taskwarrior and Timewarrior keep their
-existing data and formats.
+The release adds optional fields to existing SQLite records. Back up the
+cronicle-data volume before upgrading. Taskwarrior and Timewarrior keep
+their data and formats.
+
+## Activate in Hermes Agent
+
+Hermes keeps Cronicle's ledger between sessions on your own machine. See
+the [Hermes guide]($source_url/docs/integrations/hermes-agent.md) and paste the
+[activation prompt]($source_url/prompts/hermes-cronicle-activation.md).
 
 ## Start in chat
 
