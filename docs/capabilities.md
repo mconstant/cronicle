@@ -1,6 +1,6 @@
 # Cronicle capability matrix
 
-This matrix describes the v1.7 release scope. A verified skill artifact
+This matrix describes the v1.8 release scope. A verified skill artifact
 means its generated prompt passed checks. Host execution requires separate
 evidence.
 
@@ -11,6 +11,7 @@ evidence.
 | ChatGPT Voice | Prompt checked, live v1.7 behavior untested | Conversational workflow instructions and snapshot format | Host supplies audio, turn-taking and optional notifications. Silence and persistence beyond the conversation are unverified. |
 | Claude and other conversational hosts | Prompt checked, host execution untested | Chat-only workflow and snapshot instructions | Tool access, microphone, barge-in and reminders vary. |
 | Codex and terminal agents | CLI verified independently of the host | Executable operations when a running instance is reachable | Agent orchestration and tool permission are host-specific. |
+| Hermes Agent | Skill installs from a raw URL on Hermes v0.21.3 (macOS). Branch image and `status` verified over SSH. Live activation untested with a capable model (all configured hosted providers were out of credits on 2026-11-29). | Same executable operations, activation prompt, commitments, handoff v1 | Session-reset recovery, restart, degraded mode and cross-host import still need a live run. With local qwen2.5:7b-65k Hermes stopped without calling tools; qwen3:14b on a 16 GB Mac timed out after 25 minutes. Local models of that size are not supported. |
 | Local LLMs and standalone voice gateways | Untested | Published protocol and CLI can serve as integration references | No bundled voice gateway or independent model compatibility claim. |
 | Apple Watch | Simulator tests for Focus Brief and timer persistence, owner confirmed installing v1.4 build 20.1 | Offline task capture through text input, one timer, recording completion, Focus Brief and read aloud. Local JSON in UserDefaults. | System dictation and voice availability vary. The beta captures and reviews ambient session audio with a configured gateway. Live transcription, readiness, and cross-device sync are unverified or unavailable. |
 | iPhone | Simulator tests of local workflows and injected transcripts | Standalone task capture and timers in local UserDefaults. One-shot voice draft and typed fallback. | Hardware mic/Bluetooth untested. iPhone TestFlight needs signing. No continuous session, milestones or sync. |
@@ -42,5 +43,11 @@ that host is unreachable. See the [Watch acceptance criteria](apple-beta-accepta
   activity separate from personal recorded time and preserve unknown times.
 - Task switching and relaunch: watchOS simulator coverage. iPhone simulator
   covers relaunch and completion, plus speech draft review and fallback.
-- Silent Assistant, switching hosts, snapshot restoration, and cross-device
-  reconciliation: written expectations. No automated host conformance claim.
+- Overnight commitments: executable tests show a commitment and all its
+  fields in a later day's report from a fresh process.
+- Handoff v1: executable tests cover lossless round trip, idempotent
+  re-import (including minimal chat-written tasks), conflicts, rejected
+  payloads without writes, forged blocks, dangling dependencies, and a
+  chat-written fixture. Live ChatGPT and Claude export quality is untested.
+- Silent Assistant, switching hosts, and cross-device reconciliation:
+  written expectations. No automated host conformance claim.
