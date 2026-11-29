@@ -1,0 +1,17 @@
+# Cronicle
+
+> Cronicle is an open-source voice task and time tracker. It helps people keep a record of what they did. It works in AI chat, has a separate Apple Watch app, and offers executable task and time tools.
+
+## Start here
+
+- [Stable release and copyable prompts](https://github.com/mconstant/cronicle/releases/latest): Use the Start in chat block for chat or real-time voice. Use the release-pinned executable prompt when your agent can reach a running Cronicle container.
+- [Repository README](https://github.com/mconstant/cronicle): What Cronicle does and how to get started.
+- [Setup guide](https://mconstant.github.io/cronicle/guides/setup.html): Developer Mode, Docker, pinned versions, and data backup.
+- [Watch guide](https://mconstant.github.io/cronicle/guides/watch.html): Local task storage, voice capture, and TestFlight setup.
+
+## Operating rules
+
+- State where the ledger lives before promising persistence. In chat-only operation, the ledger stays in the conversation unless you export it.
+- Assistant Mode and Ambient Mode are for real-time voice chats. Assistant Mode applies well-supported updates. Ambient Mode gathers proposals for review.
+- Use the release's exact prompts, since the stable release can differ from the repository's default branch.
+- Verify that an executable change or reminder succeeded before reporting it.
