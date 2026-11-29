@@ -10,19 +10,22 @@ CLI = Path(os.environ.get("CRONICLE_LEDGER", Path(__file__).resolve().parents[1]
 
 class LedgerTest(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
-        self.addCleanup(self.directory.cleanup)
-        self.env = dict(os.environ, CRONICLE_DATA=self.directory.name, CRONICLE_FEATURE_INDEPENDENT_WORK="on")
-        location = Path(self.directory.name)
+        self.env = self.fresh_store()
+        self.directory = Path(self.env["CRONICLE_DATA"])
+
+    def fresh_store(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        location = Path(directory.name)
         (location / "tasks").mkdir()
         (location / "taskrc").write_text(f"data.location={location / 'tasks'}\n")
-        time_data = location / "timewarrior"
-        time_data.mkdir()
-        self.env["TIMEWARRIORDB"] = str(time_data)
-        self.env.update(TASKRC=str(location / "taskrc"), TASKDATA=str(location / "tasks"))
+        (location / "timewarrior").mkdir()
+        return dict(os.environ, CRONICLE_DATA=directory.name, CRONICLE_FEATURE_INDEPENDENT_WORK="on",
+                    TIMEWARRIORDB=str(location / "timewarrior"), TASKRC=str(location / "taskrc"),
+                    TASKDATA=str(location / "tasks"))
 
-    def run_cli(self, *args):
-        return subprocess.check_output(["python3", str(CLI), *args], env=self.env, text=True)
+    def run_cli(self, *args, env=None, input=None):
+        return subprocess.check_output(["python3", str(CLI), *args], env=env or self.env, text=True, input=input)
 
     def put(self, command, **data):
         return json.loads(self.run_cli(command, json.dumps(data)))
@@ -151,13 +154,13 @@ class LedgerTest(unittest.TestCase):
         state = json.loads(self.run_cli("status"))
         self.assertEqual(state["execution_tier"], "executable")
         self.assertEqual(state["state"]["coordination"]["location"],
-                         str(Path(self.directory.name) / ".cronicle.sqlite3"))
+                         str(self.directory / ".cronicle.sqlite3"))
         self.assertTrue(state["components"]["taskwarrior"]["available"])
         self.assertTrue(state["components"]["timewarrior"]["available"])
         self.assertEqual(state["host_capabilities"]["speech"], "not_probed")
 
     def test_daily_clips_intervals_and_keeps_estimates_separate(self):
-        config = Path(self.directory.name) / "time"
+        config = self.directory / "time"
         config.mkdir()
         self.env["TIMEWARRIORDB"] = str(config)
         subprocess.run(["timew", "track", "2020-01-01T23:30:00Z", "to",
@@ -295,6 +298,114 @@ class LedgerTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(subprocess.CalledProcessError):
                 self.put("task-meta", id=gig["uuid"], commitment=bad)
         self.assertNotIn("commitment", self.put("task-meta", id=gig["uuid"], owner="me"))
+
+    def handoff_state(self):
+        gig = self.put("task-upsert", title="Synthetic paid session", due="2099-01-02")
+        self.put("task-meta", id=gig["uuid"], commitment={"state": "accepted", "counterparty": "Example Client",
+                                                          "restrictions": ["No substantive assistance"]})
+        self.put("task-upsert", title="Pack synthetic notes", depends=[gig["uuid"]])
+        self.put("work", id="review", title="Synthetic review", total=4, expected_minutes=[30, 60],
+                 currency="USD", milestones=[{"target": 4, "amount_minor": 1000}])
+        return gig
+
+    def test_handoff_round_trip_is_lossless_and_idempotent(self):
+        gig = self.handoff_state()
+        exported = self.run_cli("export", "--host", "test")
+        self.assertIn("Synthetic paid session · Example Client", exported.split(FENCE)[0])
+        other = self.fresh_store()
+        receipt = json.loads(self.run_cli("import", "-", env=other, input=exported))
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(receipt["conflicts"], [])
+        self.assertEqual(receipt["inserted"], {"tasks": 2, "task": 1, "work": 1})
+        again = json.loads(self.run_cli("import", "-", env=other, input=exported))
+        self.assertEqual(again["inserted"], {})
+        self.assertEqual(sum(again["unchanged"].values()), 4)
+        self.assertEqual(comparable(exported), comparable(self.run_cli("export", env=other)))
+        [row] = json.loads(self.run_cli("report", "commitments", env=other))
+        self.assertEqual(row["uuid"], gig["uuid"])
+
+    def test_import_reports_conflict_and_keeps_local(self):
+        gig = self.handoff_state()
+        exported = self.run_cli("export")
+        self.put("task-meta", id=gig["uuid"], commitment={"counterparty": "Changed Client"})
+        receipt = json.loads(self.run_cli("import", "-", input=exported))
+        self.assertIn({"kind": "task", "id": gig["uuid"], "reason": "differs_from_local"}, receipt["conflicts"])
+        self.assertEqual(json.loads(self.run_cli("report", "commitments"))[0]["coordination"]["commitment"]
+                         ["counterparty"], "Changed Client")
+
+    def test_import_rejects_bad_payload_without_writing(self):
+        good = json.loads(block(self.run_cli("export", env=self.handoff_env())))
+        broken = {
+            "bad json": "{",
+            "missing manifest": {k: v for k, v in good.items() if k != "manifest"},
+            "count mismatch": good | {"manifest": good["manifest"] | {"counts": good["manifest"]["counts"] | {"tasks": 9}}},
+            "bad uuid": good | {"tasks": [good["tasks"][0] | {"uuid": "not-a-uuid"}] + good["tasks"][1:]},
+            "schema version": good | {"schema_version": 2},
+        }
+        for name, payload in broken.items():
+            with self.subTest(name):
+                text = f"{FENCE}\n{payload if isinstance(payload, str) else json.dumps(payload)}\n```\n"
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self.run_cli("import", "-", input=text)
+                self.assertEqual(json.loads(self.run_cli("report", "all")), [])
+                self.assertEqual(json.loads(self.run_cli("report", "work")), [])
+
+    def handoff_env(self):
+        original, self.env = self.env, self.fresh_store()
+        self.handoff_state()
+        env, self.env = self.env, original
+        return env
+
+    def test_fence_inside_string_and_dangling_dependency(self):
+        tricky = self.put("task-upsert", title="Synthetic note with ``` fence")
+        self.put("task-meta", id=tricky["uuid"], commitment={"scope": "Line one\n```\nline two"})
+        payload = json.loads(block(self.run_cli("export")))
+        missing = "00000000-0000-4000-8000-000000000000"
+        payload["tasks"][0]["depends"] = [missing]
+        other = self.fresh_store()
+        receipt = json.loads(self.run_cli("import", "-", env=other, input=f"{FENCE}\n{json.dumps(payload)}\n```\n"))
+        self.assertIn({"kind": "tasks", "id": tricky["uuid"], "reason": "dangling_dependency"}, receipt["unsupported"])
+        [row] = json.loads(self.run_cli("report", "commitments", env=other))
+        self.assertEqual(row["coordination"]["commitment"]["scope"], "Line one\n```\nline two")
+
+    def test_chat_fixture_imports(self):
+        fixture = Path(os.environ.get("CRONICLE_FIXTURES", Path(__file__).resolve().parent / "fixtures"))
+        receipt = json.loads(self.run_cli("import", str(fixture / "handoff-chat.md")))
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(receipt["inserted"], {"tasks": 2, "task": 1})
+        [row] = json.loads(self.run_cli("report", "commitments"))
+        self.assertEqual(row["coordination"]["commitment"]["compensation"]["amount_minor"], 15000)
+        self.assertEqual(json.loads(self.run_cli("report", "all"))[1]["depends"], [row["uuid"]])
+
+    @unittest.skipUnless(os.environ.get("CRONICLE_ACCEPTANCE"), "Acceptance scenarios not mounted.")
+    def test_every_acceptance_scenario_maps_to_a_ledger_test(self):
+        features = sorted(Path(os.environ["CRONICLE_ACCEPTANCE"]).glob("*.feature"))
+        self.assertTrue(features)
+        for feature in features:
+            lines = feature.read_text().splitlines()
+            for number, line in enumerate(lines):
+                if line.strip().startswith("Scenario"):
+                    tag = lines[number - 1].strip()
+                    with self.subTest(feature=feature.name, scenario=line.strip()):
+                        self.assertTrue(tag.startswith("@unittest:"), "Scenario needs a @unittest: tag.")
+                        self.assertTrue(hasattr(self, tag.removeprefix("@unittest:")), f"No test {tag}.")
+
+
+FENCE = "```json cronicle-handoff"
+
+
+def block(markdown):
+    return markdown.split(FENCE + "\n", 1)[1].rsplit("\n```", 1)[0]
+
+
+def comparable(markdown):
+    payload = json.loads(block(markdown))
+    payload.pop("exported_at")
+    payload.pop("source")
+    for row in payload["tasks"]:
+        for volatile in ("id", "urgency", "modified"):
+            row.pop(volatile, None)
+    return payload
 
 
 if __name__ == "__main__":
