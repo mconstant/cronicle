@@ -103,12 +103,10 @@ final class WatchFlowTests: XCTestCase {
         if !brief.isHittable { app.swipeUp() }
         XCTAssertTrue(brief.waitForExistence(timeout: 10), app.debugDescription)
         brief.tap()
-        let next = app.descendants(matching: .any)["brief-next"].firstMatch
-        if !next.isHittable { app.swipeUp() }
-        XCTAssertTrue(next.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertEqual(next.label, "Collect probes")
-        let start = app.descendants(matching: .any)["brief-start"].firstMatch
+        let start = app.buttons["brief-start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 8), app.debugDescription)
         if !start.isHittable { app.swipeUp() }
+        XCTAssertEqual(start.label, "Start next, Collect probes")
         start.tap()
         let stop = app.descendants(matching: .any)["stop-timer"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 10), app.debugDescription)
@@ -126,36 +124,28 @@ final class WatchFlowTests: XCTestCase {
         app.launchEnvironment["CRONICLE_TEST_SECOND_TASK"] = "1"
         continueAfterFailure = false
         app.launch()
-        app.descendants(matching: .any)["open-task-Collect probes"].firstMatch.tap()
-        app.buttons["Start timer"].tap()
+        let stop = app.buttons["stop-timer"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 8), app.debugDescription)
 
-        // When I open the brief and switch to the next task.
-        let brief = app.descendants(matching: .any)["focus-brief"].firstMatch
+        let brief = app.buttons["focus-brief"]
         for _ in 0..<3 where !brief.isHittable { app.swipeUp() }
         XCTAssertTrue(brief.isHittable, app.debugDescription)
         brief.tap()
-        let next = app.descendants(matching: .any)["brief-next"].firstMatch
-        if !next.isHittable { app.swipeUp() }
-        XCTAssertEqual(next.label, "Check oven")
-        let switchTimer = app.descendants(matching: .any)["brief-start"].firstMatch
-        for _ in 0..<3 where !switchTimer.isHittable {
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.49))
+        let switchTimer = app.buttons["brief-start"]
+        XCTAssertTrue(switchTimer.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertEqual(switchTimer.label, "Switch timer, Check oven")
+        if !switchTimer.isHittable {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.52))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
         XCTAssertTrue(switchTimer.isHittable, app.debugDescription)
-        XCTAssertEqual(switchTimer.label, "Switch timer")
         switchTimer.tap()
         let done = app.buttons["Done"]
-        if !done.waitForNonExistence(timeout: 3), switchTimer.isHittable { switchTimer.tap() }
-        XCTAssertTrue(done.waitForNonExistence(timeout: 6), app.debugDescription)
+        if !done.waitForNonExistence(timeout: 2), switchTimer.isHittable { switchTimer.tap() }
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Check oven"].waitForExistence(timeout: 6), app.debugDescription)
-
-        // Then the next task persists as active and the previous task stays open.
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(app.staticTexts["Check oven"].waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertTrue(app.descendants(matching: .any)["stop-timer"].firstMatch.exists, app.debugDescription)
+        XCTAssertTrue(stop.exists)
         let previous = app.descendants(matching: .any)["open-task-Collect probes"].firstMatch
         if !previous.isHittable { app.swipeUp() }
         XCTAssertTrue(previous.isHittable)

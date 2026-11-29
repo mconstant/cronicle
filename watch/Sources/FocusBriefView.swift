@@ -24,12 +24,18 @@ struct FocusBriefView: View {
                 }
                 Section("Next") {
                     if let next = brief.next {
-                        Text(next.title)
-                            .accessibilityIdentifier("brief-next")
-                        Button(brief.running == nil ? "Start next" : "Switch timer",
-                               systemImage: brief.running == nil ? "play.fill" : "arrow.left.arrow.right") {
+                        let action = brief.running == nil ? "Start next" : "Switch timer"
+                        Button {
                             startNext(next.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(next.title).font(.headline)
+                                Label(action, systemImage: brief.running == nil ? "play.fill" : "arrow.left.arrow.right")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                        .accessibilityLabel("\(action), \(next.title)")
                         .accessibilityIdentifier("brief-start")
                     } else {
                         Text("No tasks queued")

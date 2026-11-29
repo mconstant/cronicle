@@ -24,6 +24,8 @@ struct LedgerTests {
         ledger.start(second, at: start.addingTimeInterval(20))
         precondition(ledger.tasks[0].seconds == 20)
         precondition(ledger.active?.id == second)
+        let switched = try JSONDecoder().decode(WatchLedger.self, from: JSONEncoder().encode(ledger))
+        precondition(switched.active?.id == second && switched.tasks[0].seconds == 20)
         ledger.stop(at: start.addingTimeInterval(30))
         precondition(!ledger.tasks[1].done)
         precondition(ledger.tasks[1].seconds == 10)
