@@ -41,6 +41,57 @@ final class WatchFlowTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["open-task-Check calendar"].firstMatch.exists)
     }
 
+    func testVoiceModeSwitchKeepsMicrophoneOff() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        continueAfterFailure = false
+        app.launch()
+        app.buttons["ambient-mode"].tap()
+
+        let mode = app.buttons["voice-mode-selector"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(mode.label, "Push-to-Talk")
+        XCTAssertTrue(app.staticTexts["Mic off"].exists)
+        mode.tap()
+        XCTAssertEqual(mode.label, "Ambient")
+        XCTAssertTrue(app.staticTexts["Mic off"].exists)
+        XCTAssertTrue(app.buttons["ambient-start"].exists)
+    }
+
+    func testHeldTalkStopsWhenReleased() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        app.launchEnvironment["CRONICLE_TEST_MICROPHONE"] = "1"
+        continueAfterFailure = false
+        app.launch()
+        app.buttons["ambient-mode"].tap()
+        let talk = app.descendants(matching: .any)["hold-to-talk"].firstMatch
+        XCTAssertTrue(talk.waitForExistence(timeout: 8), app.debugDescription)
+        talk.press(forDuration: 1.0)
+        XCTAssertTrue(app.staticTexts["Clip ready · mic off"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Push-to-Talk · recording"].exists)
+    }
+
+    func testTesterFeedbackIsPreviewedBeforeSharing() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        app.launchEnvironment["CRONICLE_TEST_FEEDBACK"] = "Make the recording state clearer."
+        continueAfterFailure = false
+        app.launch()
+        let feedback = app.buttons["watch-feedback"]
+        for _ in 0..<3 where !feedback.isHittable { app.swipeUp() }
+        XCTAssertTrue(feedback.isHittable, app.debugDescription)
+        feedback.tap()
+        XCTAssertFalse(app.buttons["share-feedback"].exists)
+        app.buttons["preview-feedback"].tap()
+        let preview = app.staticTexts["feedback-markdown"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        XCTAssertTrue(preview.label.contains("Make the recording state clearer."))
+        XCTAssertFalse(preview.label.contains("Collect probes"))
+        for _ in 0..<3 where !app.buttons["share-feedback"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["share-feedback"].isHittable)
+    }
+
     func testFocusBriefStartsNextTask() {
         let app = XCUIApplication()
         app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
