@@ -70,7 +70,7 @@ function write(page, title, content) {
 }
 
 write("index.html", "A record of what you did", `<section class="hero"><div><h1>A record of<br>what you did.</h1>
-<p>Cronicle takes its name from a chronicle. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
+<p>Cronicle’s name blends <em>chronicle</em>, a record of what happened, with <em>cron</em>, the Unix scheduler that reliably runs recurring jobs, year after year. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
 <section aria-labelledby="start-in-chat">
 <h2 id="start-in-chat">Start in chat</h2>
 <p>Copy the prompt below and paste it into a new chat.</p>
