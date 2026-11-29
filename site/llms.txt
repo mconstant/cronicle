@@ -9,6 +9,12 @@
 - [Setup guide](https://mconstant.github.io/cronicle/guides/setup.html): Developer Mode, Docker, pinned versions, and data backup.
 - [Watch guide](https://mconstant.github.io/cronicle/guides/watch.html): Local task storage, voice capture, and TestFlight setup.
 
+## What it does and why
+
+- [Why we're building Cronicle](https://mconstant.github.io/cronicle/guides/start.html#why-were-building-it): Keep a record of real work with less attention spent updating a task system.
+- [Product research journal](https://mconstant.github.io/cronicle/guides/research.html): The engineer-first philosophy, observations from use, and open questions.
+- [Platform capabilities](https://mconstant.github.io/cronicle/guides/platforms.html): Which features run in chat, on Apple Watch, and in the executable setup.
+
 ## Operating rules
 
 - State where the ledger lives before promising persistence. In chat-only operation, the ledger stays in the conversation unless you export it.
