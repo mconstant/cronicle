@@ -34,7 +34,9 @@ enum AmbientCredentials {
         return SecItemAdd(entry as CFDictionary, nil) == errSecSuccess
     }
 
-    static func remove(for endpoint: URL) {
-        SecItemDelete(query(endpoint) as CFDictionary)
+    @discardableResult
+    static func remove(for endpoint: URL) -> Bool {
+        let status = SecItemDelete(query(endpoint) as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }

@@ -137,6 +137,7 @@ private struct WatchHome: View {
                         AmbientSessionView { proposal in
                             update { $0.apply(proposal, at: .now) }
                         }
+                        .defaultAppStorage(defaults)
                     }
                     .sheet(isPresented: $showingFeedback) {
                         NavigationStack {

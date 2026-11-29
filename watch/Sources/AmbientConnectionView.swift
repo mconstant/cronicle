@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct AmbientConnectionView: View {
-    let onConnected: (URL) -> Void
+    let onCredentialsChanged: (URL?) -> Void
     @State private var address: String
     @State private var code = ""
     @State private var savedCode: String?
@@ -9,9 +9,18 @@ struct AmbientConnectionView: View {
     @State private var verified = false
     @State private var error: String?
 
-    init(endpoint: String, onConnected: @escaping (URL) -> Void) {
+    init(endpoint: String, onCredentialsChanged: @escaping (URL?) -> Void) {
+        self.onCredentialsChanged = onCredentialsChanged
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        if environment["CRONICLE_TEST_GATEWAY_RECEIPT"] != nil,
+           let fixture = environment["CRONICLE_TEST_LEDGER"] {
+            _address = State(initialValue: "https://cronicle-test.invalid/\(fixture)/ambient")
+            _code = State(initialValue: "simulator-gateway-code")
+            return
+        }
+        #endif
         _address = State(initialValue: endpoint)
-        self.onConnected = onConnected
     }
 
     var body: some View {
@@ -39,6 +48,12 @@ struct AmbientConnectionView: View {
                 }
                 if let error {
                     Text(error).font(.footnote)
+                        .accessibilityIdentifier("openai-gateway-error")
+                }
+                if savedCode != nil {
+                    Button("Forget saved code", role: .destructive, action: forgetCode)
+                        .accessibilityIdentifier("openai-gateway-forget")
+                        .disabled(verification != nil)
                 }
             } footer: {
                 Text("Verification sends no audio. Sending clips for review is a separate action.")
@@ -66,6 +81,16 @@ struct AmbientConnectionView: View {
         error = nil
     }
 
+    private func forgetCode() {
+        guard let url = AmbientProcessor.destination(address), AmbientCredentials.remove(for: url) else {
+            error = "The Watch couldn’t remove the saved access code."
+            return
+        }
+        code = ""
+        loadSavedCode()
+        onCredentialsChanged(nil)
+    }
+
     private func verify() {
         guard verification == nil, let url = AmbientProcessor.destination(address),
               let token = code.isEmpty ? savedCode : code else { return }
@@ -78,7 +103,7 @@ struct AmbientConnectionView: View {
                 if AmbientCredentials.save(token, for: url) {
                     savedCode = token
                     code = ""
-                    onConnected(url)
+                    onCredentialsChanged(url)
                     verified = true
                 } else {
                     error = "The Watch couldn’t save the gateway access code."

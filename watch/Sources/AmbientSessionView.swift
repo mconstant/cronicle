@@ -69,7 +69,8 @@ struct AmbientSessionView: View {
                                 .foregroundStyle(.secondary)
                             NavigationLink {
                                 AmbientConnectionView(endpoint: endpoint) { url in
-                                    endpoint = url.absoluteString
+                                    if let url { endpoint = url.absoluteString }
+                                    code = ""
                                     loadSavedCode()
                                 }
                             } label: {
