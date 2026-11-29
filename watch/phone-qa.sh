@@ -5,6 +5,7 @@ xcodegen generate --spec phone.yml
 device=$(xcrun simctl list devices available -j | jq -er '
   [.devices | to_entries | sort_by(.key) | reverse[] | select(.key | contains("SimRuntime.iOS-"))
    | .value[] | select(.name | startswith("iPhone"))][0].udid')
+xcrun simctl bootstatus "$device" -b
 mkdir -p build
 result_dir=$(mktemp -d "$PWD/build/phone-test.XXXXXX")
 xcodebuild -project CronicleWatch.xcodeproj -scheme CroniclePhone \
