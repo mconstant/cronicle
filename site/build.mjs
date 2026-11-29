@@ -23,6 +23,20 @@ const pages = [
   ["docs/acknowledgments.md", "guides/acknowledgments.html", "Acknowledgments and prior work"],
   ["docs/product-research/2026-11-29-mise-en-place-and-ambient-campaigns.md", "guides/mise-en-place-research.html", "Mise en Place research journal"],
   ["docs/product-research/neo-adlc-assessment.md", "guides/neo.html", "Neo prior-work assessment"],
+  ["docs/integrations/hermes-agent.md", "guides/hermes.html", "Cronicle in Hermes Agent"],
+  ["prompts/hermes-cronicle-activation.md", "guides/hermes-activation.html", "Hermes activation prompt"],
+  ["docs/execution-contract.md", "guides/contract.html", "Execution contract and handoff format"],
+  ["docs/development-backlog.md", "guides/backlog.html", "Development backlog"],
+  ["watch/TESTFLIGHT.md", "guides/testflight.html", "TestFlight releases"],
+  ["docs/product-research/lifetime-memory-prior-art.md", "guides/memory-prior-art.html", "Lifetime memory prior art"],
+  ["docs/product-research/2026-11-29-longitudinal-continuity.md", "guides/continuity-research.html", "Longitudinal continuity research journal"],
+  ["docs/product-research/2026-11-28-assistant-frontier.md", "guides/assistant-frontier.html", "Assistant frontier research journal"],
+  ["docs/product-research/2026-11-28-engineer-first-portable-companion.md", "guides/portable-companion.html", "Engineer-first portable companion research journal"],
+  ["docs/superpowers/specs/2026-11-29-durable-continuity-design.md", "guides/design-durable-continuity.html", "Design: durable continuity"],
+  ["docs/superpowers/plans/2026-11-29-durable-continuity.md", "guides/plan-durable-continuity.html", "Plan: durable continuity"],
+  ["docs/superpowers/plans/2026-11-29-readiness-foundation.md", "guides/plan-readiness.html", "Plan: readiness foundation"],
+  ["docs/superpowers/plans/portable-execution.md", "guides/plan-portable-execution.html", "Plan: portable execution"],
+  ["docs/superpowers/plans/watch-ambient-assistant.md", "guides/plan-watch-ambient.html", "Plan: Watch ambient acceptance"],
 ].filter(([source]) => existsSync(join(root, source)));
 const features = ["watch/acceptance", "tests/acceptance"].flatMap(directory =>
   (existsSync(join(root, directory)) ? readdirSync(join(root, directory)) : []).filter(name => name.endsWith(".feature"))
