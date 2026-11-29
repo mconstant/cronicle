@@ -43,6 +43,24 @@ class GatewayTest(unittest.TestCase):
                                {"Authorization": f"Bearer {token}", "Content-Type": content_type}),
                        timeout=5)
 
+    def test_gateway_connection_verifies_access_without_processing_audio(self):
+        request = Request(self.url, headers={"Authorization": "Bearer local-test-code"}, method="HEAD")
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 204)
+            self.assertEqual(response.headers["X-Cronicle-Ambient"], "1")
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertEqual(response.read(), b"")
+        for url, token, expected in [
+            (self.url, "invalid", 401),
+            (self.url + "/missing", "local-test-code", 404),
+        ]:
+            with self.assertRaises(HTTPError) as error:
+                urlopen(Request(url, headers={"Authorization": f"Bearer {token}"}, method="HEAD"), timeout=5)
+            self.assertEqual(error.exception.code, expected)
+            self.assertIsNone(error.exception.headers["X-Cronicle-Ambient"])
+            self.assertEqual(error.exception.read(), b"")
+        self.assertFalse(self.received)
+
     def test_authenticated_clip_returns_proposals(self):
         with self.post() as response:
             self.assertEqual(json.load(response), self.result)

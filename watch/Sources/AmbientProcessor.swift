@@ -6,6 +6,8 @@ enum AmbientProcessorError: LocalizedError {
     case recordingTooLarge
     case remoteStatus(Int)
     case invalidResponse
+    case rejectedCode
+    case unsupportedGateway
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +16,8 @@ enum AmbientProcessorError: LocalizedError {
         case .recordingTooLarge: return "This recording is too large to send."
         case .remoteStatus(let code): return "The Ambient service returned HTTP \(code)."
         case .invalidResponse: return "The Ambient service response couldn’t be read."
+        case .rejectedCode: return "The gateway rejected the access code."
+        case .unsupportedGateway: return "Check the gateway address and allow HTTPS HEAD requests on a current Cronicle gateway."
         }
     }
 }
@@ -34,19 +38,40 @@ enum AmbientProcessor {
         return components.url
     }
 
-    static func propose(file: URL, endpoint: URL, token: String) async throws -> [AmbientProposal] {
+    private static func authorizedRequest(endpoint: URL, token: String) throws -> URLRequest {
         guard !token.isEmpty, token.utf8.count <= 256,
               token.utf8.allSatisfy({ $0 >= 33 && $0 <= 126 }) else {
             throw AmbientProcessorError.invalidToken
         }
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    static func verifyGateway(endpoint: URL, token: String) async throws {
+        var request = try authorizedRequest(endpoint: endpoint, token: token)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 12
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = 15
+        let session = URLSession(configuration: configuration, delegate: AmbientRedirectPolicy(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw AmbientProcessorError.invalidResponse }
+        if http.statusCode == 401 { throw AmbientProcessorError.rejectedCode }
+        guard http.statusCode == 204, http.value(forHTTPHeaderField: "X-Cronicle-Ambient") == "1" else {
+            throw AmbientProcessorError.unsupportedGateway
+        }
+    }
+
+    static func propose(file: URL, endpoint: URL, token: String) async throws -> [AmbientProposal] {
+        var request = try authorizedRequest(endpoint: endpoint, token: token)
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard (1...2_000_000).contains(size) else { throw AmbientProcessorError.recordingTooLarge }
-        var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
         request.setValue("audio/mp4", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         #if DEBUG
         if endpoint.absoluteString == "https://cronicle-test.invalid/ambient",
            let fixture = ProcessInfo.processInfo.environment["CRONICLE_TEST_AUDIO"],
