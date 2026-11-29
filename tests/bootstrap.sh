@@ -40,4 +40,6 @@ done
 for skill_file in skills/cronicle-chat/SKILL.md skills/cronicle/SKILL.md; do
     grep -Fq 'non-spoken no-op' "$skill_file"
     grep -Fq 'Wait for a complete utterance' "$skill_file"
+    grep -Fq 'Optional work never gates readiness' "$skill_file"
+    grep -Fq 'stable event ID before applying it' "$skill_file"
 done

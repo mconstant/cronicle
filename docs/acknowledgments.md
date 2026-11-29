@@ -7,7 +7,7 @@
 - [Timewarrior](https://timewarrior.net/) owns recorded time intervals.
   The container uses its Taskwarrior hook for timer transitions.
   [Timewarrior source and license](https://github.com/GothenburgBitFactory/timewarrior)
-- [Tasksh](https://github.com/GothenburgBitFactory/tasksh) provides the
+- [Tasksh](https://github.com/GothenburgBitFactory/taskshell) provides the
   interactive task shell in the container.
 - [SQLite](https://sqlite.org/) stores Cronicle’s local coordination records.
   [SQLite copyright](https://sqlite.org/copyright.html)

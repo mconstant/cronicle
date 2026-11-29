@@ -36,6 +36,8 @@ class LedgerTest(unittest.TestCase):
                 {"id": "polish", "title": "Polish fixtures", "level": "optional"},
             ],
         }
+        vacuum_task = self.put("task-upsert", title="Vacuum floor")["uuid"]
+        mop_task = self.put("task-upsert", title="Mop floor")["uuid"]
         stock = self.put("stock", id="mop-pads", event_id="count-1", action="observe",
                          resource_type="physical", unit="pads", quantity=4)
         self.assertEqual(self.put("readiness", **plan)["phase"], "preparing")
@@ -43,6 +45,7 @@ class LedgerTest(unittest.TestCase):
             self.put("readiness", action="begin", id="hosting")
         with self.assertRaises(subprocess.CalledProcessError):
             self.put("readiness", action="assess", id="hosting", condition="mop", state="waived")
+        self.put("task-upsert", id=vacuum_task, status="completed")
         self.put("readiness", action="assess", id="hosting", condition="vacuum", state="satisfied")
         waiver = dict(action="assess", id="hosting", condition="mop", state="waived",
                       evidence="Floor is clean after vacuuming")
@@ -58,6 +61,9 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(self.put("readiness", **plan), begun)
         self.assertEqual(json.loads(self.run_cli("report", "readiness")), [begun])
         self.assertEqual(json.loads(self.run_cli("report", "stock")), [stock])
+        tasks = {task["uuid"]: task["status"] for task in json.loads(self.run_cli("report", "all"))}
+        self.assertEqual(tasks[vacuum_task], "completed")
+        self.assertEqual(tasks[mop_task], "pending")
 
     def test_stock_replays_and_absolute_observations(self):
         self.put("stock", id="cleaner", event_id="first-count", action="observe",
