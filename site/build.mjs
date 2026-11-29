@@ -6,6 +6,9 @@ import MarkdownIt from "markdown-it";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const out = resolve(process.argv[2] || join(root, "site/dist"));
 const repo = "https://github.com/mconstant/cronicle";
+const publicURL = "https://mconstant.github.io/cronicle/";
+const urls = [];
+const canonical = page => publicURL + page.replace(/(^|\/)index\.html$/, "$1");
 const pages = [
   ["README.md", "guides/start.html", "Getting started"],
   ["watch/README.md", "guides/watch.html", "Apple Watch"],
@@ -44,14 +47,21 @@ md.renderer.rules.link_open = (tokens, idx, opts, env, self) => {
 };
 
 function write(page, title, content) {
+  const url = canonical(page);
+  urls.push(url);
+  const description = page === "index.html"
+    ? "Cronicle is an open-source voice task and time tracker for AI chat, Apple Watch, and the terminal. Keep a record of what you did."
+    : `${title} for Cronicle, the open-source voice task and time tracker.`;
   const nav = [["index.html", "Home"], ["guides/index.html", "Guides"], ["acceptance/index.html", "Acceptance"], ["quality.html", "Quality"]];
   const markup = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · Cronicle</title><meta name="description" content="A quiet companion and a record of what you did.">
+<title>${esc(title)} · Cronicle</title><meta name="description" content="${esc(description)}">
+<link rel="canonical" href="${esc(url)}"><meta property="og:title" content="${esc(title)} · Cronicle">
+<meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}">
 <link rel="stylesheet" href="${rel(page, "style.css")}"></head>
 <body><a class="skip" href="#main">Skip to content</a><header class="frame"><a class="brand" href="${rel(page, "index.html")}"><span aria-hidden="true">◷</span> Cronicle</a>
 <nav aria-label="Main">${nav.map(([path, name]) => `<a href="${rel(page, path)}"${path === page ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</nav></header>
-<main id="main" class="frame">${content}</main><footer class="frame"><a href="${repo}">GitHub repository</a> <a href="${repo}/releases/latest">Latest release</a></footer></body></html>`;
+<main id="main" class="frame">${content}</main><footer class="frame"><a href="${repo}">GitHub repository</a> <a href="${repo}/releases/latest">Latest release</a> <a href="${rel(page, "llms.txt")}">AI agent guide</a></footer></body></html>`;
   mkdirSync(dirname(join(out, page)), { recursive: true });
   writeFileSync(join(out, page), markup);
 }
@@ -85,4 +95,9 @@ write("quality.html", "Quality", `<h1>Quality and test evidence</h1>
 ${results ? `<p><a href="${repo}/actions/runs/${results.run}">Source CI run</a></p>` : ""}
 ${runtime}${checks}${md.render(quality, { page: "quality.html", source: "site/quality.md" })}`);
 cpSync(join(root, "site/style.css"), join(out, "style.css"));
+cpSync(join(root, "site/llms.txt"), join(out, "llms.txt"));
+writeFileSync(join(out, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(url => `  <url><loc>${esc(url)}</loc></url>`).join("\n")}
+</urlset>\n`);
 console.log(`Built ${pages.length} guides and ${features.length} feature files.`);
