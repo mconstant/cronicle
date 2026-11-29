@@ -253,5 +253,49 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(json.loads(self.run_cli("report", "reminders", "--task", task, "--active")), [])
 
 
+    def test_commitment_survives_overnight_with_every_field(self):
+        gig = self.put("task-upsert", title="Synthetic paid session", due="2099-01-02")
+        self.put("task-meta", id=gig["uuid"], commitment={
+            "state": "tentative", "counterparty": "Example Client", "scope": "Two-hour synthetic review",
+            "compensation": {"amount_minor": 15000, "currency": "USD"},
+            "estimated_minutes": [120, 150], "restrictions": ["No substantive assistance"]})
+        self.put("task-meta", id=gig["uuid"], commitment={"state": "accepted"})
+        # A fresh process on another day, with no conversation context.
+        daily = json.loads(self.run_cli("report", "daily", "--day", "2099-01-01"))
+        [row] = daily["commitments"]
+        commitment = row["coordination"]["commitment"]
+        self.assertEqual(commitment["state"], "accepted")
+        self.assertEqual(commitment["counterparty"], "Example Client")
+        self.assertEqual(commitment["scope"], "Two-hour synthetic review")
+        self.assertEqual(commitment["compensation"], {"amount_minor": 15000, "currency": "USD"})
+        self.assertEqual(commitment["estimated_minutes"], [120, 150])
+        self.assertEqual(commitment["restrictions"], ["No substantive assistance"])
+        self.assertEqual(row["timing"], "upcoming")
+        self.assertEqual(json.loads(self.run_cli("report", "daily", "--day", "2099-01-02"))["commitments"][0]["timing"],
+                         "due_today")
+        text = self.run_cli("report", "daily", "--day", "2099-01-01", "--format", "text")
+        self.assertTrue(text.splitlines()[1].startswith("Commitments: Synthetic paid session · Example Client"))
+        self.assertIn("No substantive assistance", text.splitlines()[1])
+
+    def test_commitment_without_due_and_lifecycle(self):
+        gig = self.put("task-upsert", title="Unscheduled synthetic gig")
+        self.put("task-meta", id=gig["uuid"], commitment={"state": "tentative"})
+        self.assertEqual(json.loads(self.run_cli("report", "commitments"))[0]["timing"], "unscheduled")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("task-meta", id=gig["uuid"], commitment={"state": "fulfilled"})
+        self.put("task-upsert", id=gig["uuid"], status="completed")
+        self.assertEqual(json.loads(self.run_cli("report", "commitments")), [])
+        self.assertEqual(self.put("task-meta", id=gig["uuid"], commitment={"state": "fulfilled"})
+                         ["commitment"]["state"], "fulfilled")
+
+    def test_commitment_rejects_invalid_context(self):
+        gig = self.put("task-upsert", title="Validated synthetic gig")
+        for bad in ({"state": "maybe"}, {"compensation": {"amount_minor": 5, "currency": "usd"}},
+                    {"estimated_minutes": [90, 30]}, {"restrictions": [""]}, {"rate": 1}):
+            with self.subTest(bad=bad), self.assertRaises(subprocess.CalledProcessError):
+                self.put("task-meta", id=gig["uuid"], commitment=bad)
+        self.assertNotIn("commitment", self.put("task-meta", id=gig["uuid"], owner="me"))
+
+
 if __name__ == "__main__":
     unittest.main()
