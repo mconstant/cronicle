@@ -1,0 +1,8 @@
+{
+  "name": "cronicle-pages",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "markdown-it": "15.0.3"
+  }
+}

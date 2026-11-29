@@ -1,0 +1,88 @@
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, normalize, posix, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import MarkdownIt from "markdown-it";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const out = resolve(process.argv[2] || join(root, "site/dist"));
+const repo = "https://github.com/mconstant/cronicle";
+const pages = [
+  ["README.md", "guides/start.html", "Getting started"],
+  ["watch/README.md", "guides/watch.html", "Apple Watch"],
+  ["docs/setup.md", "guides/setup.html", "Docker and Developer Mode"],
+  ["docs/coordination.md", "guides/voice.html", "Using Cronicle by voice"],
+  ["docs/capabilities.md", "guides/platforms.html", "Platform capabilities"],
+  ["docs/apple-beta-acceptance.md", "guides/apple-qa.html", "Apple beta testing"],
+  ["docs/conversational-acceptance.md", "guides/voice-qa.html", "Conversational acceptance"],
+  ["docs/development-handoff.md", "guides/development.html", "Developer handoff"],
+  ["docs/product-research/README.md", "guides/research.html", "Product research"],
+].filter(([source]) => existsSync(join(root, source)));
+const acceptance = join(root, "watch/acceptance");
+const features = (existsSync(acceptance) ? readdirSync(acceptance) : [])
+  .filter(name => name.endsWith(".feature"))
+  .map(name => [`watch/acceptance/${name}`, `acceptance/${name.replace(/\.feature$/, ".html")}`, name]);
+const routes = new Map([...pages, ...features].map(([source, target]) => [source, target]));
+const md = new MarkdownIt();
+const esc = value => md.utils.escapeHtml(String(value));
+const rel = (page, to) => posix.relative(posix.dirname(page), to);
+md.renderer.rules.heading_open = (tokens, idx, opts, _env, self) => {
+  const slug = tokens[idx + 1].content.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-");
+  tokens[idx].attrSet("id", slug);
+  return self.renderToken(tokens, idx, opts);
+};
+const defaultLink = md.renderer.rules.link_open || ((tokens, idx, opts, _env, self) => self.renderToken(tokens, idx, opts));
+md.renderer.rules.link_open = (tokens, idx, opts, env, self) => {
+  const value = tokens[idx].attrGet("href");
+  if (value && !/^(?:[#/]|[a-z]+:)/i.test(value)) {
+    const [name, fragment] = value.split("#");
+    const source = normalize(join(dirname(env.source), name));
+    const destination = routes.get(source);
+    tokens[idx].attrSet("href", (destination ? rel(env.page, destination) : `${repo}/blob/main/${source}`)
+      + (fragment ? `#${fragment}` : ""));
+  }
+  return defaultLink(tokens, idx, opts, env, self);
+};
+
+function write(page, title, content) {
+  const nav = [["index.html", "Home"], ["guides/index.html", "Guides"], ["acceptance/index.html", "Acceptance"], ["quality.html", "Quality"]];
+  const markup = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)} · Cronicle</title><meta name="description" content="A quiet companion and a record of what you did.">
+<link rel="stylesheet" href="${rel(page, "style.css")}"></head>
+<body><a class="skip" href="#main">Skip to content</a><header class="frame"><a class="brand" href="${rel(page, "index.html")}"><span aria-hidden="true">◷</span> Cronicle</a>
+<nav aria-label="Main">${nav.map(([path, name]) => `<a href="${rel(page, path)}"${path === page ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</nav></header>
+<main id="main" class="frame">${content}</main><footer class="frame"><a href="${repo}">GitHub repository</a> <a href="${repo}/releases/latest">Latest release</a></footer></body></html>`;
+  mkdirSync(dirname(join(out, page)), { recursive: true });
+  writeFileSync(join(out, page), markup);
+}
+
+write("index.html", "A record of what you did", `<section class="hero"><div><h1>A record of<br>what you did.</h1>
+<p>Cronicle takes its name from a chronicle. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
+<a class="cta" href="${repo}/releases/latest">Try Cronicle in chat</a>
+<a class="secondary" href="guides/watch.html">Explore the Watch app</a></div>
+<aside class="brief" aria-label="Example Focus Brief"><p class="caption">Example Focus Brief</p>
+<span class="caption">Now</span><strong>Prep dinner</strong><small>Timer running</small>
+<span class="caption">Next</span><strong>Set the table</strong>
+<div class="metrics"><div><b>7</b> Complete</div><div><b>3</b> Open</div></div>
+<progress value="7" max="10" aria-label="Seven of ten tasks complete"></progress></aside></section>
+<section class="strip"><h2>Keep the thread of your day</h2><p>Start with “Catch me up” in a chat. In a real-time voice session, let Ambient Mode gather updates to review when you’re ready. Export a copy of your records when you want to move them.</p></section>
+<section class="cards"><a href="guides/index.html"><h2>Get started</h2><p>Chat, Watch, voice, and self-hosted setup.</p></a>
+<a href="acceptance/index.html"><h2>See how it’s tested</h2><p>Behavior examples and what needs a real device.</p></a>
+<a href="quality.html"><h2>Review the evidence</h2><p>Test runtimes, confirmed findings, and the security checks.</p></a></section>`);
+write("guides/index.html", "Guides", `<h1>Guides</h1><ul class="links">${pages.map(([, path, title]) => `<li><a href="${rel("guides/index.html", path)}">${esc(title)}</a></li>`).join("")}</ul>`);
+for (const [source, page, title] of pages) {
+  write(page, title, `<article>${md.render(readFileSync(join(root, source), "utf8"), { page, source })}</article>`);
+}
+write("acceptance/index.html", "Acceptance", `<h1>Acceptance scenarios</h1><p>Read the same Gherkin feature files that the Watch suite checks. Tags identify simulator scenarios and checks that need hardware or a live service.</p><ul class="links">${features.map(([, path, title]) => `<li><a href="${rel("acceptance/index.html", path)}">${esc(title)}</a></li>`).join("")}</ul><p><a href="../quality.html">See test runtimes and outcomes</a></p>`);
+for (const [source, page, title] of features) {
+  write(page, title, `<h1>${esc(title)}</h1><p><a href="${repo}/blob/main/${source}">View source</a></p><pre><code>${esc(readFileSync(join(root, source), "utf8"))}</code></pre>`);
+}
+const results = process.env.CRONICLE_QUALITY ? JSON.parse(readFileSync(process.env.CRONICLE_QUALITY, "utf8")) : null;
+const runtime = results?.tests.length ? `<div class="table-scroll"><table><caption>Watch simulator results</caption><thead><tr><th>Test</th><th>Time</th><th>Outcome</th></tr></thead><tbody>${results.tests.map(test => `<tr><th scope="row">${esc(test.name)}</th><td>${test.seconds.toFixed(1)} s</td><td>${esc(test.result)}</td></tr>`).join("")}</tbody></table></div>` : "<p>No per-test results were available from the selected run.</p>";
+const checks = results?.checks.length ? `<ul>${results.checks.map(check => `<li>${esc(check.name)} · ${esc(check.result)}${check.seconds === null ? "" : ` · ${check.seconds} s`}</li>`).join("")}</ul>` : "";
+const quality = readFileSync(join(root, "site/quality.md"), "utf8");
+write("quality.html", "Quality", `<h1>Quality and test evidence</h1>
+${results ? `<p><a href="${repo}/actions/runs/${results.run}">Source CI run</a></p>` : ""}
+${runtime}${checks}${md.render(quality, { page: "quality.html", source: "site/quality.md" })}`);
+cpSync(join(root, "site/style.css"), join(out, "style.css"));
+console.log(`Built ${pages.length} guides and ${features.length} feature files.`);
