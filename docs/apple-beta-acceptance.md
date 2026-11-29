@@ -39,3 +39,14 @@ The [Watch Gherkin suite](../watch/acceptance/watch.feature) ties automated
 scenarios to XCUITest results and calls out the physical checks. See the
 [conversational acceptance guide](conversational-acceptance.md) for live
 agent and Taskwarrior/Timewarrior scenarios.
+
+## Find CI results
+
+Open the run in **GitHub Actions** and scroll to **Artifacts**. Download
+the `cronicle-watch-xcuitest-attempt-*` artifact for Watch CI,
+`cronicle-watch-candidate-xcuitest-attempt-*` for an internal Watch
+candidate, or `cronicle-iphone-qa` for iPhone CI. Unzip the artifact and
+open its `.xcresult` bundle in Xcode to review tests and their recorded
+attachments. Watch results are kept for 14 days and are uploaded when
+Xcode produces a bundle, including on failing runs. The Watch simulator
+app and its home screenshot have a separate `cronicle-watch` artifact.

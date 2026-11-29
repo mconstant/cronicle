@@ -18,7 +18,7 @@ test_app() {
     mkdir -p build/voice-fixtures
     say -o build/voice-fixtures/ambient.aiff "Cronicle, I will gather supplies. I also need to check the calendar."
     rm -f build/voice-fixtures/ambient.m4a
-    afconvert -f m4af -d aac build/voice-fixtures/ambient.aiff build/voice-fixtures/ambient.m4a
+    afconvert -f m4af -d aac -b 32000 build/voice-fixtures/ambient.aiff build/voice-fixtures/ambient.m4a
     xcodegen generate
     npm ci --prefix acceptance --no-audit --no-fund
     result_dir=$(mktemp -d "$PWD/build/watch-test.XXXXXX")

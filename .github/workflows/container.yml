@@ -83,6 +83,14 @@ jobs:
       - name: Run watchOS interaction tests and capture a screenshot
         timeout-minutes: 10
         run: bash watch/qa.sh test
+      - name: Upload Watch XCUITest results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cronicle-watch-xcuitest-attempt-${{ github.run_attempt }}
+          path: watch/build/watch-test.*/
+          retention-days: 14
+          if-no-files-found: warn
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cronicle-watch
