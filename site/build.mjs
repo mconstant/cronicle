@@ -71,13 +71,70 @@ function write(page, title, content) {
 
 write("index.html", "A record of what you did", `<section class="hero"><div><h1>A record of<br>what you did.</h1>
 <p>Cronicle takes its name from a chronicle. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
-<a class="cta" href="${repo}/releases/latest">Try Cronicle in chat</a>
+<section aria-labelledby="start-in-chat">
+<h2 id="start-in-chat">Start in chat</h2>
+<p>Copy the prompt below, replace [activity], and paste it into a new chat.</p>
+<pre class="chat-prompt"><code>Follow the “Start in chat” instructions at ${repo}/releases/latest and use Mise en Place Mode to help me get ready for [activity].</code></pre>
+</section>
 <a class="secondary" href="guides/watch.html">Explore the Watch app</a></div>
-<aside class="brief" aria-label="Example Focus Brief"><p class="caption">Example Focus Brief</p>
-<span class="caption">Now</span><strong>Prep dinner</strong><small>Timer running</small>
-<span class="caption">Next</span><strong>Set the table</strong>
-<div class="metrics"><div><b>7</b> Complete</div><div><b>3</b> Open</div></div>
-<progress value="7" max="10" aria-label="Seven of ten tasks complete"></progress></aside></section>
+<aside class="brief" aria-labelledby="example-report">
+  <header class="report-header">
+    <div><p class="report-label">Fictional example</p><h2 id="example-report">Galactic Repair Café</h2></div>
+    <p class="report-time">Saturday<br><time datetime="10:12">10:12 AM</time></p>
+  </header>
+  <dl class="report-metrics">
+    <div><dt>Active time</dt><dd>38m</dd></div>
+    <div><dt>Completed</dt><dd>7</dd></div>
+    <div><dt>Running</dt><dd>2</dd></div>
+  </dl>
+  <section class="report-section" aria-labelledby="example-timeline">
+    <h3 id="example-timeline">Activity timeline</h3>
+    <div class="report-chart" role="img" aria-label="9:30 to 10:12 AM. Bench setup for 10 minutes, packing props for 16 minutes, a 4-minute intermission, then testing gear for 12 minutes. Cape wash started at 9:38 and the prop droid started charging at 9:52. Both are still running.">
+      <div class="report-scale"><span>9:30</span><span>9:44</span><span>9:58</span><span>10:12</span></div>
+      <div class="report-lanes">
+        <div class="report-activity"><span class="bench"></span><span class="props"></span><span class="break"></span><span class="test"></span></div>
+        <div class="report-passive wash"></div>
+        <div class="report-passive charge"></div>
+      </div>
+      <ul class="report-legend">
+        <li><span class="bench"></span>Bench setup</li><li><span class="props"></span>Pack props</li>
+        <li><span class="break"></span>Intermission</li><li><span class="test"></span>Test gear</li>
+      </ul>
+    </div>
+  </section>
+  <section class="report-section" aria-labelledby="example-background">
+    <h3 id="example-background">Running in the background</h3>
+    <ul class="report-running">
+      <li><span><span class="report-dot wash" aria-hidden="true"></span>Cape wash</span><span><time datetime="10:25">10:25 AM</time> est.</span></li>
+      <li><span><span class="report-dot charge" aria-hidden="true"></span>Prop droid charging</span><span><time datetime="10:35">10:35 AM</time> est.</span></li>
+    </ul>
+  </section>
+  <section class="report-next" aria-labelledby="example-next">
+    <p class="report-label">Next up · Ready to start</p>
+    <h3 id="example-next">Open the portal booth</h3>
+    <p>The cardboard time machine passed its sound check.</p>
+  </section>
+  <details class="report-details">
+    <summary>Completed <span>7 tasks</span></summary>
+    <ul>
+      <li>Clear the bridge consoles</li><li>Start the cape wash</li>
+      <li>Pack the lightsaber-shaped flashlight</li><li>Label the snacks “Second breakfast”</li>
+      <li>Plug in the prop droid</li><li>Set sound levels on the time machine</li>
+      <li>Rehearse the dramatic countdown</li>
+    </ul>
+  </details>
+  <details class="report-details">
+    <summary>Packing list <span>2 bags</span></summary>
+    <dl>
+      <dt>Prop case</dt><dd>Main compartment · Lightsaber-shaped flashlight</dd><dd>Front pocket · Spare gaffer tape</dd>
+      <dt>Repair tote</dt><dd>Zip pouch · The Fellowship’s missing hex key</dd><dd>Side sleeve · Cape rack clamps</dd>
+    </dl>
+  </details>
+  <details class="report-details">
+    <summary>Remaining <span>2 follow-ups</span></summary>
+    <ul><li>Hang the capes after the wash</li><li>Collect the prop droid when it’s charged</li></ul>
+  </details>
+</aside></section>
 <section class="strip"><h2>Keep the thread of your day</h2><p>Start with “Catch me up” in a chat. In a real-time voice session, let Ambient Mode gather updates to review when you’re ready. Export a copy of your records when you want to move them.</p></section>
 <section class="cards"><a href="guides/index.html"><h2>Get started</h2><p>Chat, Watch, voice, and self-hosted setup.</p></a>
 <a href="acceptance/index.html"><h2>See how it’s tested</h2><p>Behavior examples and what needs a real device.</p></a>
