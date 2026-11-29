@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import SwiftUI
 
-/// Owns the short-lived audio file for an explicitly started Ambient session.
+/// Owns the short-lived audio file for an explicitly started Watch voice session.
 @MainActor
 final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate {
     enum Phase: Equatable {
@@ -20,14 +20,38 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
     private var requestedSession = UUID()
     private var audioSessionActive = false
 
-    func start() {
+    #if DEBUG
+    private var testRecording: URL?
+    #endif
+
+    func start(limit: TimeInterval = 300) {
         discard()
         let request = requestedSession
         phase = .requestingPermission
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        let audio = environment["CRONICLE_TEST_AUDIO"].flatMap { Data(base64Encoded: $0) }
+        if audio != nil || environment["CRONICLE_TEST_MICROPHONE"] == "1" {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(35))
+                guard let self, self.requestedSession == request else { return }
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                do {
+                    try (audio ?? Data([0])).write(to: file)
+                    self.testRecording = file
+                    self.startedAt = .now
+                    self.phase = .listening
+                } catch {
+                    self.phase = .failed("No recording was captured.")
+                }
+            }
+            return
+        }
+        #endif
         AVAudioApplication.requestRecordPermission { [weak self] granted in
             Task { @MainActor in
                 guard let self, self.requestedSession == request else { return }
-                if granted { self.beginRecording() }
+                if granted { self.beginRecording(limit: limit) }
                 else { self.phase = .failed("Microphone access is off.") }
             }
         }
@@ -41,6 +65,13 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
 
     func stop() {
         requestedSession = UUID()
+        #if DEBUG
+        if let file = testRecording {
+            testRecording = nil
+            finish(file, success: true)
+            return
+        }
+        #endif
         guard let recorder else {
             if phase == .requestingPermission { phase = .idle }
             return
@@ -51,6 +82,12 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
 
     func discard() {
         requestedSession = UUID()
+        #if DEBUG
+        if let file = testRecording {
+            try? FileManager.default.removeItem(at: file)
+            testRecording = nil
+        }
+        #endif
         let inProgressFile = recorder?.url
         recorder?.stop()
         recorder = nil
@@ -62,7 +99,7 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
         phase = .idle
     }
 
-    private func beginRecording() {
+    private func beginRecording(limit: TimeInterval) {
         let audio = AVAudioSession.sharedInstance()
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("cronicle-ambient-\(UUID().uuidString).m4a")
@@ -77,7 +114,7 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
                 AVEncoderBitRateKey: 32_000,
             ])
             capture.delegate = self
-            guard capture.record(forDuration: 300) else {
+            guard capture.record(forDuration: limit) else {
                 finish(file, success: false)
                 return
             }

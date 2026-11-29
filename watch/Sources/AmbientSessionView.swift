@@ -1,12 +1,17 @@
 import AVFoundation
 import SwiftUI
+import WatchKit
 
 struct AmbientSessionView: View {
     let save: (AmbientProposal) -> Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("cronicle.ambient.endpoint") private var endpoint = ""
+    @AppStorage("cronicle.watch.modeGesture") private var modeGesture = false
     @StateObject private var capture = AmbientCapture()
+    @State private var mode = 0.0
+    @FocusState private var modeFocused: Bool
+    @GestureState private var holdingMic = false
     @State private var code = ""
     @State private var storedCode: String?
     @State private var rememberCode = true
@@ -23,17 +28,60 @@ struct AmbientSessionView: View {
                         get: { error != nil },
                         set: { if !$0 { error = nil } }
                     )) { Button("OK", role: .cancel) {} }
-            } else {
+            } else if capture.phase == .recorded || sending != nil {
                 List {
                     if let error { Text(error).foregroundStyle(.secondary) }
                     if sending != nil {
                         ProgressView("Finding tasks")
                         Button("Cancel", role: .cancel) { cancelProcessing() }
                     } else {
-                        controls
+                        clipControls
                     }
                 }
-                .navigationTitle("Ambient Assistant")
+                .navigationTitle("Voice")
+            } else {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        modeSelector
+                        Label(micStatus, systemImage: capture.phase == .listening ? "waveform" : "mic.slash")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(capture.phase == .listening ? Color.red : Color.secondary)
+                        if let startedAt = capture.startedAt {
+                            Text(startedAt, style: .timer)
+                                .monospacedDigit()
+                                .accessibilityLabel("Recording time")
+                        }
+                        if let error { Text(error).font(.footnote) }
+                        if case .failed(let reason) = capture.phase { Text(reason).font(.footnote) }
+                        if isAmbient {
+                            Button(ambientButton, systemImage: canChangeMode ? "mic" : "stop.fill") {
+                                toggleRecording(limit: 300)
+                            }
+                            .tint(capture.phase == .listening ? .red : .accentColor)
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("ambient-start")
+                        } else {
+                            talkButton
+                        }
+                        if canChangeMode {
+                            Text(isAmbient ? "Up to 5 minutes" : "Release to stop · up to 30 seconds")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            NavigationLink {
+                                Form {
+                                    Toggle("Double-pinch switches mode", isOn: $modeGesture)
+                                }
+                                .navigationTitle("Voice settings")
+                            } label: {
+                                Label("Voice settings", systemImage: "gearshape")
+                                    .font(.caption2)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
+                .navigationTitle("Voice")
+                .defaultFocus($modeFocused, true)
             }
         }
         .onAppear { loadSavedCode() }
@@ -42,7 +90,18 @@ struct AmbientSessionView: View {
             loadSavedCode()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { capture.reconcile() }
+            if phase == .active {
+                capture.reconcile()
+            } else if !isAmbient {
+                capture.stop()
+            }
+        }
+        .onChange(of: capture.phase) { previous, current in
+            if current == .listening {
+                WKInterfaceDevice.current().play(.start)
+            } else if previous == .listening {
+                WKInterfaceDevice.current().play(.stop)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notice in
             if let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -52,64 +111,122 @@ struct AmbientSessionView: View {
             }
         }
         .onDisappear {
+            if capture.phase == .listening { WKInterfaceDevice.current().play(.stop) }
             cancelProcessing()
             capture.discard()
         }
-        #if DEBUG
-        .task {
-            if let fixture = ProcessInfo.processInfo.environment["CRONICLE_AMBIENT_TEST_BATCH"] {
-                batch = try? AmbientBatch.decode(Data(fixture.utf8))
+    }
+
+    private var isAmbient: Bool { mode == 1 }
+
+    private var canChangeMode: Bool {
+        switch capture.phase {
+        case .idle, .failed: true
+        default: false
+        }
+    }
+
+    private var micStatus: String {
+        switch capture.phase {
+        case .listening: isAmbient ? "Ambient · listening" : "Push-to-Talk · recording"
+        case .requestingPermission: "Opening microphone…"
+        default: "Mic off"
+        }
+    }
+
+    private var ambientButton: String {
+        switch capture.phase {
+        case .listening: "Stop Ambient"
+        case .requestingPermission: "Cancel"
+        default: "Start Ambient"
+        }
+    }
+
+    private var modeSelector: some View {
+        let button = Button(isAmbient ? "Ambient" : "Push-to-Talk") {
+            guard canChangeMode else { return }
+            mode = isAmbient ? 0 : 1
+            WKInterfaceDevice.current().play(.click)
+        }
+        .accessibilityIdentifier("voice-mode-selector")
+        .accessibilityHint("Turn the Crown or tap to switch voice mode.")
+        .disabled(!canChangeMode)
+
+        return Group {
+            if #available(watchOS 11, *) {
+                button.handGestureShortcut(.primaryAction, isEnabled: modeGesture && canChangeMode)
+            } else {
+                button
             }
         }
-        #endif
+        .focusable()
+        .focused($modeFocused)
+        .digitalCrownRotation(
+            Binding(get: { mode }, set: { if canChangeMode { mode = $0 } }),
+            from: 0, through: 1, by: 1, sensitivity: .low,
+            isContinuous: false, isHapticFeedbackEnabled: canChangeMode
+        )
+    }
+
+    private var talkButton: some View {
+        Label("Hold to Talk", systemImage: "mic.fill")
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 51)
+            .background(capture.phase == .listening ? Color.red : Color.accentColor, in: Capsule())
+            .foregroundStyle(.black)
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($holdingMic) { _, holding, _ in holding = true }
+            )
+            .onChange(of: holdingMic) { _, held in
+                if held {
+                    if canChangeMode { startRecording(limit: 30) }
+                } else {
+                    capture.stop()
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Hold to Talk")
+            .accessibilityHint("Activate to start or stop a short recording.")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { toggleRecording(limit: 30) }
+            .accessibilityIdentifier("hold-to-talk")
+    }
+
+    private func startRecording(limit: TimeInterval) {
+        error = nil
+        capture.start(limit: limit)
+    }
+
+    private func toggleRecording(limit: TimeInterval) {
+        if canChangeMode { startRecording(limit: limit) }
+        else { capture.stop() }
     }
 
     @ViewBuilder
-    private var controls: some View {
-        switch capture.phase {
-        case .idle, .failed:
-            if case .failed(let reason) = capture.phase { Text(reason) }
-            Button("Start listening", systemImage: "mic") {
-                error = nil
-                capture.start()
-            }
-            .accessibilityIdentifier("ambient-start")
-            Text("Watch microphone · up to 5 min")
-                .font(.caption2)
-        case .requestingPermission:
-            ProgressView("Waiting for microphone")
-            Button("Cancel", role: .cancel) { capture.stop() }
-        case .listening:
-            Label("Listening on Watch", systemImage: "waveform")
-                .accessibilityIdentifier("ambient-listening")
-            if let startedAt = capture.startedAt {
-                Text(startedAt, style: .timer)
-                    .monospacedDigit()
-                    .accessibilityLabel("Recording time")
-            }
-            Button("Stop listening", systemImage: "stop.fill") { capture.stop() }
-        case .recorded:
-            Label("Recording ready", systemImage: "mic.slash")
-            Section("Process recording") {
-                TextField("HTTPS service URL", text: $endpoint)
-                if storedCode != nil {
-                    Button("Forget saved code", role: .destructive) {
-                        if let address = AmbientProcessor.destination(endpoint) {
-                            AmbientCredentials.remove(for: address)
-                            loadSavedCode()
-                        }
+    private var clipControls: some View {
+        Label("Clip ready · mic off", systemImage: "mic.slash")
+        Section("Process recording") {
+            TextField("HTTPS service URL", text: $endpoint)
+            if storedCode != nil {
+                Button("Forget saved code", role: .destructive) {
+                    if let address = AmbientProcessor.destination(endpoint) {
+                        AmbientCredentials.remove(for: address)
+                        loadSavedCode()
                     }
-                } else {
-                    SecureField("Access code", text: $code)
-                    Toggle("Remember code", isOn: $rememberCode)
                 }
-                if let host = AmbientProcessor.destination(endpoint)?.host {
-                    Text("Send this clip to \(host) for task suggestions.")
-                        .font(.caption2)
-                }
-                Button("Send for review", systemImage: "arrow.up.circle", action: process)
-                Button("Discard recording", role: .destructive) { capture.discard() }
+            } else {
+                SecureField("Access code", text: $code)
+                Toggle("Remember code", isOn: $rememberCode)
             }
+            if let host = AmbientProcessor.destination(endpoint)?.host {
+                Text("Send this clip to \(host) for task suggestions.")
+                    .font(.caption2)
+            }
+            Button("Send for review", systemImage: "arrow.up.circle", action: process)
+            Button("Discard recording", role: .destructive) { capture.discard() }
         }
     }
 
@@ -119,12 +236,21 @@ struct AmbientSessionView: View {
 
     private func process() {
         guard sending == nil, let file = capture.recordedFile else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CRONICLE_TEST_AUDIO"] != nil,
+           let url = AmbientProcessor.destination("https://cronicle-test.invalid/ambient") {
+            send(file: file, to: url, token: "simulator-access", shouldRemember: false)
+            return
+        }
+        #endif
         guard let url = AmbientProcessor.destination(endpoint) else {
             error = AmbientProcessorError.invalidURL.localizedDescription
             return
         }
-        let token = storedCode ?? code
-        let shouldRemember = storedCode == nil && rememberCode
+        send(file: file, to: url, token: storedCode ?? code, shouldRemember: storedCode == nil && rememberCode)
+    }
+
+    private func send(file: URL, to url: URL, token: String, shouldRemember: Bool) {
         error = nil
         sending = Task { @MainActor in
             do {

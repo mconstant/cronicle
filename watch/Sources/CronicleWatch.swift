@@ -25,7 +25,8 @@ private struct WatchHome: View {
     @State private var title = ""
     @State private var error = false
     @State private var showingBrief = false
-    @State private var showingAmbient = false
+    @State private var showingVoice = false
+    @State private var showingFeedback = false
     @State private var revealTimerAfterBrief = false
 
     init() {
@@ -41,6 +42,9 @@ private struct WatchHome: View {
                     fixture.add("Check oven")
                 }
                 defaults.set(try? JSONEncoder().encode(fixture), forKey: key)
+                if let note = ProcessInfo.processInfo.environment["CRONICLE_TEST_FEEDBACK"] {
+                    defaults.set(note, forKey: "cronicle.watch.feedback")
+                }
             }
         }
         #endif
@@ -74,8 +78,7 @@ private struct WatchHome: View {
                             }
                         }
                         Section {
-                            Button("Ambient", systemImage: "waveform") { showingAmbient = true }
-                                .accessibilityLabel("Ambient Assistant")
+                            Button("Voice", systemImage: "waveform") { showingVoice = true }
                                 .accessibilityIdentifier("ambient-mode")
                         }
                         Section("Tasks") {
@@ -101,6 +104,10 @@ private struct WatchHome: View {
                                 showingBrief = true
                             }
                             .accessibilityIdentifier("focus-brief")
+                            Button("Beta feedback", systemImage: "text.bubble") {
+                                showingFeedback = true
+                            }
+                            .accessibilityIdentifier("watch-feedback")
                         }
                         if ledger.tasks.contains(where: \.done) {
                             Section("Completed") {
@@ -125,9 +132,15 @@ private struct WatchHome: View {
                             }
                         }
                     }
-                    .sheet(isPresented: $showingAmbient) {
+                    .sheet(isPresented: $showingVoice) {
                         AmbientSessionView { proposal in
                             update { $0.apply(proposal, at: .now) }
+                        }
+                    }
+                    .sheet(isPresented: $showingFeedback) {
+                        NavigationStack {
+                            WatchFeedbackView()
+                                .defaultAppStorage(defaults)
                         }
                     }
                     .navigationDestination(for: UUID.self) { id in taskDetail(id) }
