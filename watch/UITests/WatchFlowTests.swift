@@ -1,30 +1,27 @@
 import XCTest
 
 final class WatchFlowTests: XCTestCase {
-    func testAmbientCaptureProofStartsIdle() {
-        let app = XCUIApplication()
-        app.launchEnvironment["CRONICLE_AMBIENT_CAPTURE_PROOF"] = "1"
-        app.launch()
-
-        XCTAssertTrue(app.buttons["Start capture"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["Watch mic recording"].exists)
-        XCTAssertFalse(app.buttons["Stop"].exists)
-    }
-
-    func testAmbientAppliesOnlyReviewedTask() {
+    func testAmbientSpokenClipAppliesOnlyApprovedTask() throws {
         let app = XCUIApplication()
         app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
-        app.launchEnvironment["CRONICLE_AMBIENT_TEST_BATCH"] = """
-        {"schema_version":1,"proposals":[
-          {"action":"add","title":"Gather supplies"},
-          {"action":"add","title":"Check calendar"}
-        ]}
-        """
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ambient", withExtension: "m4a"))
+        app.launchEnvironment["CRONICLE_TEST_AUDIO"] = try Data(contentsOf: file).base64EncodedString()
         continueAfterFailure = false
         app.launch()
         let gather = app.descendants(matching: .any)["open-task-Gather supplies"].firstMatch
         XCTAssertFalse(gather.exists)
         app.buttons["ambient-mode"].tap()
+        app.buttons["voice-mode-selector"].tap()
+        let toggle = app.buttons["ambient-start"]
+        XCTAssertTrue(toggle.isHittable, app.debugDescription)
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["Ambient · listening"].waitForExistence(timeout: 5))
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["Clip ready · mic off"].waitForExistence(timeout: 5))
+        let send = app.buttons["Send for review"]
+        for _ in 0..<3 where !send.isHittable { app.swipeUp() }
+        XCTAssertTrue(send.isHittable, app.debugDescription)
+        send.tap()
         let proposal = app.staticTexts["ambient-proposal"]
         XCTAssertTrue(proposal.waitForExistence(timeout: 8))
         XCTAssertEqual(proposal.label, "Gather supplies")
@@ -110,6 +107,11 @@ final class WatchFlowTests: XCTestCase {
         start.tap()
         let stop = app.descendants(matching: .any)["stop-timer"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 10), app.debugDescription)
+        if !brief.isHittable { app.swipeUp() }
+        brief.tap()
+        let recordedTime = app.descendants(matching: .any)["brief-recorded-time"].firstMatch
+        for _ in 0..<3 where !recordedTime.isHittable { app.swipeUp() }
+        XCTAssertTrue(recordedTime.exists, app.debugDescription)
     }
 
     func testFocusBriefSwitchesRunningTimer() {

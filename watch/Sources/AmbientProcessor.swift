@@ -47,6 +47,25 @@ enum AmbientProcessor {
         request.setValue("audio/mp4", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        #if DEBUG
+        if endpoint.absoluteString == "https://cronicle-test.invalid/ambient",
+           let fixture = ProcessInfo.processInfo.environment["CRONICLE_TEST_AUDIO"],
+           let expectedAudio = Data(base64Encoded: fixture) {
+            guard try Data(contentsOf: file) == expectedAudio,
+                  expectedAudio.count > 8, expectedAudio[4..<8] == Data("ftyp".utf8),
+                  request.httpMethod == "POST",
+                  request.value(forHTTPHeaderField: "Content-Type") == "audio/mp4",
+                  request.value(forHTTPHeaderField: "Authorization") == "Bearer simulator-access" else {
+                throw AmbientProcessorError.invalidResponse
+            }
+            return try AmbientBatch.decode(Data("""
+            {"schema_version":1,"proposals":[
+              {"action":"add","title":"Gather supplies"},
+              {"action":"add","title":"Check calendar"}
+            ]}
+            """.utf8))
+        }
+        #endif
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 65
         let session = URLSession(configuration: configuration, delegate: AmbientRedirectPolicy(), delegateQueue: nil)

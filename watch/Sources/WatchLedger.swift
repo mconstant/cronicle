@@ -52,12 +52,17 @@ struct FocusBrief {
     let running: WatchTask?
     let next: WatchTask?
     let completed: Int
+    let open: Int
+    let startedAt: Date?
+    let trackedSeconds: TimeInterval
 
     var spoken: String {
         let current = running.map { "The timer is running for \($0.title)." } ?? "No timer is running."
         let upcoming = next.map { "Next is \($0.title)." } ?? "No tasks are queued."
         let finished = completed == 1 ? "1 task complete." : "\(completed) tasks complete."
-        return [current, upcoming, finished].joined(separator: " ")
+        let tracked = Duration.seconds(trackedSeconds)
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+        return [current, upcoming, finished, "Recorded time is \(tracked)."].joined(separator: " ")
     }
 }
 
@@ -66,7 +71,10 @@ extension WatchLedger {
         FocusBrief(
             running: tasks.first { $0.id == active?.id },
             next: tasks.first { !$0.done && $0.id != active?.id },
-            completed: tasks.filter(\.done).count
+            completed: tasks.filter(\.done).count,
+            open: tasks.filter { !$0.done }.count,
+            startedAt: active?.startedAt,
+            trackedSeconds: tasks.reduce(0) { $0 + $1.seconds }
         )
     }
 }

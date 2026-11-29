@@ -13,6 +13,11 @@ struct FocusBriefView: View {
                 Section("Now") {
                     Text(brief.running?.title ?? "No timer running")
                         .accessibilityIdentifier("brief-running")
+                    if let startedAt = brief.startedAt {
+                        Text(startedAt, style: .timer)
+                            .monospacedDigit()
+                            .accessibilityLabel("Current timer")
+                    }
                 }
                 Section("Next") {
                     if let next = brief.next {
@@ -27,13 +32,35 @@ struct FocusBriefView: View {
                         Text("No tasks queued")
                     }
                 }
+                Section("Watch ledger") {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            metric(brief.completed, "Complete")
+                            Spacer(minLength: 0)
+                            metric(brief.open, "Open")
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            metric(brief.completed, "Complete")
+                            metric(brief.open, "Open")
+                        }
+                    }
+                    if brief.completed + brief.open > 0 {
+                        ProgressView(value: Double(brief.completed), total: Double(brief.completed + brief.open))
+                            .accessibilityHidden(true)
+                    }
+                    LabeledContent("Recorded time") {
+                        Text(Duration.seconds(brief.trackedSeconds)
+                            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)))
+                            .monospacedDigit()
+                    }
+                    .accessibilityIdentifier("brief-recorded-time")
+                }
                 Section {
                     Button("Read aloud", systemImage: "speaker.wave.2") {
                         speaker.stopSpeaking(at: .immediate)
                         speaker.speak(AVSpeechUtterance(string: brief.spoken))
                     }
                     .accessibilityIdentifier("brief-speak")
-                    Text(brief.completed == 1 ? "1 task complete" : "\(brief.completed) tasks complete")
                 }
             }
             .navigationTitle("Focus Brief")
@@ -44,5 +71,14 @@ struct FocusBriefView: View {
             }
         }
         .onDisappear { speaker.stopSpeaking(at: .immediate) }
+    }
+
+    private func metric(_ count: Int, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(count, format: .number).font(.title3.weight(.semibold)).monospacedDigit()
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(count) \(label.lowercased())")
     }
 }

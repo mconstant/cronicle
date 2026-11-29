@@ -12,7 +12,7 @@ items stay available at the bottom. Controls have text labels and use
 standard watchOS navigation and Dynamic Type.
 
 Tap **Focus Brief** below your open tasks to check what is running, what is next,
-and how many tasks are complete. Use **Start next** when no timer is
+the live timer, and a compact `Watch ledger` summary with exact open and complete counts. Recorded time is the total of stopped intervals on this Watch. Use **Start next** when no timer is
 running, or **Read aloud** for a spoken recap using watchOS speech
 synthesis. Audio follows the active system route. Headset routing and
 offline playback still need a physical Watch test.
@@ -22,10 +22,20 @@ separate. Syncing and reminders require further work.
 
 ## Ambient voice
 
-Open **Ambient** on the Watch and tap **Start listening** to record an
-explicit session of up to five minutes with the Watch microphone. Stop
-the recording, enter your gateway address and access code on first use, then tap
-**Send for review**. Turn the Digital Crown or tap the arrows to browse
+Open **Voice**. Turn the Digital Crown or tap the mode name to choose
+**Push-to-Talk** or **Ambient** while the mic is off.
+
+- In **Push-to-Talk**, hold **Hold to Talk** and release to stop. There is
+  a 30-second limit. VoiceOver can activate the same control to start or
+  stop a short clip.
+- In **Ambient**, tap **Start Ambient** to listen for up to five minutes.
+  Tap **Stop Ambient** to end the session. The Watch shows the mic state
+  and signals successful capture boundaries with distinct haptics.
+- **Voice settings** offers double-pinch mode switching on supported
+  watches. The option is off by default.
+
+For either mode, enter your service address and access code the first time
+you process a clip, then tap **Send for review**. Turn the Digital Crown or tap the arrows to browse
 the resulting proposals. Approve or skip each one. Closing review leaves
 unreviewed items unapplied. Approval can add or complete a Watch task.
 Completion uses the time of approval and does not backfill spoken times.
@@ -65,9 +75,17 @@ and [structured outputs](https://developers.openai.com/api/docs/guides/structure
 Set `CRONICLE_AMBIENT_PROPOSAL_MODEL` if the default `gpt-5-mini` is
 unavailable to your project.
 
-Use a reachable, approved gateway before testing real speech. Simulator
-fixtures validate proposal review, not microphone capture or wrist-down
-behavior. See the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md).
+Use a reachable, approved gateway before testing real speech. Simulator tests use synthesized audio and a fixture processing response. Real
+microphone capture, wrist-down behavior, and provider interpretation are device
+checks. See the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md).
+
+## Share beta feedback
+
+Open **Beta feedback**, enter what should improve, then tap **Preview Markdown**.
+Share the preview using the Watch share sheet and choose how to send it to
+the developer. The report includes your note and the app version/build.
+Your audio, task list, and access code stay on the Watch. The draft stays
+available to edit or clear.
 
 ## Try the simulator build
 
@@ -86,10 +104,12 @@ TestFlight, and App Store distribution require an Apple-signed build.
 
 ## Build and test
 
-With Xcode and XcodeGen installed, run `bash watch/qa.sh` from the repository.
+With Xcode, XcodeGen, and Node.js installed, run `bash watch/qa.sh` from the repository.
 QA runs ledger and interaction tests, builds the app, installs and launches it on
 a watchOS simulator, and captures a screenshot. The ledger tests cover
 duplicate capture, timer switches, completion, and restore from storage.
+The [Gherkin scenarios](acceptance/watch.feature) map automated cases to
+XCUITest and label checks that require a physical Watch or provider.
 
 ## TestFlight
 

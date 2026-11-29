@@ -34,3 +34,8 @@ equivalents. Keep the Crown's press behavior available to watchOS.
 | Assistant detects clear task updates | I glance at the Watch | I can see the latest saved action without a spoken acknowledgment for every update |
 | I scroll, turn the Crown, or change the selected item | I have yet to confirm an action | The app leaves the microphone and task ledger in their current states |
 | My paired iPhone is handling speech | Its audio session stops or the connection drops | The Watch shows the changed state promptly and gives me a way to recover |
+
+The [Watch Gherkin suite](../watch/acceptance/watch.feature) ties automated
+scenarios to XCUITest results and calls out the physical checks. See the
+[conversational acceptance guide](conversational-acceptance.md) for live
+agent and Taskwarrior/Timewarrior scenarios.
