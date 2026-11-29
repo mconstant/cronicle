@@ -146,12 +146,16 @@ final class WatchFlowTests: XCTestCase {
         XCTAssertTrue(switchTimer.isHittable, app.debugDescription)
         XCTAssertEqual(switchTimer.label, "Switch timer")
         switchTimer.tap()
+        let done = app.buttons["Done"]
+        if !done.waitForNonExistence(timeout: 3), switchTimer.isHittable { switchTimer.tap() }
+        XCTAssertTrue(done.waitForNonExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Check oven"].waitForExistence(timeout: 6), app.debugDescription)
 
         // Then the next task persists as active and the previous task stays open.
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.staticTexts["Check oven"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.descendants(matching: .any)["stop-timer"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Check oven"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["stop-timer"].firstMatch.exists, app.debugDescription)
         let previous = app.descendants(matching: .any)["open-task-Collect probes"].firstMatch
         if !previous.isHittable { app.swipeUp() }
         XCTAssertTrue(previous.isHittable)
