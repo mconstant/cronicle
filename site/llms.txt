@@ -6,6 +6,7 @@
 
 - [Stable release and copyable prompts](https://github.com/mconstant/cronicle/releases/latest): Use the Start in chat block for chat or real-time voice. Use the release-pinned executable prompt when your agent can reach a running Cronicle container.
 - [Repository README](https://github.com/mconstant/cronicle): What Cronicle does and how to get started.
+- [Readiness and stockkeeping](https://mconstant.github.io/cronicle/guides/readiness.html): Plan what is sufficient to start, waive unnecessary work, and track resources.
 - [Setup guide](https://mconstant.github.io/cronicle/guides/setup.html): Developer Mode, Docker, pinned versions, and data backup.
 - [Watch guide](https://mconstant.github.io/cronicle/guides/watch.html): Local task storage, voice capture, and TestFlight setup.
 

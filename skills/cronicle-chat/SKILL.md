@@ -102,12 +102,17 @@ needs to be true first. Agree on the smallest sufficient set. Label true
 blockers and essential preparation separately from high-impact improvements,
 optional refinements, and stewardship. Start from what is already in place
 and resources already available. Keep estimates and unknowns visible.
+A blocker must be satisfied. Essential preparation must be satisfied or
+explicitly waived with evidence. Optional work never gates readiness.
 
 Reassess on confirmed evidence. A waiver records why the work became
 unnecessary. Leave its task and inventory unchanged unless the user
 separately authorizes an update. An inventory count is an absolute balance.
-Track planned use separately from confirmed use. Keep an unknown reset
-date unknown. Never purchase or start a learned routine automatically.
+Track planned use separately from confirmed use. Assign each stock update
+a stable event ID before applying it. Reuse that ID when retrying or
+restating the same event. A new absolute count can update the balance
+without creating a consumption event. Keep an unknown reset date unknown.
+Never purchase or start a learned routine automatically.
 
 When the user confirms the intended activity has begun, reduce interaction
 and stop offering further preparation. Preserve unfinished work for later
