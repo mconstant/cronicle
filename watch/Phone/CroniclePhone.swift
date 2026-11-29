@@ -12,6 +12,7 @@ private struct PhoneHome: View {
     @StateObject private var speech = VoiceCapture()
     @State private var ledger: WatchLedger?
     @State private var capturing = false
+    @State private var showingClipTranscription = false
     @State private var ambient = false
     @State private var title = ""
     @State private var saveFailed = false
@@ -47,6 +48,12 @@ private struct PhoneHome: View {
                                 .frame(minHeight: 44)
                         }
                         .accessibilityIdentifier("speak-task")
+                        if #available(iOS 26.0, *) {
+                            Button("Transcribe a clip", systemImage: "waveform.badge.plus") {
+                                showingClipTranscription = true
+                            }
+                            .accessibilityIdentifier("transcribe-clip")
+                        }
                     } footer: {
                         Text("Say what you want to do. Review it before saving.")
                     }
@@ -164,6 +171,11 @@ private struct PhoneHome: View {
                         .accessibilityIdentifier("save-task")
                     }
                 }
+            }
+        }
+        .sheet(isPresented: $showingClipTranscription) {
+            if #available(iOS 26.0, *) {
+                ClipTranscriptionView()
             }
         }
         .sheet(isPresented: $ambient) {
