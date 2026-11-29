@@ -34,8 +34,15 @@ Open **Voice**. Turn the Digital Crown or tap the mode name to choose
 - **Voice settings** offers double-pinch mode switching on supported
   watches. The option is off by default.
 
-For either mode, enter your service address and access code the first time
-you process a clip, then tap **Send for review**. Turn the Digital Crown or tap the arrows to browse
+Before recording, open **Voice → Connect OpenAI**. Enter your Cronicle
+gateway URL and access code, then tap **Verify and save**. The Watch checks
+gateway access without recording or uploading audio. The code is saved in
+Watch Keychain only after verification. ChatGPT account sign-in requires
+the separate [companion integration](https://github.com/mconstant/cronicle/issues/23).
+
+After recording, tap **Send for review**. You can still enter gateway details
+from a recorded clip, including with a gateway that predates the verification
+button. Turn the Digital Crown or tap the arrows to browse
 the resulting proposals. Approve or skip each one. Closing review leaves
 unreviewed items unapplied. Approval can add or complete a Watch task.
 Completion uses the time of approval and does not backfill spoken times.
@@ -61,7 +68,7 @@ python3 scripts/ambient-gateway.py
 It binds to loopback at port 8765. Use an existing HTTPS reverse proxy
 with a certificate trusted by the Watch, a two-megabyte request limit,
 and access controls appropriate for a single tester. Route only
-`POST /ambient` to the loopback gateway. The Watch needs the full
+`HEAD /ambient` and `POST /ambient` to the loopback gateway. The Watch needs the full
 `https://your-host.example/ambient` URL and gateway access code. Keep the
 OpenAI key on the server. The address stays in Watch settings. If you choose **Remember code**,
 the Watch saves the verified code in its Keychain for that address.
@@ -76,8 +83,8 @@ Set `CRONICLE_AMBIENT_PROPOSAL_MODEL` if the default `gpt-5-mini` is
 unavailable to your project.
 
 Use a reachable, approved gateway before testing real speech. Simulator tests use synthesized audio and a fixture processing response. Real
-microphone capture, wrist-down behavior, and provider interpretation are device
-checks. See the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md).
+microphone capture, wrist-down behavior, Keychain storage, and provider
+interpretation are device checks. See the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md).
 
 ## Share beta feedback
 

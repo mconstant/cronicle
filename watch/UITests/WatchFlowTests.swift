@@ -43,6 +43,68 @@ final class WatchFlowTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["open-task-Check calendar"].firstMatch.exists)
     }
 
+    func testOpenAIConnectionIsAvailableBeforeRecording() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        continueAfterFailure = false
+        app.launch()
+        app.buttons["ambient-mode"].tap()
+
+        XCTAssertTrue(app.staticTexts["Mic off"].waitForExistence(timeout: 8))
+        let connect = app.buttons["ambient-connect-openai"]
+        for _ in 0..<3 where !connect.isHittable { app.swipeUp() }
+        XCTAssertTrue(connect.isHittable, app.debugDescription)
+        connect.tap()
+        XCTAssertTrue(app.textFields["openai-gateway-url"].waitForExistence(timeout: 8))
+        let verify = app.buttons["openai-gateway-verify"]
+        for _ in 0..<3 where !verify.isHittable { app.swipeUp() }
+        XCTAssertTrue(verify.isHittable, app.debugDescription)
+        XCTAssertFalse(verify.isEnabled)
+        XCTAssertFalse(app.descendants(matching: .any)["openai-gateway-verified"].firstMatch.exists)
+    }
+
+    func testOpenAIGatewaySavesOnlyAVerifiedReceiptAndCanForgetIt() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        continueAfterFailure = false
+
+        func openSetup(receipt: String) {
+            app.launchEnvironment["CRONICLE_TEST_GATEWAY_RECEIPT"] = receipt
+            app.launch()
+            let voice = app.buttons["ambient-mode"]
+            XCTAssertTrue(voice.waitForExistence(timeout: 10))
+            voice.tap()
+            let connect = app.buttons["ambient-connect-openai"]
+            for _ in 0..<3 where !connect.isHittable { app.swipeUp() }
+            XCTAssertTrue(connect.isHittable, app.debugDescription)
+            connect.tap()
+            let verify = app.buttons["openai-gateway-verify"]
+            for _ in 0..<3 where !verify.isHittable { app.swipeUp() }
+            XCTAssertTrue(verify.isHittable, app.debugDescription)
+            verify.tap()
+        }
+
+        openSetup(receipt: "unknown")
+        let error = app.staticTexts["openai-gateway-error"]
+        for _ in 0..<3 where !error.isHittable { app.swipeUp() }
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["openai-gateway-verified"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["openai-gateway-forget"].exists)
+        app.terminate()
+
+        openSetup(receipt: "verified")
+        let verified = app.descendants(matching: .any)["openai-gateway-verified"].firstMatch
+        for _ in 0..<3 where !verified.isHittable { app.swipeUp() }
+        XCTAssertTrue(verified.waitForExistence(timeout: 5), app.debugDescription)
+        let forget = app.buttons["openai-gateway-forget"]
+        for _ in 0..<3 where !forget.isHittable { app.swipeUp() }
+        XCTAssertTrue(forget.isHittable, app.debugDescription)
+        forget.tap()
+        XCTAssertFalse(verified.exists)
+        XCTAssertFalse(forget.exists)
+        XCTAssertFalse(app.buttons["openai-gateway-verify"].isEnabled)
+    }
+
     func testVoiceModeSwitchKeepsMicrophoneOff() {
         let app = XCUIApplication()
         app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString

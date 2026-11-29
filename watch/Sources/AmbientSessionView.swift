@@ -68,6 +68,16 @@ struct AmbientSessionView: View {
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                             NavigationLink {
+                                AmbientConnectionView(endpoint: endpoint) { url in
+                                    if let url { endpoint = url.absoluteString }
+                                    code = ""
+                                    loadSavedCode()
+                                }
+                            } label: {
+                                Label("Connect OpenAI", systemImage: "link")
+                            }
+                            .accessibilityIdentifier("ambient-connect-openai")
+                            NavigationLink {
                                 Form {
                                     Toggle("Double-pinch switches mode", isOn: $modeGesture)
                                 }

@@ -2,6 +2,15 @@ import Foundation
 import Security
 
 enum AmbientCredentials {
+    #if DEBUG && targetEnvironment(simulator)
+    private static func fixtureKey(for endpoint: URL) -> String? {
+        guard endpoint.host == "cronicle-test.invalid",
+              ProcessInfo.processInfo.environment["CRONICLE_TEST_GATEWAY_RECEIPT"] != nil
+        else { return nil }
+        return "cronicle.test.gateway." + endpoint.absoluteString
+    }
+    #endif
+
     private static func query(_ endpoint: URL) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -11,6 +20,11 @@ enum AmbientCredentials {
     }
 
     static func read(for endpoint: URL) -> String? {
+        #if DEBUG && targetEnvironment(simulator)
+        if let key = fixtureKey(for: endpoint) {
+            return UserDefaults.standard.bool(forKey: key) ? "simulator-gateway-code" : nil
+        }
+        #endif
         var request = query(endpoint)
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -22,6 +36,13 @@ enum AmbientCredentials {
 
     @discardableResult
     static func save(_ token: String, for endpoint: URL) -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        if let key = fixtureKey(for: endpoint) {
+            guard token == "simulator-gateway-code" else { return false }
+            UserDefaults.standard.set(true, forKey: key)
+            return true
+        }
+        #endif
         let request = query(endpoint)
         let data = Data(token.utf8)
         let fields = [kSecValueData as String: data]
@@ -34,7 +55,15 @@ enum AmbientCredentials {
         return SecItemAdd(entry as CFDictionary, nil) == errSecSuccess
     }
 
-    static func remove(for endpoint: URL) {
-        SecItemDelete(query(endpoint) as CFDictionary)
+    @discardableResult
+    static func remove(for endpoint: URL) -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        if let key = fixtureKey(for: endpoint) {
+            UserDefaults.standard.removeObject(forKey: key)
+            return true
+        }
+        #endif
+        let status = SecItemDelete(query(endpoint) as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
