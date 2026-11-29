@@ -52,16 +52,32 @@ enum AmbientProcessor {
         var request = try authorizedRequest(endpoint: endpoint, token: token)
         request.httpMethod = "HEAD"
         request.timeoutInterval = 12
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForResource = 15
-        let session = URLSession(configuration: configuration, delegate: AmbientRedirectPolicy(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let (_, response) = try await session.data(for: request)
+        let response = try await verificationResponse(for: request)
         guard let http = response as? HTTPURLResponse else { throw AmbientProcessorError.invalidResponse }
         if http.statusCode == 401 { throw AmbientProcessorError.rejectedCode }
         guard http.statusCode == 204, http.value(forHTTPHeaderField: "X-Cronicle-Ambient") == "1" else {
             throw AmbientProcessorError.unsupportedGateway
         }
+    }
+
+    private static func verificationResponse(for request: URLRequest) async throws -> URLResponse {
+        #if DEBUG
+        if let url = request.url, url.host == "cronicle-test.invalid",
+           let receipt = ProcessInfo.processInfo.environment["CRONICLE_TEST_GATEWAY_RECEIPT"] {
+            let headers = receipt == "verified" ? ["X-Cronicle-Ambient": "1"] : [:]
+            guard request.httpMethod == "HEAD", request.httpBody == nil, request.httpBodyStream == nil,
+                  request.value(forHTTPHeaderField: "Authorization") == "Bearer simulator-gateway-code",
+                  let response = HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: headers)
+            else { throw AmbientProcessorError.invalidResponse }
+            return response
+        }
+        #endif
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = 15
+        let session = URLSession(configuration: configuration, delegate: AmbientRedirectPolicy(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        let (_, response) = try await session.data(for: request)
+        return response
     }
 
     static func propose(file: URL, endpoint: URL, token: String) async throws -> [AmbientProposal] {

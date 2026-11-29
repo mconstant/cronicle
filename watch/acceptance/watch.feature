@@ -79,3 +79,12 @@ Feature: Cronicle on Apple Watch
     When the user selects Connect OpenAI
     Then the user can enter a gateway URL
     And the Watch requires connection details before it can verify the gateway
+
+  @xctest:testOpenAIGatewaySavesOnlyAVerifiedReceiptAndCanForgetIt
+  Scenario: Save and forget gateway access without recording
+    Given the user enters a gateway address and access code
+    When the gateway response lacks its verification marker
+    Then the Watch shows the connection error without saving the code
+    When the gateway confirms verification
+    Then the Watch saves the code
+    And the user can forget it while the microphone is off
