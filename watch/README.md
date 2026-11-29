@@ -91,6 +91,8 @@ Use a reachable, approved gateway before testing real speech. Simulator tests us
 microphone capture, wrist-down behavior, Keychain storage, and provider
 interpretation are device checks. See the [physical acceptance plan](../docs/superpowers/plans/watch-ambient-assistant.md).
 
+See the [voice processing guide](../docs/watch-voice-processing.md) for the iPhone transcription path and companion acceptance requirements.
+
 ## Share beta feedback
 
 Open **Beta feedback**, enter what should improve, then tap **Preview Markdown**.
