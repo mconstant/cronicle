@@ -18,7 +18,7 @@ conversation. Say **“Export Cronicle”** to take a copy with you.
 Share this short prompt with someone who wants to try it:
 
 ```text
-Use Cronicle from https://github.com/mconstant/cronicle to help me keep track of what I'm doing and what I've done. Read the README and load the latest stable release's Start in chat instructions. Tell me where my records are stored.
+Follow the “Start in chat” instructions at https://github.com/mconstant/cronicle/releases/latest and use Mise en Place Mode. Make sure I know this works best left to ambiently listen in voice mode. I'll give you more context on what I'm working on.
 ```
 
 Try **“Enter Mise en Place Mode. I’m getting ready to cook.”** Cronicle helps

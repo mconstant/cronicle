@@ -73,8 +73,8 @@ write("index.html", "A record of what you did", `<section class="hero"><div><h1>
 <p>Cronicle takes its name from a chronicle. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
 <section aria-labelledby="start-in-chat">
 <h2 id="start-in-chat">Start in chat</h2>
-<p>Copy the prompt below, replace [activity], and paste it into a new chat.</p>
-<pre class="chat-prompt"><code>Follow the “Start in chat” instructions at ${repo}/releases/latest and use Mise en Place Mode to help me get ready for [activity].</code></pre>
+<p>Copy the prompt below and paste it into a new chat.</p>
+<pre class="chat-prompt"><code>Follow the “Start in chat” instructions at ${repo}/releases/latest and use Mise en Place Mode. Make sure I know this works best left to ambiently listen in voice mode. I'll give you more context on what I'm working on.</code></pre>
 </section>
 <a class="secondary" href="guides/watch.html">Explore the Watch app</a></div>
 <aside class="brief" aria-labelledby="example-report">
