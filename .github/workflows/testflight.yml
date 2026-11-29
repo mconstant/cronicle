@@ -68,8 +68,16 @@ jobs:
           if [[ "$PRODUCT" == iphone ]]; then git cat-file -e "$sha:watch/phone.yml"; fi
           printf 'sha=%s\ntag=%s\ncandidate=%s\n' "$sha" "$version" "$candidate" >> "$GITHUB_OUTPUT"
 
-  upload:
+  quality:
+    if: needs.validate.outputs.candidate == 'true'
     needs: validate
+    uses: ./.github/workflows/quality.yml
+    with:
+      ref: ${{ needs.validate.outputs.sha }}
+
+  upload:
+    if: always() && needs.validate.result == 'success' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    needs: [validate, quality]
     runs-on: macos-26
     timeout-minutes: 25
     environment: testflight

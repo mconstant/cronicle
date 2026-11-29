@@ -1,0 +1,68 @@
+name: GitHub Pages
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [site/**, docs/**, watch/**.md, watch/acceptance/**, README.md, .github/workflows/pages.yml]
+  push:
+    branches: [main]
+    paths: [site/**, docs/**, watch/**.md, watch/acceptance/**, README.md, .github/workflows/pages.yml]
+  workflow_run:
+    workflows: [Publish container]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Collect public CI outcomes
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow container.yml --branch main --event push --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -n "$run" ]]; then
+            gh run view "$run" --json databaseId,jobs > "$RUNNER_TEMP/run.json"
+            job=$(jq -r '.jobs[] | select(.name=="watch") | .databaseId' "$RUNNER_TEMP/run.json")
+            touch "$RUNNER_TEMP/watch.log"
+            if [[ -n "$job" ]]; then
+              gh run view "$run" --job "$job" --log > "$RUNNER_TEMP/watch.log" || true
+            fi
+            node site/collect-quality.mjs "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/watch.log" > "$RUNNER_TEMP/quality.json"
+            printf 'CRONICLE_QUALITY=%s\n' "$RUNNER_TEMP/quality.json" >> "$GITHUB_ENV"
+          fi
+      - name: Build the public site
+        run: |
+          npm ci --prefix site --no-audit --no-fund
+          node site/build.mjs
+          test -s site/dist/index.html
+          test -s site/dist/quality.html
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: site/dist
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: cronicle-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        id: pages

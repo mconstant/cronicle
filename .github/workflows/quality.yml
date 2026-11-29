@@ -1,0 +1,30 @@
+name: Code quality and security
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Python lint and SAST
+        run: |
+          python3 -m pip install --disable-pip-version-check ruff==0.17.6
+          ruff check --select E9,F,S \
+            --extend-per-file-ignores 'ledger.py:S603,ledger.py:S607,scripts/ambient-gateway.py:S310' \
+            ledger.py scripts/*.py
+      - name: Shell analysis
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=error
+      - name: Loopback gateway DAST
+        run: PYTHONDONTWRITEBYTECODE=1 python3 tests/ambient_gateway.py -v
