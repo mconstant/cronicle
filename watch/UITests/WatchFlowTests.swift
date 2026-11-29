@@ -10,8 +10,13 @@ final class WatchFlowTests: XCTestCase {
         app.launch()
         let gather = app.descendants(matching: .any)["open-task-Gather supplies"].firstMatch
         XCTAssertFalse(gather.exists)
-        app.buttons["ambient-mode"].tap()
-        app.buttons["voice-mode-selector"].tap()
+        let voice = app.buttons["ambient-mode"]
+        let mode = app.buttons["voice-mode-selector"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 10))
+        voice.tap()
+        if !mode.waitForExistence(timeout: 6), voice.isHittable { voice.tap() }
+        XCTAssertTrue(mode.waitForExistence(timeout: 6), app.debugDescription)
+        mode.tap()
         let toggle = app.buttons["ambient-start"]
         XCTAssertTrue(toggle.isHittable, app.debugDescription)
         toggle.tap()
@@ -133,7 +138,11 @@ final class WatchFlowTests: XCTestCase {
         if !next.isHittable { app.swipeUp() }
         XCTAssertEqual(next.label, "Check oven")
         let switchTimer = app.descendants(matching: .any)["brief-start"].firstMatch
-        if !switchTimer.isHittable { app.swipeUp() }
+        for _ in 0..<3 where !switchTimer.isHittable {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.49))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
         XCTAssertTrue(switchTimer.isHittable, app.debugDescription)
         XCTAssertEqual(switchTimer.label, "Switch timer")
         switchTimer.tap()
