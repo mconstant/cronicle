@@ -33,3 +33,11 @@ if bash scripts/release-notes.sh v1.0.0 "$skill" latest >/dev/null 2>&1; then ex
 grep -Fq 'Enter Helper Mode' <<< "$chat"
 grep -Fq 'Silent Assistant' <<< "$chat"
 grep -Fq 'Enter Helper Mode' skills/cronicle/SKILL.md
+
+for prompt in "$chat" "$standard" "$developer"; do
+    grep -Fq 'Enter Mise en Place Mode' <<< "$prompt"
+done
+for skill_file in skills/cronicle-chat/SKILL.md skills/cronicle/SKILL.md; do
+    grep -Fq 'non-spoken no-op' "$skill_file"
+    grep -Fq 'Wait for a complete utterance' "$skill_file"
+done

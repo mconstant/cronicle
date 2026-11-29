@@ -1,18 +1,18 @@
 # Cronicle capability matrix
 
-This matrix describes the v1.5 release scope. A verified skill artifact
+This matrix describes the v1.7 release scope. A verified skill artifact
 means its generated prompt passed checks. Host execution requires separate
 evidence.
 
 | Environment | Evidence | Cronicle-owned behavior | Host dependencies and gaps |
 | --- | --- | --- | --- |
-| Docker CLI and executable agent | Shell and container CI | Taskwarrior tasks, Timewarrior reports, SQLite observations, status, daily JSON, opt-in independent progress | Host needs shell access for execution and separate speech or reminder support. No host-specific inference test. |
+| Docker CLI and executable agent | Shell and container CI | Taskwarrior tasks, Timewarrior reports, SQLite observations, status, daily JSON, opt-in independent progress, readiness and inventory | Host needs shell access for execution and separate speech or reminder support. No host-specific inference test. |
 | Linux with Python, Taskwarrior and Timewarrior | Local functional suite | Same CLI operations and report calculations | Native dependencies require installation. No desktop GUI. |
-| ChatGPT Voice | Prompt checked, live v1.5 behavior untested | Conversational workflow instructions and snapshot format | Host supplies audio, turn-taking and optional notifications. Silence and persistence beyond the conversation are unverified. |
+| ChatGPT Voice | Prompt checked, live v1.7 behavior untested | Conversational workflow instructions and snapshot format | Host supplies audio, turn-taking and optional notifications. Silence and persistence beyond the conversation are unverified. |
 | Claude and other conversational hosts | Prompt checked, host execution untested | Chat-only workflow and snapshot instructions | Tool access, microphone, barge-in and reminders vary. |
 | Codex and terminal agents | CLI verified independently of the host | Executable operations when a running instance is reachable | Agent orchestration and tool permission are host-specific. |
 | Local LLMs and standalone voice gateways | Untested | Published protocol and CLI can serve as integration references | No bundled voice gateway or independent model compatibility claim. |
-| Apple Watch | Simulator tests for Focus Brief and timer persistence, owner confirmed installing v1.4 build 20.1 | Offline task capture through text input, one timer, recording completion, Focus Brief and read aloud. Local JSON in UserDefaults. | System dictation and voice availability vary. Continuous microphone, conversational Helper/Ambient, milestones, progress counters, and daily schema are absent. |
+| Apple Watch | Simulator tests for Focus Brief and timer persistence, owner confirmed installing v1.4 build 20.1 | Offline task capture through text input, one timer, recording completion, Focus Brief and read aloud. Local JSON in UserDefaults. | System dictation and voice availability vary. The beta captures and reviews ambient session audio with a configured gateway. Live transcription, readiness, and cross-device sync are unverified or unavailable. |
 | iPhone | Simulator tests of local workflows and injected transcripts | Standalone task capture and timers in local UserDefaults. One-shot voice draft and typed fallback. | Hardware mic/Bluetooth untested. iPhone TestFlight needs signing. No continuous session, milestones or sync. |
 | Android and other touchscreens | Unsupported native UI | Contract applies to a future implementation | No native client shipped. |
 
@@ -27,6 +27,10 @@ paired iPhone is a candidate host. Keep the task controls available when
 that host is unreachable. See the [Watch acceptance criteria](apple-beta-acceptance.md).
 
 ## Conformance evidence
+
+- Readiness and inventory: executable scenario tests cover waiver and
+  transition, optional work, unchanged stock, safe replay, count
+  reconciliation, and unknown reset dates. Voice host behavior is untested.
 
 - Independent Human Work: synthetic 91-item fixture in the executable
   suite. Replays, corrections, invalid fields, disabled writes, persistence,

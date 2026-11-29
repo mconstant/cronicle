@@ -85,3 +85,11 @@ or `fix(container): include the Timewarrior hook`. For user-facing changes,
 add a body explaining why the change was made. The pull request check
 validates new commits. GitHub Releases include the commit hash, Git author,
 subject, and any body since the preceding release.
+
+## Readiness and prior work
+
+Use the [readiness guide](readiness.md) for the current lifecycle and
+stock event contract. The [Mise en Place research entry](product-research/2026-11-29-mise-en-place-and-ambient-campaigns.md)
+records the original qualitative evidence. The
+[Neo prior-work assessment](product-research/neo-adlc-assessment.md)
+suggests an opt-in development handoff integration.

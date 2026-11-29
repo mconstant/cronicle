@@ -19,11 +19,14 @@ const pages = [
   ["docs/conversational-acceptance.md", "guides/voice-qa.html", "Conversational acceptance"],
   ["docs/development-handoff.md", "guides/development.html", "Developer handoff"],
   ["docs/product-research/README.md", "guides/research.html", "Product research"],
+  ["docs/readiness.md", "guides/readiness.html", "Mise en Place and stockkeeping"],
+  ["docs/acknowledgments.md", "guides/acknowledgments.html", "Acknowledgments and prior work"],
+  ["docs/product-research/2026-11-29-mise-en-place-and-ambient-campaigns.md", "guides/mise-en-place-research.html", "Mise en Place research journal"],
+  ["docs/product-research/neo-adlc-assessment.md", "guides/neo.html", "Neo prior-work assessment"],
 ].filter(([source]) => existsSync(join(root, source)));
-const acceptance = join(root, "watch/acceptance");
-const features = (existsSync(acceptance) ? readdirSync(acceptance) : [])
-  .filter(name => name.endsWith(".feature"))
-  .map(name => [`watch/acceptance/${name}`, `acceptance/${name.replace(/\.feature$/, ".html")}`, name]);
+const features = ["watch/acceptance", "tests/acceptance"].flatMap(directory =>
+  (existsSync(join(root, directory)) ? readdirSync(join(root, directory)) : []).filter(name => name.endsWith(".feature"))
+    .map(name => [`${directory}/${name}`, `acceptance/${name.replace(/\.feature$/, ".html")}`, name]));
 const routes = new Map([...pages, ...features].map(([source, target]) => [source, target]));
 const md = new MarkdownIt();
 const esc = value => md.utils.escapeHtml(String(value));

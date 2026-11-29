@@ -27,6 +27,63 @@ class LedgerTest(unittest.TestCase):
     def put(self, command, **data):
         return json.loads(self.run_cli(command, json.dumps(data)))
 
+    def test_readiness_waiver_and_transition_leave_stock_intact(self):
+        plan = {
+            "action": "plan", "id": "hosting", "intention": "Welcome guests",
+            "conditions": [
+                {"id": "vacuum", "title": "Vacuum floor", "level": "blocking"},
+                {"id": "mop", "title": "Mop floor", "level": "essential"},
+                {"id": "polish", "title": "Polish fixtures", "level": "optional"},
+            ],
+        }
+        stock = self.put("stock", id="mop-pads", event_id="count-1", action="observe",
+                         resource_type="physical", unit="pads", quantity=4)
+        self.assertEqual(self.put("readiness", **plan)["phase"], "preparing")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("readiness", action="begin", id="hosting")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("readiness", action="assess", id="hosting", condition="mop", state="waived")
+        self.put("readiness", action="assess", id="hosting", condition="vacuum", state="satisfied")
+        waiver = dict(action="assess", id="hosting", condition="mop", state="waived",
+                      evidence="Floor is clean after vacuuming")
+        ready = self.put("readiness", **waiver)
+        self.assertEqual(ready["phase"], "ready")
+        self.assertEqual(ready["remaining_required"], [])
+        self.assertEqual(ready["conditions"][1]["state"], "waived")
+        self.assertEqual(ready["conditions"][2]["state"], "pending")
+        self.assertEqual(self.put("readiness", **waiver), ready)
+        begun = self.put("readiness", action="begin", id="hosting")
+        self.assertEqual(begun["phase"], "participating")
+        self.assertEqual(self.put("readiness", action="begin", id="hosting"), begun)
+        self.assertEqual(self.put("readiness", **plan), begun)
+        self.assertEqual(json.loads(self.run_cli("report", "readiness")), [begun])
+        self.assertEqual(json.loads(self.run_cli("report", "stock")), [stock])
+
+    def test_stock_replays_and_absolute_observations(self):
+        self.put("stock", id="cleaner", event_id="first-count", action="observe",
+                 resource_type="physical", unit="litres", quantity="1.25")
+        self.put("stock", id="cleaner", event_id="planned", action="plan", quantity="0.25")
+        consumed = dict(id="cleaner", event_id="cleaning-1", action="consume", quantity="0.25")
+        self.assertEqual(self.put("stock", **consumed)["quantity"], "1")
+        self.assertEqual(self.put("stock", **(consumed | {"quantity": "0.250"}))["quantity"], "1")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("stock", **(consumed | {"quantity": "0.5"}))
+        self.assertEqual(self.put("stock", id="cleaner", event_id="next-count",
+                                 action="observe", quantity=1)["quantity"], "1")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("stock", **(consumed | {"event_id": "overdraw", "quantity": "2"}))
+        events = json.loads(self.run_cli("report", "stock-events"))
+        self.assertEqual(sum(event["action"] == "consume" for event in events), 1)
+        self.assertEqual(len(events), 4)
+
+    def test_digital_stock_uses_reported_balance_with_unknown_reset(self):
+        resource = self.put("stock", id="api-resets", event_id="reported-balance", action="observe",
+                            resource_type="digital", unit="resets", quantity=1)
+        self.assertEqual(resource["confidence"], "reported")
+        self.assertIsNone(resource["replenishes_at"])
+        self.assertEqual(resource["quantity"], "1")
+        self.assertEqual(json.loads(self.run_cli("report", "stock")), [resource])
+
     def test_independent_work_progress(self):
         directory = Path(os.environ.get("CRONICLE_FIXTURES", Path(__file__).parent / "fixtures"))
         scenario = json.loads((directory / "independent-work.json").read_text())

@@ -26,6 +26,16 @@ Research evidence and proposed experiments live in the
   untracked time. Carry unknown and estimated values through every renderer.
 
 
+## Readiness and participation
+
+- [Spatial manifests and container relocation (#24)](https://github.com/mconstant/cronicle/issues/24)
+- [Campaigns and shared references (#25)](https://github.com/mconstant/cronicle/issues/25)
+- [Reusable templates, procedures and replenishment (#26)](https://github.com/mconstant/cronicle/issues/26)
+- [Live ambient acceptance and voluntary shared work (#27)](https://github.com/mconstant/cronicle/issues/27)
+- [Opt-in GitHub Projects and agent handoff adapter (#28)](https://github.com/mconstant/cronicle/issues/28)
+- [Glanceable Watch readiness (#29)](https://github.com/mconstant/cronicle/issues/29)
+- [Watch audio transcription and provider consent (#23)](https://github.com/mconstant/cronicle/issues/23)
+
 ## Product research
 
 - **P1 · Test value in ordinary use.** Recruit a small volunteer cohort

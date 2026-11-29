@@ -3,10 +3,10 @@ name: GitHub Pages
 on:
   workflow_dispatch:
   pull_request:
-    paths: [site/**, docs/**, watch/**.md, watch/acceptance/**, README.md, .github/workflows/pages.yml]
+    paths: [site/**, docs/**, watch/**.md, watch/acceptance/**, tests/acceptance/**, README.md, .github/workflows/pages.yml]
   push:
     branches: [main]
-    paths: [site/**, docs/**, watch/**.md, watch/acceptance/**, README.md, .github/workflows/pages.yml]
+    paths: [site/**, docs/**, watch/**.md, watch/acceptance/**, tests/acceptance/**, README.md, .github/workflows/pages.yml]
   workflow_run:
     workflows: [Publish container]
     branches: [main]

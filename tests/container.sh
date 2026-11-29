@@ -35,15 +35,20 @@ run timew export :all Thanksgiving |
 docker run --rm -i -v "$PWD/tests/fixtures:/fixtures:ro" -e CRONICLE_FIXTURES=/fixtures \
     -e CRONICLE_LEDGER=/usr/local/lib/cronicle/ledger.py "$image" python3 - < tests/ledger.py
 
-previous=ghcr.io/mconstant/cronicle-cli@sha256:140df5d35f1c6676f5ca79714f43d40914a0554afe42f2ea1668adbe1ecc6f15
+previous=ghcr.io/mconstant/cronicle-cli@sha256:40d1c13aaa25c19b2738c18176544194f63dac2be8b48726cf99cd2310fa2339
 migration_volume=$(docker volume create)
 trap 'docker volume rm "$migration_volume" >/dev/null; cleanup' EXIT
 docker run --rm -v "$migration_volume:/data" "$previous" task add 'Original task'
 docker run --rm -v "$migration_volume:/data" "$previous" timew track 2020-01-03T10:00:00Z to 2020-01-03T10:30:00Z Legacy
 docker run --rm -v "$migration_volume:/data" "$image" report all | grep -F 'Original task'
 docker run --rm -v "$migration_volume:/data" "$image" report time | grep -F 'Legacy'
-docker run --rm -v "$migration_volume:/data" "$image" observe '{"title":"Upgrade observation","category":"test","source":"user"}'
+docker run --rm -v "$migration_volume:/data" "$previous" observe '{"title":"Upgrade observation","category":"test","source":"user"}'
 docker run --rm -v "$migration_volume:/data" "$image" report unresolved | grep -F 'Upgrade observation'
 docker run --rm -v "$migration_volume:/data" "$previous" task export | grep -F 'Original task'
 docker run --rm -v "$migration_volume:/data" "$previous" timew export :all | grep -F 'Legacy'
+docker run --rm -v "$migration_volume:/data" "$image" readiness '{"action":"plan","id":"upgrade","intention":"Existing routines","conditions":[]}' | grep -F '"phase": "ready"'
+docker run --rm -v "$migration_volume:/data" "$image" stock '{"action":"observe","id":"upgrade","event_id":"initial","resource_type":"digital","unit":"credits","quantity":1}' | grep -F '"quantity": "1"'
+docker run --rm -v "$migration_volume:/data" "$previous" report unresolved | grep -F 'Upgrade observation'
+docker run --rm -v "$migration_volume:/data" "$image" report readiness | grep -F 'Existing routines'
+docker run --rm -v "$migration_volume:/data" "$image" report stock | grep -F '"quantity": "1"'
 echo 'Cronicle container tests passed'
