@@ -70,11 +70,39 @@ def export_tasks(*filters):
     return json.loads(task(*filters, "export") or "[]")
 
 
+def commitment(current, update, status):
+    require(isinstance(update, dict), "Expected a commitment object.")
+    fields(update, "state counterparty scope compensation estimated_minutes restrictions")
+    row = current | update
+    choice(row.get("state", "tentative"), "tentative accepted declined fulfilled")
+    require(row.get("state") != "fulfilled" or status == "completed", "Complete the task before fulfilling it.")
+    for name in ("counterparty", "scope"):
+        require(name not in row or (isinstance(row[name], str) and row[name].strip()), f"Supply a nonempty {name}.")
+    if "compensation" in row:
+        money = row["compensation"]
+        require(isinstance(money, dict) and money.keys() == {"amount_minor", "currency"}
+                and type(money["amount_minor"]) is int and money["amount_minor"] >= 0
+                and isinstance(money["currency"], str) and re.fullmatch(r"[A-Z]{3}", money["currency"]),
+                "Compensation needs nonnegative amount_minor and a three-letter currency.")
+    if "estimated_minutes" in row:
+        minutes = row["estimated_minutes"]
+        require(isinstance(minutes, list) and len(minutes) == 2 and all(type(m) is int for m in minutes)
+                and 0 < minutes[0] <= minutes[1], "Estimated minutes must be an ordered pair of positive integers.")
+    if "restrictions" in row:
+        require(isinstance(row["restrictions"], list) and all(
+            isinstance(r, str) and r.strip() and "\n" not in r for r in row["restrictions"]),
+            "Restrictions are nonempty single-line strings.")
+    return row
+
+
 def task_metadata(db, data):
-    fields(data, "id owner ownership delegation condition condition_state")
+    fields(data, "id owner ownership delegation condition condition_state commitment")
     key = str(UUID(data["id"]))
-    require(export_tasks(key), "Task UUID not found.")
+    found = export_tasks(key)
+    require(found, "Task UUID not found.")
     row = get(db, "task", key)
+    if "commitment" in data:
+        data = data | {"commitment": commitment(row.get("commitment", {}), data["commitment"], found[0]["status"])}
     if "condition" in data and data["condition"] != row.get("condition"):
         require(data["condition"].strip(), "Supply the condition or mark it declined.")
         row["condition_state"] = "unresolved"
@@ -323,6 +351,20 @@ def time_intervals():
     return json.loads(subprocess.check_output(["timew", "export", ":all"], text=True))
 
 
+def open_commitments(db, start, end):
+    rows = []
+    for row in export_tasks():
+        meta = get(db, "task", row["uuid"])
+        if row["status"] not in {"pending", "waiting"} or \
+                meta.get("commitment", {}).get("state") not in {"tentative", "accepted"}:
+            continue
+        due = datetime.strptime(row["due"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc) if row.get("due") else None
+        timing = ("unscheduled" if due is None else "overdue" if due < start
+                  else "due_today" if due < end else "upcoming")
+        rows.append(row | {"coordination": meta, "timing": timing})
+    return sorted(rows, key=lambda row: (row.get("due") is None, row.get("due", ""), row["uuid"]))
+
+
 def daily_report(db, day):
     now = datetime.now(timezone.utc)
     selected = date.fromisoformat(day) if day is not None else now.date()
@@ -383,6 +425,7 @@ def daily_report(db, day):
         "window": {"start": start.isoformat(), "end_exclusive": end.isoformat(), "timezone": "UTC"},
         "current_activity": {"tasks": active,
                              "open_intervals": [item for item in intervals if item["end"] is None]},
+        "commitments": open_commitments(db, start, end),
         "tasks": tasks, "passive_activities": passive, "independent_work": records(db, "work"),
         "personal_time": {"closed_seconds": int(seconds), "intervals": intervals,
                           "calculation": "union_of_closed_timewarrior_intervals_clipped_to_window"},
@@ -397,6 +440,13 @@ def daily_report(db, day):
 def render_daily(report):
     print(f"Cronicle {report['window']['start'][:10]} UTC · executable")
     titles = lambda rows: ", ".join(" ".join(row["description"].split()) for row in rows) or "none"
+    commitments = []
+    for row in report["commitments"]:
+        c = row["coordination"]["commitment"]
+        commitments.append(" · ".join([" ".join(row["description"].split()), c.get("counterparty", "counterparty unknown"),
+                                       row.get("due", "no date")[:8], row["timing"], c["state"],
+                                       "; ".join(c.get("restrictions", [])) or "no restrictions"]))
+    print("Commitments:", " | ".join(commitments) or "none")
     print("Current:", titles(report["current_activity"]["tasks"]))
     for kind, rows in report["tasks"].items():
         print(f"{kind.capitalize()}:", titles(rows))
@@ -549,6 +599,9 @@ def report(db, args):
         return daily_report(db, args.day)
     if kind == "work":
         return records(db, "work")
+    if kind == "commitments":
+        start = datetime.combine(datetime.now(timezone.utc).date(), datetime.min.time(), tzinfo=timezone.utc)
+        return open_commitments(db, start, start + timedelta(days=1))
     if kind in {"improvements", "unresolved"}:
         return [r for r in records(db, "observation") if
                 (kind != "unresolved" or r["status"] == "open")
@@ -639,7 +692,7 @@ def main():
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
     reports = commands.add_parser("report")
-    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily work readiness stock stock-events".split())
+    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily work commitments readiness stock stock-events".split())
     reports.add_argument("--release")
     reports.add_argument("--format", choices=["json", "text"], default="json")
     reports.add_argument("--day", help="UTC date for report daily (YYYY-MM-DD)")
