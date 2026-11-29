@@ -700,6 +700,7 @@ def export_handoff(db, host):
             db.execute("SELECT kind, id, data FROM records ORDER BY kind, id")]
     now = datetime.now(timezone.utc)
     start = datetime.combine(now.date(), datetime.min.time(), tzinfo=timezone.utc)
+    host = " ".join(host.split())
     payload = {"format": "cronicle-handoff", "schema_version": 1, "exported_at": now.isoformat(),
                "source": {"tier": "executable", "host": host, "version": VERSION},
                "tasks": tasks, "records": rows, "manifest": manifest(tasks, rows),
@@ -716,20 +717,38 @@ def export_handoff(db, host):
                    "–".join(map(str, c["estimated_minutes"])) + " min" if "estimated_minutes" in c else "estimate unknown",
                    "restrictions: " + ("; ".join(c.get("restrictions", [])) or "none")]
         print("  - " + " · ".join(" ".join(part.split()) for part in details))
-    active = [row["description"] for row in tasks if row.get("start") and row["status"] == "pending"]
+    active = [" ".join(row["description"].split()) for row in tasks if row.get("start") and row["status"] == "pending"]
     print(f"- Active: {', '.join(active) or 'none'}")
     print("- Counts: " + ", ".join(f"{k} {v}" for k, v in payload["manifest"]["counts"].items()))
     print("- Not included: timewarrior_intervals\n\nThe JSON block below is authoritative.\n")
     print(f"{HANDOFF_FENCE}\n{json.dumps(payload, indent=1, ensure_ascii=False)}\n```")
 
 
+def check_record(row, tasks):
+    """Reject records that reports and export could not read back."""
+    kind, data = row["kind"], row["data"]
+    if kind == "task":
+        fields(data, "id owner ownership delegation condition condition_state commitment")
+        require(data.get("id") == row["id"] == str(UUID(row["id"])), "A task record needs its task UUID as id.")
+        if "commitment" in data:
+            commitment({}, data["commitment"], tasks.get(row["id"], {}).get("status", "pending"))
+    elif kind == "work":
+        require(data.keys() >= set("title total completed milestones".split())
+                and type(data["total"]) is int and type(data["completed"]) is int, f"Work record {row['id']} is incomplete.")
+    elif kind == "readiness":
+        readiness_status(data)
+    elif kind == "observation":
+        require(data.keys() >= set("id title status priority frequency source category verification version".split())
+                and data["priority"] in {"high", "medium", "low"}, f"Observation {row['id']} is incomplete.")
+
+
 def parse_handoff(text):
-    lines = text.splitlines()
-    require(HANDOFF_FENCE in lines, "No cronicle-handoff block found.")
+    lines = [line.strip() for line in text.splitlines()]
+    require(lines.count(HANDOFF_FENCE) == 1, "Expected exactly one cronicle-handoff block.")
     start = lines.index(HANDOFF_FENCE) + 1
     require("```" in lines[start:], "The cronicle-handoff block is not closed.")
     try:
-        payload = json.loads("\n".join(lines[start:lines.index("```", start)]))
+        payload = json.loads("\n".join(text.splitlines()[start:lines.index("```", start)]))
     except json.JSONDecodeError as exc:
         raise ValueError(f"The handoff JSON is invalid: {exc}") from exc
     require(isinstance(payload, dict) and payload.get("format") == "cronicle-handoff"
@@ -743,8 +762,39 @@ def parse_handoff(text):
     for row in rows:
         require(isinstance(row, dict) and isinstance(row.get("kind"), str) and isinstance(row.get("id"), str)
                 and isinstance(row.get("data"), dict), "Each record needs kind, id and data.")
-    require(payload.get("manifest") == manifest(tasks, rows), "The manifest does not match the handoff contents.")
+        if row["kind"] == "task":
+            row["id"] = str(UUID(row["id"]))
+            row["data"]["id"] = str(UUID(str(row["data"].get("id"))))
+        check_record(row, {task["uuid"]: task for task in tasks})
+    given = payload.get("manifest")
+    require(isinstance(given, dict) and isinstance(given.get("ids"), dict) and isinstance(given.get("counts"), dict),
+            "The handoff needs a manifest with counts and ids.")
+    expected = manifest(tasks, rows)
+    normalize = lambda kind, key: str(UUID(key)) if kind in {"tasks", "task"} else key
+    ids = {kind: [normalize(kind, key) for key in keys] for kind, keys in given["ids"].items() if keys}
+    counts = {kind: n for kind, n in given["counts"].items() if n}
+    expected_ids = {kind: keys for kind, keys in expected["ids"].items() if keys}
+    expected_counts = {kind: n for kind, n in expected["counts"].items() if n}
+    for kind in sorted(set(ids) | set(expected_ids)):
+        require(sorted(ids.get(kind, [])) == sorted(expected_ids.get(kind, [])),
+                f"Manifest ids for {kind} do not match the handoff contents.")
+    require(counts == expected_counts, f"Manifest counts {counts} do not match the contents {expected_counts}.")
+    payload["manifest"] = expected
     return payload
+
+
+def canonical_tasks(rows):
+    """Return rows as Taskwarrior would store them, without touching the ledger."""
+    with tempfile.TemporaryDirectory() as scratch:
+        rc = Path(scratch) / "taskrc"
+        rc.write_text(f"data.location={scratch}\n")
+        env = dict(os.environ, TASKRC=str(rc), TASKDATA=scratch)
+        batch = Path(scratch) / "batch.json"
+        batch.write_text(json.dumps(rows))
+        run = lambda *args: subprocess.run(["task", "rc.hooks=off", "rc.confirmation=no", *args], env=env,
+                                           text=True, capture_output=True, check=True).stdout
+        run("import", str(batch))
+        return {row["uuid"]: row for row in json.loads(run("export") or "[]")}
 
 
 def import_handoff(db, text):
@@ -755,6 +805,7 @@ def import_handoff(db, text):
     local = {row["uuid"]: row for row in export_tasks()}
     known = set(local) | {row["uuid"] for row in payload["tasks"]}
     new_tasks = []
+    incoming = canonical_tasks([strip(row) for row in payload["tasks"] if row["uuid"] in local])
     for row in payload["tasks"]:
         depends = row.get("depends", [])
         for dependency in depends.split(",") if isinstance(depends, str) else depends:
@@ -763,7 +814,7 @@ def import_handoff(db, text):
         if row["uuid"] not in local:
             new_tasks.append(strip(row))
             count("inserted", "tasks")
-        elif strip(local[row["uuid"]]) == strip(row):
+        elif all(local[row["uuid"]].get(key) == incoming[row["uuid"]].get(key) for key in strip(row)):
             count("unchanged", "tasks")
         else:
             receipt["conflicts"].append({"kind": "tasks", "id": row["uuid"], "reason": "differs_from_local"})
