@@ -8,7 +8,10 @@
 
 Counts and seconds in the CI results come from XCTest and Actions. A failed
 test can indicate a product behavior, test timing, or infrastructure issue.
-The test layers are a guide to where evidence belongs.
+The test layers are a guide to where evidence belongs. Report elapsed CI time
+alongside test execution time so simulator startup and packaging costs stay
+visible. Record authoring and maintenance time when measured. This release
+did not time those activities separately.
 
 ### What tests found
 
@@ -19,7 +22,9 @@ The test layers are a guide to where evidence belongs.
 Two failures in the first Voice Controls simulator run concerned navigation
 timing and test scrolling. They are tracked as fixture issues and excluded
 from the product-defect count. Record new confirmed defects with the test run
-and the fix or issue URL. Revisit slow or flaky cases and keep a small set of
+and the fix or issue URL. Keep tests that cover a distinct defect or critical
+user boundary. Move checks to the ledger or HTTP layer when they can prove
+the same behavior with less runtime. Revisit slow or flaky cases and keep a small set of
 representative combinations across input mode, reviewer decision, and
 storage outcome. Run hardware-only scenarios on a physical Watch.
 

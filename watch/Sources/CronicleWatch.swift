@@ -37,9 +37,10 @@ private struct WatchHome: View {
             defaults = testDefaults
             if defaults.data(forKey: key) == nil {
                 var fixture = WatchLedger()
-                fixture.add("Collect probes")
-                if ProcessInfo.processInfo.environment["CRONICLE_TEST_SECOND_TASK"] == "1" {
+                if let first = fixture.add("Collect probes"),
+                   ProcessInfo.processInfo.environment["CRONICLE_TEST_SECOND_TASK"] == "1" {
                     fixture.add("Check oven")
+                    fixture.start(first, at: Date.now.addingTimeInterval(-30))
                 }
                 defaults.set(try? JSONEncoder().encode(fixture), forKey: key)
                 if let note = ProcessInfo.processInfo.environment["CRONICLE_TEST_FEEDBACK"] {

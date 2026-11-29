@@ -36,7 +36,7 @@ Feature: Cronicle on Apple Watch
   @xctest:testFocusBriefSwitchesRunningTimer
   Scenario: Switch tasks without discarding elapsed time
     Given I am timing one task and have another ready
-    When I switch to the second task from Focus Brief and relaunch
+    When I switch to the second task from Focus Brief
     Then the new timer is running and the previous task retains its time
 
   @xctest:testTimerAndCompletionSurviveRelaunch
