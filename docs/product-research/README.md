@@ -10,6 +10,8 @@ Use the [development backlog](../development-backlog.md) to track work.
 | --- | --- | --- |
 | 2026-11-28 | [Engineer-first portable companion](2026-11-28-engineer-first-portable-companion.md) | Philosophy, product hypotheses, architectural discoveries and a proposed study |
 | 2026-11-28 | [Assistant frontier](2026-11-28-assistant-frontier.md) | Dated primary-source review and proposed hands-on comparisons |
+| 2026-11-29 | [Mise en Place and ambient campaigns](2026-11-29-mise-en-place-and-ambient-campaigns.md) | Readiness, reuse, quiet interaction, and the transition into participation |
+| 2026-11-29 | [Neo prior-work assessment](neo-adlc-assessment.md) | Agentic development handoffs, evidence, and possible interoperability |
 
 ## Curate a record
 

@@ -11,6 +11,18 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
 fi
 
 cat <<NOTES
+## Readiness and stockkeeping
+
+Mise en Place Mode helps you identify what is sufficient to start, record
+waived preparation, and transition into participation. The executable
+ledger also keeps physical and digital stock with replay-safe event IDs.
+
+[Readiness guide]($source_url/docs/readiness.md) · [Platform capabilities]($source_url/docs/capabilities.md)
+
+The release adds records to the existing SQLite ledger. Preserve and back
+up the cronicle-data volume. Taskwarrior and Timewarrior keep their
+existing data and formats.
+
 ## Start in chat
 
 Paste this block into your AI chat or voice-capable agent. It is self-contained.
@@ -51,6 +63,8 @@ If I haven't given you a task, offer a ready action or ask what I want to
 accomplish today. Tell me directly in the opening message: “Assistant Mode and
 Ambient Mode are for real-time voice chats.” In text chat, offer task work
 or catch-up. In real-time voice, also offer both modes and Silent Assistant.
+For preparation, I can say “Enter Mise en Place Mode” and name the activity.
+Show me the remaining requirements and get quiet when I begin.
 NOTES
     if [[ $variant == 'Developer Mode bootstrap' ]]; then
         cat <<NOTES

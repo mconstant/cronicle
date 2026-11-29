@@ -1,10 +1,9 @@
 # Cronicle
 
 **Cronicle takes its name from a chronicle, a record of what happened.**
-We’re building a quiet companion that helps you keep track as you work,
-then shows you what you did, where your time went, and what’s still in
-play. Start a conversation when you want help, or use Ambient Mode to
-let Cronicle listen quietly while you get on with your day.
+We dropped the H as a nod to Unix/Linux cron, the job scheduler. Cronicle
+helps you get ready for what matters, quietly keep track as you go, and
+look back on what you did and where your time went.
 
 ## Try Cronicle
 
@@ -21,6 +20,10 @@ Share this short prompt with someone who wants to try it:
 ```text
 Use Cronicle from https://github.com/mconstant/cronicle to help me keep track of what I'm doing and what I've done. Read the README and load the latest stable release's Start in chat instructions. Tell me where my records are stored.
 ```
+
+Try **“Enter Mise en Place Mode. I’m getting ready to cook.”** Cronicle helps
+you decide what’s sufficient to start and what can wait.
+[Readiness and inventory guide](docs/readiness.md)
 
 ## Try it by voice or on Apple Watch
 
@@ -39,6 +42,11 @@ and finish things you never stopped to write down. A good record makes it
 easier to pick up a thread, recall what you did, and understand how the day
 unfolded. Cronicle should make that record easier to keep.
 
+Preparation is valuable because of what it makes possible. Cronicle helps
+you notice what is ready, make use of what you already have, and do the
+smallest amount of preparation that lets you begin. Once you’re ready,
+Cronicle should let you get on with the activity.
+
 **Engineer-first, not engineer-only.** Built by engineers, for engineers,
 and designed so that nobody needs to be an engineer to benefit from it.
 Use a conversation or a Watch when those fit. Use a terminal, inspect
@@ -51,4 +59,5 @@ your data, and run Cronicle yourself when you want that control.
 - [Docker setup, pinned installs, and Developer Mode](docs/setup.md)
 - [Supported platforms and limitations](docs/capabilities.md)
 - [Product research journal](docs/product-research/README.md)
+- [Acknowledgments and prior work](docs/acknowledgments.md)
 - [Developer handoff](docs/development-handoff.md)

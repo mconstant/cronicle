@@ -2,6 +2,7 @@
 import argparse
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ import subprocess
 import sys
 from uuid import UUID, uuid4
 
-VERSION = "v1.5.0"
+VERSION = "v1.7.0"
 REPOSITORY = "https://github.com/mconstant/cronicle"
 
 
@@ -410,8 +411,140 @@ def render_daily(report):
     print("Timewarrior boundary origin: unclassified. Untracked time: unknown.")
 
 
+def nonempty(value, label):
+    require(isinstance(value, str) and value.strip(), f"Provide {label}.")
+    return value.strip()
+
+
+def readiness_status(plan):
+    remaining = [row["id"] for row in plan["conditions"]
+                 if row["level"] in {"blocking", "essential"} and row["state"] == "pending"]
+    phase = "participating" if plan["begun_at"] else "preparing" if remaining else "ready"
+    return plan | {"phase": phase, "remaining_required": remaining}
+
+
+def readiness(db, data):
+    action = choice(data["action"], "plan assess begin")
+    key = nonempty(data["id"], "a plan ID")
+    plan = get(db, "readiness", key)
+    if action == "plan":
+        fields(data, "action id intention conditions")
+        intention = nonempty(data["intention"], "an intention")
+        require(isinstance(data["conditions"], list), "Provide a list of readiness conditions.")
+        conditions = []
+        seen = set()
+        for item in data["conditions"]:
+            require(isinstance(item, dict), "Each readiness condition must be an object.")
+            fields(item, "id title level")
+            condition_id = nonempty(item["id"], "a condition ID")
+            require(condition_id not in seen, "Condition IDs must be unique in the plan.")
+            seen.add(condition_id)
+            conditions.append({"id": condition_id, "title": nonempty(item["title"], "a condition title"),
+                               "level": choice(item["level"], "blocking essential improvement optional stewardship")})
+        if plan:
+            original = [{field: item[field] for field in ("id", "title", "level")}
+                        for item in plan["conditions"]]
+            require(intention == plan["intention"] and conditions == original,
+                    "This plan ID already identifies a different plan.")
+            return readiness_status(plan)
+        plan = {"id": key, "intention": intention, "begun_at": None,
+                "conditions": [item | {"state": "pending"} for item in conditions]}
+    elif action == "assess":
+        fields(data, "action id condition state evidence")
+        require(plan, "Unknown readiness plan.")
+        condition_id = nonempty(data["condition"], "a condition ID")
+        item = next((row for row in plan["conditions"] if row["id"] == condition_id), None)
+        require(item is not None, "Unknown readiness condition.")
+        state = choice(data["state"], "pending satisfied waived")
+        evidence = nonempty(data["evidence"], "reassessment evidence") if "evidence" in data else None
+        if state == "waived":
+            require(evidence, "Provide evidence explaining the waiver.")
+            require(item["level"] != "blocking", "A blocking prerequisite must be satisfied.")
+        if item["state"] == state and item.get("evidence") == evidence:
+            return readiness_status(plan)
+        require(not plan["begun_at"], "The activity has already begun.")
+        item.update(state=state, evidence=evidence, assessed_at=timestamp())
+    else:
+        fields(data, "action id")
+        require(plan, "Unknown readiness plan.")
+        if plan["begun_at"]:
+            return readiness_status(plan)
+        require(not readiness_status(plan)["remaining_required"], "Readiness conditions remain outstanding.")
+        plan["begun_at"] = timestamp()
+    return readiness_status(save(db, "readiness", key, plan))
+
+
+def stock_quantity(value):
+    require(type(value) in {str, int} and re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,9})?", str(value)),
+            "Use a nonnegative decimal string or integer with at most 12 whole and 9 fractional digits.")
+    return format(Decimal(value).normalize(), "f")
+
+
+def stock(db, data):
+    fields(data, "action id event_id resource_type unit quantity confidence replenishes_at location")
+    key = nonempty(data["id"], "a resource ID")
+    event_id = nonempty(data["event_id"], "an event ID")
+    action = choice(data["action"], "plan observe correction consume replenish")
+    quantity = stock_quantity(data["quantity"])
+    confidence = choice(data.get("confidence", "reported"), "reported observed estimated")
+    require(action not in {"consume", "replenish"} or Decimal(quantity) > 0,
+            "Consumption and replenishment quantities must be positive.")
+    resource = get(db, "stock", key)
+    metadata = {}
+    if "resource_type" in data:
+        metadata["resource_type"] = choice(data["resource_type"], "physical digital")
+    if "unit" in data:
+        metadata["unit"] = nonempty(data["unit"], "a resource unit")
+    if "location" in data:
+        metadata["location"] = None if data["location"] is None else nonempty(data["location"], "a location")
+    if "replenishes_at" in data:
+        reset = data["replenishes_at"]
+        metadata["replenishes_at"] = None if reset is None else moment(reset).astimezone(timezone.utc).isoformat()
+
+    event = {"id": key, "event_id": event_id, "action": action, "quantity": quantity,
+             "confidence": confidence} | metadata
+    event_key = json.dumps([key, event_id], separators=(",", ":"))
+    previous = get(db, "stock-event", event_key)
+    if previous:
+        require(previous["input"] == event, "This event ID already identifies a different stock update.")
+        return resource
+
+    if resource:
+        for field in ("resource_type", "unit"):
+            require(field not in metadata or metadata[field] == resource[field],
+                    f"The resource's {field} cannot change.")
+    else:
+        require({"resource_type", "unit"} <= metadata.keys(), "A new resource needs a type and unit.")
+        resource = {"id": key, "quantity": None, "confidence": None, "replenishes_at": None, "location": None}
+    balance = resource["quantity"]
+    if action in {"observe", "correction"}:
+        resource.update(quantity=quantity, confidence=confidence)
+    elif action in {"consume", "replenish"}:
+        require(balance is not None, "Record a balance before changing it by a relative amount.")
+        # Confirmed events can update an estimated balance without making the balance certain.
+        require(confidence != "estimated", "Record an estimate with observe or correction.")
+        delta = Decimal(quantity) * (-1 if action == "consume" else 1)
+        new_balance = Decimal(balance) + delta
+        require(new_balance >= 0, "Consumption would overdraw the recorded balance.")
+        resource.update(quantity=stock_quantity(format(new_balance, "f")),
+                        confidence="estimated" if resource["confidence"] == "estimated"
+                        else "reported" if "reported" in {resource["confidence"], confidence} else "observed")
+    recorded_at = timestamp()
+    resource.update(metadata, updated_at=recorded_at)
+    save(db, "stock-event", event_key,
+         {"input": event, "recorded_at": recorded_at, "balance_after": resource["quantity"]})
+    return save(db, "stock", key, resource)
+
+
 def report(db, args):
     kind = args.kind
+    if kind == "readiness":
+        return [readiness_status(plan) for plan in records(db, kind)]
+    if kind == "stock":
+        return records(db, kind)
+    if kind == "stock-events":
+        return sorted((row["input"] | {"recorded_at": row["recorded_at"], "balance_after": row["balance_after"]}
+                       for row in records(db, "stock-event")), key=lambda row: row["recorded_at"])
     if kind == "daily":
         return daily_report(db, args.day)
     if kind == "work":
@@ -500,12 +633,13 @@ def main():
     parser.add_argument("--version", action="version", version=VERSION)
     commands = parser.add_subparsers(dest="command", required=True)
     mutations = {"task-upsert": lambda db, data: upsert_task(data), "task-meta": task_metadata,
-                 "observe": observe, "observation": edit_observation, "activity": activity, "reminder": reminder, "work": work}
+                 "observe": observe, "observation": edit_observation, "activity": activity, "reminder": reminder,
+                 "work": work, "readiness": readiness, "stock": stock}
     for command in mutations:
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
     reports = commands.add_parser("report")
-    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily work".split())
+    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily work readiness stock stock-events".split())
     reports.add_argument("--release")
     reports.add_argument("--format", choices=["json", "text"], default="json")
     reports.add_argument("--day", help="UTC date for report daily (YYYY-MM-DD)")
