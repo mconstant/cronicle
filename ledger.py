@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import tempfile
 import sys
 from uuid import UUID, uuid4
 
@@ -73,8 +74,8 @@ def export_tasks(*filters):
 def commitment(current, update, status):
     require(isinstance(update, dict), "Expected a commitment object.")
     fields(update, "state counterparty scope compensation estimated_minutes restrictions")
-    row = current | update
-    choice(row.get("state", "tentative"), "tentative accepted declined fulfilled")
+    row = {"state": "tentative"} | current | update
+    choice(row["state"], "tentative accepted declined fulfilled")
     require(row.get("state") != "fulfilled" or status == "completed", "Complete the task before fulfilling it.")
     for name in ("counterparty", "scope"):
         require(name not in row or (isinstance(row[name], str) and row[name].strip()), f"Supply a nonempty {name}.")
@@ -681,6 +682,114 @@ def handoff(db, release):
               "Publish and verify GitHub and GHCR artifacts. Reconcile resolved observations with the shipped version.")
 
 
+HANDOFF_FENCE = "```json cronicle-handoff"
+KNOWN_KINDS = set("task observation activity reminder work readiness stock stock-event".split())
+VOLATILE_TASK_FIELDS = ("id", "urgency", "modified")
+
+
+def manifest(tasks, rows):
+    ids = {"tasks": [row["uuid"] for row in tasks]}
+    for row in rows:
+        ids.setdefault(row["kind"], []).append(row["id"])
+    return {"counts": {kind: len(values) for kind, values in ids.items()}, "ids": ids}
+
+
+def export_handoff(db, host):
+    tasks = export_tasks()
+    rows = [{"kind": kind, "id": key, "data": json.loads(data)} for kind, key, data in
+            db.execute("SELECT kind, id, data FROM records ORDER BY kind, id")]
+    now = datetime.now(timezone.utc)
+    start = datetime.combine(now.date(), datetime.min.time(), tzinfo=timezone.utc)
+    payload = {"format": "cronicle-handoff", "schema_version": 1, "exported_at": now.isoformat(),
+               "source": {"tier": "executable", "host": host, "version": VERSION},
+               "tasks": tasks, "records": rows, "manifest": manifest(tasks, rows),
+               "not_included": ["timewarrior_intervals"]}
+    print(f"# Cronicle handoff\n\n- Exported: {payload['exported_at']} from {host} (executable {VERSION})")
+    commitments = open_commitments(db, start, start + timedelta(days=1))
+    print(f"- Open commitments: {len(commitments)}")
+    for row in commitments:
+        c = row["coordination"]["commitment"]
+        money = c.get("compensation")
+        details = [" ".join(row["description"].split()), c.get("counterparty", "counterparty unknown"),
+                   "due " + row.get("due", "none")[:8], c["state"], c.get("scope", "scope unknown"),
+                   f"{Decimal(money['amount_minor']) / 100} {money['currency']}" if money else "compensation unknown",
+                   "–".join(map(str, c["estimated_minutes"])) + " min" if "estimated_minutes" in c else "estimate unknown",
+                   "restrictions: " + ("; ".join(c.get("restrictions", [])) or "none")]
+        print("  - " + " · ".join(" ".join(part.split()) for part in details))
+    active = [row["description"] for row in tasks if row.get("start") and row["status"] == "pending"]
+    print(f"- Active: {', '.join(active) or 'none'}")
+    print("- Counts: " + ", ".join(f"{k} {v}" for k, v in payload["manifest"]["counts"].items()))
+    print("- Not included: timewarrior_intervals\n\nThe JSON block below is authoritative.\n")
+    print(f"{HANDOFF_FENCE}\n{json.dumps(payload, indent=1, ensure_ascii=False)}\n```")
+
+
+def parse_handoff(text):
+    lines = text.splitlines()
+    require(HANDOFF_FENCE in lines, "No cronicle-handoff block found.")
+    start = lines.index(HANDOFF_FENCE) + 1
+    require("```" in lines[start:], "The cronicle-handoff block is not closed.")
+    try:
+        payload = json.loads("\n".join(lines[start:lines.index("```", start)]))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"The handoff JSON is invalid: {exc}") from exc
+    require(isinstance(payload, dict) and payload.get("format") == "cronicle-handoff"
+            and payload.get("schema_version") == 1, "Expected cronicle-handoff schema_version 1.")
+    tasks, rows = payload.get("tasks"), payload.get("records")
+    require(isinstance(tasks, list) and isinstance(rows, list), "Expected tasks and records arrays.")
+    for row in tasks:
+        require(isinstance(row, dict) and isinstance(row.get("uuid"), str)
+                and isinstance(row.get("description"), str), "Each task needs a uuid and description.")
+        row["uuid"] = str(UUID(row["uuid"]))
+    for row in rows:
+        require(isinstance(row, dict) and isinstance(row.get("kind"), str) and isinstance(row.get("id"), str)
+                and isinstance(row.get("data"), dict), "Each record needs kind, id and data.")
+    require(payload.get("manifest") == manifest(tasks, rows), "The manifest does not match the handoff contents.")
+    return payload
+
+
+def import_handoff(db, text):
+    payload = parse_handoff(text)
+    receipt = {"inserted": {}, "unchanged": {}, "conflicts": [], "unsupported": []}
+    count = lambda bucket, kind: receipt[bucket].__setitem__(kind, receipt[bucket].get(kind, 0) + 1)
+    strip = lambda row: {k: v for k, v in row.items() if k not in VOLATILE_TASK_FIELDS}
+    local = {row["uuid"]: row for row in export_tasks()}
+    known = set(local) | {row["uuid"] for row in payload["tasks"]}
+    new_tasks = []
+    for row in payload["tasks"]:
+        depends = row.get("depends", [])
+        for dependency in depends.split(",") if isinstance(depends, str) else depends:
+            if dependency not in known:
+                receipt["unsupported"].append({"kind": "tasks", "id": row["uuid"], "reason": "dangling_dependency"})
+        if row["uuid"] not in local:
+            new_tasks.append(strip(row))
+            count("inserted", "tasks")
+        elif strip(local[row["uuid"]]) == strip(row):
+            count("unchanged", "tasks")
+        else:
+            receipt["conflicts"].append({"kind": "tasks", "id": row["uuid"], "reason": "differs_from_local"})
+    for row in payload["records"]:
+        existing = db.execute("SELECT data FROM records WHERE kind=? AND id=?", (row["kind"], row["id"])).fetchone()
+        if row["kind"] not in KNOWN_KINDS:
+            receipt["unsupported"].append({"kind": row["kind"], "id": row["id"], "reason": "unknown_kind"})
+        if existing is None:
+            save(db, row["kind"], row["id"], row["data"])
+            count("inserted", row["kind"])
+        elif json.loads(existing[0]) == row["data"]:
+            count("unchanged", row["kind"])
+        else:
+            receipt["conflicts"].append({"kind": row["kind"], "id": row["id"], "reason": "differs_from_local"})
+    if new_tasks:
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as batch:
+            json.dump(new_tasks, batch)
+            batch.flush()
+            task("import", batch.name)
+    present = {row["uuid"] for row in export_tasks()}
+    receipt["verified"] = all(key in present for key in payload["manifest"]["ids"]["tasks"]) and all(
+        db.execute("SELECT 1 FROM records WHERE kind=? AND id=?", (row["kind"], row["id"])).fetchone()
+        for row in payload["records"])
+    return receipt
+
+
 def main():
     parser = argparse.ArgumentParser(prog="cronicle")
     parser.add_argument("--version", action="version", version=VERSION)
@@ -702,6 +811,8 @@ def main():
     output = commands.add_parser("handoff")
     output.add_argument("--format", choices=["markdown"], default="markdown")
     output.add_argument("--release")
+    commands.add_parser("export").add_argument("--host", default="cronicle")
+    commands.add_parser("import").add_argument("path", help="Handoff Markdown file, or - for stdin")
     args = parser.parse_args()
     path = Path(os.environ.get("CRONICLE_DATA", Path.home())) / ".cronicle.sqlite3"
     if args.command == "status":
@@ -725,6 +836,14 @@ def main():
                 render_daily(result)
             else:
                 print(json.dumps(result))
+        elif args.command == "export":
+            export_handoff(db, args.host)
+        elif args.command == "import":
+            text = sys.stdin.read() if args.path == "-" else Path(args.path).read_text(encoding="utf-8")
+            db.execute("BEGIN IMMEDIATE")
+            result = import_handoff(db, text)
+            db.commit()
+            print(json.dumps(result))
         else:
             handoff(db, args.release)
 

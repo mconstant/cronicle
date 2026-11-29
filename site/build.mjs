@@ -143,7 +143,7 @@ write("guides/index.html", "Guides", `<h1>Guides</h1><ul class="links">${pages.m
 for (const [source, page, title] of pages) {
   write(page, title, `<article>${md.render(readFileSync(join(root, source), "utf8"), { page, source })}</article>`);
 }
-write("acceptance/index.html", "Acceptance", `<h1>Acceptance scenarios</h1><p>Browse behavioral scenarios for Watch and the executable ledger. Watch tags distinguish simulator coverage from checks that need hardware or a live service. The ledger suite exercises the readiness scenarios.</p><ul class="links">${features.map(([, path, title]) => `<li><a href="${rel("acceptance/index.html", path)}">${esc(title)}</a></li>`).join("")}</ul><p><a href="../quality.html">See test runtimes and outcomes</a></p>`);
+write("acceptance/index.html", "Acceptance", `<h1>Acceptance scenarios</h1><p>Browse behavioral scenarios for Watch and the executable ledger. Watch tags distinguish simulator coverage from checks that need hardware or a live service. Each ledger scenario carries a @unittest tag, and the ledger suite fails if a tagged test is missing.</p><ul class="links">${features.map(([, path, title]) => `<li><a href="${rel("acceptance/index.html", path)}">${esc(title)}</a></li>`).join("")}</ul><p><a href="../quality.html">See test runtimes and outcomes</a></p>`);
 for (const [source, page, title] of features) {
   write(page, title, `<h1>${esc(title)}</h1><p><a href="${repo}/blob/main/${source}">View source</a></p><pre><code>${esc(readFileSync(join(root, source), "utf8"))}</code></pre>`);
 }
