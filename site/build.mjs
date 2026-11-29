@@ -84,6 +84,7 @@ function write(page, title, content) {
 }
 
 write("index.html", "A record of what you did", `<section class="hero"><div><h1>A record of<br>what you did.</h1>
+<p class="lead">Other task managers get in the way by making recording tasks one more source of cognitive overhead. Cronicle listens ambiently, gets out of the way and keeps track of everything you need to kick ass.</p>
 <p>Cronicle’s name blends <em>chronicle</em>, a record of what happened, with <em>cron</em>, the Unix scheduler that reliably runs recurring jobs, year after year. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
 <section aria-labelledby="start-in-chat">
 <h2 id="start-in-chat">Start in chat</h2>
