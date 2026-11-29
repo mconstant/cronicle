@@ -181,6 +181,21 @@ report partial failures before retrying.
   Set `delegation` to `none`, `pending`, `accepted`, `completed`, or
   `declined` based on evidence. Apply ownership and delegation changes
   separately from task completion.
+- Record a commitment the moment it is proposed or accepted: create its
+  task with `due`, then `task-meta` with `commitment` holding any of
+  `state` (`tentative`, `accepted`, `declined`, `fulfilled`), `counterparty`,
+  `scope`, `compensation` (`amount_minor`, three-letter `currency`),
+  `estimated_minutes` (`[low, high]`), and `restrictions` (strings). Later
+  updates merge, so `{"state":"accepted"}` keeps earlier details. Omit what
+  is unknown. `fulfilled` needs the completed task. `report commitments`
+  lists every open one, and `report daily` lists them under `commitments`
+  regardless of date. Every report you give accounts for each of them.
+- `export --host NAME` prints a [handoff v1](https://github.com/mconstant/cronicle/blob/main/docs/execution-contract.md#handoff-format-v1)
+  Markdown file. To import, write the pasted handoff to a file and run
+  `docker exec -i cronicle cronicle import - < FILE`. Show the receipt.
+  Name each conflict and unsupported item. Import never overwrites a
+  differing local record; resolve conflicts with the user, then apply
+  normal updates.
 - Split “retrieve probes and set up the gateway if requested” into a ready
   action and a separate conditioned task. Store the trigger in `condition`
   and update `condition_state` to `satisfied` or `declined` when the user
@@ -343,6 +358,13 @@ reported. If the probe fails, explain the failure and label any chat-only
 fallback as conversational, with session-local state and inferred calculations.
 Do not infer reminder, persistent storage, or audio capabilities from the host
 name. Distinguish proposals, user reports, and successful write receipts.
+
+In Hermes Agent, run these commands with the terminal tool and follow the
+[activation prompt](https://github.com/mconstant/cronicle/blob/main/prompts/hermes-cronicle-activation.md).
+Cronicle's ledger is authoritative. Hermes memory and session search may
+help find context but never stand in for an open commitment. After a
+session reset, rerun `status` and `report commitments` before answering.
+Keep Hermes memory providers as they are unless the user approves a change.
 
 Use `docker exec cronicle cronicle report daily` as the canonical daily
 report. Read its UTC window and provenance. The engine calculates the union
