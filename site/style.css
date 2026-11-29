@@ -7,7 +7,7 @@ a[aria-current=page]{text-decoration:underline}a:hover{text-decoration:underline
 .skip{position:absolute;inset:.5rem auto auto .5rem;background:var(--panel);padding:.6rem;transform:translateY(-200%)}.skip:focus{transform:none}
 main{padding-top:2rem}.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start;gap:clamp(1rem,5vw,4rem);padding-block:clamp(1rem,6vw,5rem)}
 h1,h2,h3{line-height:1.16;letter-spacing:-.025em}h1{font-size:clamp(2.3rem,5vw,4.55rem);margin:.3em 0 .35em;font-weight:730}
-h2{font-size:1.6rem}p{max-width:64ch}.hero p{font-size:1.125rem;color:var(--muted)}
+h2{font-size:1.6rem}p{max-width:64ch}.hero p{font-size:1.125rem;color:var(--muted)}.hero p.lead{font-size:1.35rem;color:var(--ink)}
 .secondary{display:inline-block;margin:.35rem .8rem .35rem 0}.chat-prompt{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
 /* Fictional report preview */
 .brief {
