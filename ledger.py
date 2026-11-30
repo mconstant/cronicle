@@ -409,6 +409,8 @@ def daily_report(db, day):
                 tasks["deferred"].append(row)
             elif row["uuid"] in blocked:
                 tasks["blocked"].append(row)
+            elif meta.get("commitment", {}).get("state") in {"withdrawn", "declined"}:
+                tasks["deferred"].append(row)
             elif (row["uuid"] in ready and meta.get("ownership") != "other"
                   and meta.get("delegation") not in {"pending", "accepted", "completed"}):
                 tasks["ready"].append(row)
@@ -661,8 +663,10 @@ def report(db, args):
         ownership = meta.get("ownership", "unassigned")
         delegated = meta.get("delegation") in {"pending", "accepted", "completed"}
         held = meta.get("condition_state") in {"unresolved", "declined"}
+        closed = meta.get("commitment", {}).get("state") in {"withdrawn", "declined"}
         if kind == "personal":
-            return ownership in {"personal", "shared"} and not delegated and not held and row["uuid"] in ready
+            return (ownership in {"personal", "shared"} and not delegated and not held and not closed
+                    and row["uuid"] in ready)
         if kind == "delegated":
             return delegated
         if kind == "unassigned":
@@ -728,12 +732,13 @@ def manifest(tasks, rows, intervals=()):
 def tw_time(value):
     """Normalize ISO or Timewarrior timestamps to Timewarrior's UTC form."""
     if re.fullmatch(r"\d{8}T\d{6}Z", value):
+        datetime.strptime(value, "%Y%m%dT%H%M%SZ")
         return value
     return moment(value.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
 def interval_id(start, end, tags):
-    key = "|".join([tw_time(start), tw_time(end), ",".join(sorted(tags))])
+    key = "|".join([tw_time(start), tw_time(end), "\x1f".join(sorted(set(tags)))])
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
@@ -804,7 +809,12 @@ def check_interval(row):
     require(row.get("minutes") is None or (type(row["minutes"]) is int and row["minutes"] >= 0),
             f"Interval {row['id']} minutes must be a nonnegative integer.")
     require(row.get("date") is None or re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["date"]), f"Interval {row['id']} date must be YYYY-MM-DD.")
-    require(isinstance(row.get("tags", []), list), f"Interval {row['id']} tags must be a list.")
+    tags = row.get("tags", [])
+    require(isinstance(tags, list) and all(isinstance(tag, str) and tag.strip() and not tag.startswith(":")
+                                           and not any(ord(ch) < 32 for ch in tag) for tag in tags),
+            f"Interval {row['id']} tags must be plain text, without a leading ':' or control characters.")
+    if row.get("start") and row.get("end"):
+        require(tw_time(row["start"]) < tw_time(row["end"]), f"Interval {row['id']} ends before it starts.")
 
 
 def trackable(row):
@@ -870,6 +880,35 @@ def canonical_tasks(rows):
         return {row["uuid"]: row for row in json.loads(run("export") or "[]")}
 
 
+def import_intervals(db, intervals, receipt, count):
+    known = measured_intervals()
+    span = lambda row: (tw_time(row["start"]), tw_time(row["end"]))
+    for row in intervals:
+        if trackable(row):
+            # Key tracked time by its content so a chat-assigned id never duplicates it.
+            key = interval_id(row["start"], row["end"], row.get("tags", []))
+            if key in {item["id"] for item in known}:
+                count("unchanged", "intervals")
+                continue
+            start, end = span(row)
+            if any(start < span(item)[1] and span(item)[0] < end for item in known):
+                receipt["conflicts"].append({"kind": "intervals", "id": row["id"], "reason": "overlaps_local_time"})
+                continue
+            subprocess.run(["timew", "track", start, "to", end, *row.get("tags", [])],
+                           check=True, capture_output=True, text=True)
+            known.append({"id": key, "start": start, "end": end})
+            count("inserted", "intervals")
+            continue
+        existing = db.execute("SELECT data FROM records WHERE kind='time-entry' AND id=?", (row["id"],)).fetchone()
+        if existing is None:
+            save(db, "time-entry", row["id"], row)
+            count("inserted", "intervals")
+        elif json.loads(existing[0]) == row:
+            count("unchanged", "intervals")
+        else:
+            receipt["conflicts"].append({"kind": "intervals", "id": row["id"], "reason": "differs_from_local"})
+
+
 def import_handoff(db, text):
     payload = parse_handoff(text)
     receipt = {"inserted": {}, "unchanged": {}, "conflicts": [], "unsupported": []}
@@ -902,36 +941,19 @@ def import_handoff(db, text):
             count("unchanged", row["kind"])
         else:
             receipt["conflicts"].append({"kind": row["kind"], "id": row["id"], "reason": "differs_from_local"})
-    measured = {row["id"] for row in measured_intervals()}
-    for row in payload["intervals"]:
-        if trackable(row):
-            # Key tracked time by its content so a chat-assigned id never duplicates it.
-            if interval_id(row["start"], row["end"], row.get("tags", [])) in measured:
-                count("unchanged", "intervals")
-                continue
-            subprocess.run(["timew", "track", tw_time(row["start"]), "to", tw_time(row["end"]), *row.get("tags", [])],
-                           check=True, capture_output=True, text=True)
-            count("inserted", "intervals")
-            continue
-        existing = db.execute("SELECT data FROM records WHERE kind='time-entry' AND id=?", (row["id"],)).fetchone()
-        if existing is None:
-            save(db, "time-entry", row["id"], row)
-            count("inserted", "intervals")
-        elif json.loads(existing[0]) == row:
-            count("unchanged", "intervals")
-        else:
-            receipt["conflicts"].append({"kind": "intervals", "id": row["id"], "reason": "differs_from_local"})
     if new_tasks:
         with tempfile.NamedTemporaryFile("w", suffix=".json") as batch:
             json.dump(new_tasks, batch)
             batch.flush()
             task("import", batch.name)
+    import_intervals(db, payload["intervals"], receipt, count)
     present = {row["uuid"] for row in export_tasks()}
     receipt["verified"] = all(key in present for key in payload["manifest"]["ids"]["tasks"]) and all(
         db.execute("SELECT 1 FROM records WHERE kind=? AND id=?", (row["kind"], row["id"])).fetchone()
         for row in payload["records"])
     tracked = {row["id"] for row in measured_intervals()}
-    receipt["verified"] = receipt["verified"] and all(
+    skipped = {row["id"] for row in receipt["conflicts"] if row["kind"] == "intervals"}
+    receipt["verified"] = receipt["verified"] and all(row["id"] in skipped or
         interval_id(row["start"], row["end"], row.get("tags", [])) in tracked if trackable(row) else
         db.execute("SELECT 1 FROM records WHERE kind='time-entry' AND id=?", (row["id"],)).fetchone()
         for row in payload["intervals"])
@@ -1012,10 +1034,11 @@ def load_notes(directory):
 
 def register(notes, name):
     note = next((n for path, n in notes.items() if path.endswith(f"cronicle/inventory/{name}.md")), None)
-    return [row for table in note["tables"] for row in table["rows"]] if note else []
+    return [row for table in note["tables"] for row in table["rows"] if row.get("ID")] if note else []
 
 
 def check_notes(directory, today):
+    require(Path(directory).is_dir(), f"{directory} is not a directory.")
     notes = load_notes(directory)
     problems = []
     problem = lambda code, note, detail, severity="error": problems.append(
@@ -1109,7 +1132,7 @@ def check_notes(directory, today):
         names, chain = [], set()
         while place and place in locations and place not in chain:
             chain.add(place)
-            names.append(locations[place]["Name"])
+            names.append(locations[place].get("Name") or place)
             place = locations[place].get("Parent", "")
         return " › ".join(names) or "unknown"
 
@@ -1134,7 +1157,11 @@ def check_notes(directory, today):
         rel = relative(path)
         if not rel.startswith(("inventory/manifests/", "mise-en-place/")):
             continue
-        stale_after = int(note["meta"].get("stale_after_days", 30))
+        try:
+            stale_after = int(note["meta"].get("stale_after_days", 30))
+        except (TypeError, ValueError):
+            problem("bad_stale_after", path, "stale_after_days must be a whole number")
+            stale_after = 30
         blocked = unknown = unmet = False
         oldest = None
         for table in note["tables"]:
@@ -1147,9 +1174,19 @@ def check_notes(directory, today):
                 if not item.get("Observed") or item.get("Location") in ("", "unknown"):
                     unknown = True
                     continue
-                observed = date.fromisoformat(item["Observed"])
+                try:
+                    observed = date.fromisoformat(item["Observed"])
+                except ValueError:
+                    problem("bad_date", path, f"{item['ID']} Observed {item['Observed']!r} is not YYYY-MM-DD")
+                    unknown = True
+                    continue
                 oldest = observed if oldest is None or observed < oldest else oldest
-                enough = "Qty" not in item or Decimal(item["Qty"] or 0) >= Decimal(need.get("Qty") or 1)
+                try:
+                    enough = "Qty" not in item or Decimal(item["Qty"] or 0) >= Decimal(need.get("Qty") or 1)
+                except ArithmeticError:
+                    problem("bad_qty", path, f"{item['ID']} or its need has a quantity that isn't a number")
+                    unknown = True
+                    continue
                 met = enough and (not need.get("At") or inside(item["Location"], need["At"]))
                 if not met:
                     unmet = True
@@ -1239,13 +1276,23 @@ def migrate_notes(directory, apply=False, rollback=None):
     base = Path(directory)
     if rollback:
         saved = json.loads(Path(rollback).read_text())
+        root = base.resolve()
+        targets = {}
+        for path in saved["front_matter"]:
+            target = (base / path).resolve()
+            require(not Path(path).is_absolute() and target.is_relative_to(root) and target.suffix == ".md",
+                    f"Rollback path {path!r} is outside the notes folder.")
+            targets[path] = target
+        missing = [path for path, target in targets.items() if not target.exists()]
         for path, original in saved["front_matter"].items():
-            target = base / path
+            if path in missing:
+                continue
+            target = targets[path]
             _, body = front_matter_block(target.read_text(encoding="utf-8"))
             if not original:
                 body = body.removeprefix("\n")
             target.write_text(original + body, encoding="utf-8")
-        return {"restored": sorted(saved["front_matter"])}
+        return {"restored": sorted(set(saved["front_matter"]) - set(missing)), "missing": sorted(missing)}
     plan = migration_plan(directory)
     plan["rollback"] = None
     changed = [row for row in plan["notes"] if row["changes"]]
@@ -1336,6 +1383,8 @@ def main():
             result = import_handoff(db, text)
             db.commit()
             print(json.dumps(result))
+            if not result["verified"]:
+                sys.exit("Cronicle: import finished but could not verify every item; see the receipt.")
         else:
             handoff(db, args.release)
 

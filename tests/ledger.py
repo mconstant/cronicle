@@ -609,6 +609,81 @@ class LedgerTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def interval_payload(self, *intervals, tasks=()):
+        ids = {"intervals": [row["id"] for row in intervals]}
+        if tasks:
+            ids["tasks"] = [row["uuid"] for row in tasks]
+        payload = {"format": "cronicle-handoff", "schema_version": 1, "tasks": list(tasks), "records": [],
+                   "intervals": list(intervals), "manifest": {"counts": {k: len(v) for k, v in ids.items()}, "ids": ids}}
+        return f"{FENCE}\n{json.dumps(payload)}\n```\n"
+
+    def test_interval_tags_cannot_be_timewarrior_hints(self):
+        self.timew("track", "2099-02-01T10:00:00Z", "to", "2099-02-01T11:00:00Z", "Synthetic local")
+        hostile = {"id": "x", "start": "2099-02-01T09:30:00Z", "end": "2099-02-01T12:00:00Z",
+                   "start_source": "measured", "end_source": "measured", "tags": [":adjust", "evil"]}
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_cli("import", "-", input=self.interval_payload(hostile))
+        self.assertEqual([row["tags"] for row in json.loads(self.run_cli("report", "time"))], [["Synthetic local"]])
+
+    def test_overlapping_interval_is_a_conflict_not_an_abort(self):
+        self.timew("track", "2099-02-01T10:00:00Z", "to", "2099-02-01T11:00:00Z", "Synthetic local")
+        overlap = {"id": "o", "start": "2099-02-01T10:30:00Z", "end": "2099-02-01T11:30:00Z",
+                   "start_source": "measured", "end_source": "measured", "tags": ["Synthetic other"]}
+        later = {"id": "l", "start": "2099-02-01T13:00:00Z", "end": "2099-02-01T14:00:00Z",
+                 "start_source": "measured", "end_source": "measured", "tags": ["Synthetic later"]}
+        twin = later | {"id": "l2"}
+        task_row = {"uuid": "7b1e0c3a-3333-4a8e-9c0d-000000000001", "description": "Synthetic imported task", "status": "pending"}
+        receipt = json.loads(self.run_cli("import", "-", input=self.interval_payload(overlap, later, twin, tasks=[task_row])))
+        self.assertIn({"kind": "intervals", "id": "o", "reason": "overlaps_local_time"}, receipt["conflicts"])
+        self.assertEqual(receipt["inserted"], {"tasks": 1, "intervals": 1})
+        self.assertTrue(receipt["verified"])
+        tags = sorted(row["tags"][0] for row in json.loads(self.run_cli("report", "time")))
+        self.assertEqual(tags, ["Synthetic later", "Synthetic local"])
+
+    def test_duplicate_tags_are_idempotent(self):
+        row = {"id": "d", "start": "2099-02-02T10:00:00Z", "end": "2099-02-02T10:30:00Z",
+               "start_source": "measured", "end_source": "measured", "tags": ["Synthetic", "Synthetic"]}
+        text = self.interval_payload(row)
+        self.assertTrue(json.loads(self.run_cli("import", "-", input=text))["verified"])
+        again = json.loads(self.run_cli("import", "-", input=text))
+        self.assertEqual(again["unchanged"], {"intervals": 1})
+
+    def test_withdrawn_task_is_not_offered_as_ready(self):
+        audit = self.put("task-upsert", title="Synthetic withdrawn job")
+        self.put("task-meta", id=audit["uuid"], commitment={"state": "withdrawn"})
+        daily = json.loads(self.run_cli("report", "daily"))
+        self.assertNotIn(audit["uuid"], [row["uuid"] for row in daily["tasks"]["ready"]])
+        self.assertNotIn(audit["uuid"], [row["uuid"] for row in json.loads(self.run_cli("report", "personal"))])
+
+    def test_notes_check_rejects_a_missing_directory(self):
+        code, _, err = self.notes("check", str(self.directory / "no-such-vault"))
+        self.assertNotEqual(code, 0)
+        self.assertIn("not a directory", err)
+
+    def test_bad_cells_are_reported_not_fatal(self):
+        vault = self.vault("vault-good")
+        assets = vault / "cronicle/inventory/assets.md"
+        assets.write_text(assets.read_text().replace("| user |\n| a-iface", "| user |\n| a-iface", 1)
+                          .replace("| observed | 2099-01-04 | user |\n| a-mic", "| observed | last week | user |\n| a-mic", 1))
+        supplies = vault / "cronicle/inventory/supplies.md"
+        supplies.write_text(supplies.read_text().replace("| 6 | each |", "| two | each |", 1))
+        desk = vault / "cronicle/mise-en-place/record-at-desk.md"
+        desk.write_text(desk.read_text().replace("stale_after_days: 30", "stale_after_days: two weeks", 1))
+        code, result, err = self.notes("check", str(vault), "--today", "2099-01-05")
+        self.assertEqual(code, 1, err)
+        self.assertTrue({"bad_date", "bad_qty", "bad_stale_after"} <= {p["code"] for p in result["problems"]})
+        self.assertNotIn("Traceback", err)
+
+    def test_rollback_refuses_paths_outside_the_vault(self):
+        vault = self.vault("vault-legacy")
+        outside = vault.parent / "outside.md"
+        outside.write_text("keep me\n")
+        evil = vault / "evil-rollback.json"
+        evil.write_text(json.dumps({"front_matter": {"../outside.md": "---\nowned: yes\n---\n"}}))
+        code, _, err = self.notes("migrate", str(vault), "--rollback", str(evil))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(outside.read_text(), "keep me\n")
+
     def test_active_description_cannot_plant_a_second_block(self):
         forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
                   "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}
