@@ -564,6 +564,8 @@ class LedgerTest(unittest.TestCase):
         codes = {row["code"] for row in plan["conflicts"]}
         self.assertTrue({"no_ledger", "reserved_name", "legacy_path", "needs_interpretation",
                          "task_outside_ledger"} <= codes, codes)
+        self.assertEqual([row["note"] for row in plan["conflicts"] if row["code"] == "legacy_path"],
+                         ["cronicle/manifests/portable-recording.md"])
 
     def test_migrate_apply_is_idempotent_and_reversible(self):
         vault = self.vault("vault-legacy")

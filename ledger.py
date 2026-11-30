@@ -1217,7 +1217,7 @@ def migration_plan(directory):
         if kind != "derived" and Path(path).name in RESERVED_NAMES:
             conflicts.append({"code": "reserved_name", "note": path,
                               "detail": "Basic Memory generates index.md and log.md; move this content to its own notes"})
-        if rel.startswith("manifests/"):
+        if rel.startswith("manifests/") and kind != "derived":
             conflicts.append({"code": "legacy_path", "note": path, "detail": "manifests belong in inventory/manifests/"})
         if kind == "canonical" and rel.startswith(("inventory/", "manifests/")) and not note["tables"]:
             conflicts.append({"code": "needs_interpretation", "note": path,
