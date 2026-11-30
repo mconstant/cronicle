@@ -20,11 +20,15 @@ cleaning pad as used. You can start while optional refinements remain.
 
 ## Where your records live
 
-In chat, plans and stock records live in the conversation. **“Export
-Cronicle”** includes them in the Markdown snapshot. A running executable
-stores them locally in the Cronicle SQLite ledger. The two tiers share
-command meanings. Import into SQLite and cross-device synchronization are
-future work. The Watch beta has its own local task ledger.
+With a notes plugin such as Basic Memory, readiness lives in
+`cronicle/mise-en-place/` notes and packing lists in
+`cronicle/inventory/manifests/`. Both point at the one inventory of things
+and places ([notes format](notes-format.md)), so moving something updates
+every list that needs it. Without notes, plans live in the conversation
+until you say “Export Cronicle”. A running executable keeps them in its
+SQLite ledger, and `cronicle import` brings a chat handoff into it.
+Cross-device sync is future work. The Watch beta has its own local task
+ledger.
 
 ## Executable commands
 

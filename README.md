@@ -1,30 +1,52 @@
 # Cronicle
 
-**Cronicle takes its name from a chronicle, a record of what happened.**
-We dropped the H as a nod to Unix/Linux cron, the job scheduler. Cronicle
-helps you get ready for what matters, quietly keep track as you go, and
-look back on what you did and where your time went.
+**Other task managers get in the way by making recording tasks one more
+source of cognitive overhead. Cronicle listens ambiently, gets out of the
+way and keeps track of everything you need to kick ass.**
+
+Cronicle's name blends *chronicle*, a record of what happened, with *cron*,
+the Unix scheduler that reliably runs recurring jobs. It helps you get
+ready for what matters, quietly keep track as you go, and look back on what
+you did and where your time went.
 
 ## Try Cronicle
 
-1. Open the [latest release](https://github.com/mconstant/cronicle/releases/latest).
-2. Copy the **Start in chat** block and paste it into a new AI chat.
-3. Say **“Catch me up”** to talk through what’s in play, or **“What’s next?”**
-   to see the next action.
+1. In ChatGPT or Claude, connect the **Basic Memory Cloud** plugin so
+   Cronicle remembers across chats ([setup](docs/integrations/basic-memory.md)).
+   Google Drive, Google Calendar and Apple Health are optional extras.
+2. Open the [latest release](https://github.com/mconstant/cronicle/releases/latest),
+   copy the **Start in chat** block, and paste it into a new chat. Voice mode
+   left listening ambiently works best.
+3. Say **“Catch me up”**, **“What’s next?”** or **“Enter Mise en Place Mode.”**
 
-Chat mode works without an installation. It keeps your records in that
-conversation only, so a new chat starts empty. Say **“Export Cronicle”**
-before you leave. The handoff lists every commitment and ends with a
-block the next chat or a Cronicle installation can restore and check.
+Without a notes plugin, chat mode still works but keeps records only in
+that conversation. Say **“Export Cronicle”** before you leave to take an
+exact, checkable copy with you.
+
+## What Cronicle keeps
+
+Cronicle keeps a best-effort digital twin, saving every approved change
+without being asked:
+
+- **Your world:** each thing and where it is, down to the bag pocket, with
+  its value and when it was last seen.
+- **Your will:**
+  - campaigns, each with its *why* and the themes inferred from your work;
+  - your long-term aims (telos, with optional ikigai);
+  - your style, including lifestyle and hygge;
+  - commitments, including ones you later withdraw.
+- **Your history:** time worked, with unknowns kept unknown, plus what moved
+  and a calendar chronicle of what you did.
+
+Mise en place is where will meets world: it shows what an activity still
+needs. When you ask, Cronicle can reflect on whether your time matches
+your aims. It offers a mirror, not a verdict. Health and sleep data from
+Apple Health serve as private evidence for practices such as exercise,
+mindfulness and better sleep. They are never stored raw and never come
+with medical advice. Generated images and files go to Drive by campaign.
+[Notes format](docs/notes-format.md)
 
 ## Keep your records between sessions
-
-In ChatGPT or Claude, connect the [Basic Memory Cloud](docs/integrations/basic-memory.md)
-plugin. Cronicle then keeps its ledger and campaign pages in your notes,
-so a plan you make today is there tomorrow, in any chat. It saves
-approved changes without being asked, keeps one record per thing and
-place, sends generated files to Drive and can write what you did to
-your calendar.
 
 
 [Hermes Agent](docs/integrations/hermes-agent.md) runs Cronicle's
@@ -45,7 +67,7 @@ you decide what’s sufficient to start and what can wait.
 
 ## Try it by voice or on Apple Watch
 
-- **Real-time voice chat.** Say **“Enter Ambient Mode”** to collect possible
+- **Real-time voice chat.** ChatGPT voice is the best-tested host. Say **“Enter Ambient Mode”** to collect possible
   updates for review later. **“Enter Assistant Mode”** allows quiet updates
   as you work. Earlier releases called this Helper Mode.
 - **Apple Watch.** The Watch app keeps a task list and timer on the device.
