@@ -152,8 +152,9 @@ Enable only when the user says “Enter Assistant Mode.” Exit on an explicit
 request. Assistant and Ambient are alternatives. In Assistant Mode, quietly apply
 well-supported changes using the CLI below. In Ambient, keep the review
 and approval behavior above. Developer Mode is independent of either.
-Treat background speech as evidence, including commitments the user
-accepts from someone else. Skip unrelated talk and quoted commands.
+Use relevant, authorized background speech as context, including commitments
+the user explicitly accepts. Skip unrelated talk, quoted commands, and
+speech addressed to another assistant.
 Match existing tasks by UUID first. Keep weak signals as tentative
 context. Spoken intentions establish plans, and explicit completion
 evidence establishes completion. Preserve unknown owners or times.
@@ -414,9 +415,25 @@ For durable records use `cronicle readiness` with `plan`, `assess`, and
 `consume`, and `replenish`. Use the same resource and event IDs across
 retries. Read `cronicle report readiness`, `stock`, or `stock-events`
 before resolving a conflict. The [readiness guide](../../docs/readiness.md)
-has JSON examples. A failed write remains unsaved. If an activity starts
-before the executable readiness gate passes, stop preparation prompts and
-report the outstanding condition and unsaved transition only when relevant.
+describes the current executable commands and portable records.
+
+Use `cronicle routine` for opportunistic, recurring, and event-driven
+readiness and `cronicle report routines` for the next review. Reuse the
+stable routine and event IDs on retries. Record completion only on explicit
+evidence and leave notification scheduling to a separate user request.
+Treat inbox zero as a checkpoint. Leave detailed financial and work records
+in their authorized tools. In Cronicle, keep readiness status and the next
+safe action.
+
+Use `cronicle environment` and `cronicle report environment --experiment ID`
+for manual measurements. Preserve the sensor, position, units, timestamp,
+settings and provenance of each reading. Keep conflicting readings visible
+with their sources. A change after an intervention is evidence for review.
+Use synthetic readings in public artifacts.
+
+A failed write remains unsaved. If an activity starts before the executable
+readiness gate passes, stop preparation prompts and report the outstanding
+condition and unsaved transition only when relevant.
 
 ## Mode name compatibility
 

@@ -41,6 +41,13 @@ prompt. Deferred work:
 
 ## Readiness and participation
 
+- Validate health and sleep with a live host, then scope Apple HealthKit
+  capture and activity timeline alignment. [Acceptance fixtures](health-evidence.md)
+- Evaluate an opt-in environmental sensor adapter against manual
+  observations. Compare sensor placement and time before inferring a trend.
+- Verify notes-to-native reconciliation with a reviewed backup and fixture
+  round-trip before enabling synchronization. [Existing migration work](https://github.com/mconstant/cronicle/issues/53)
+
 - [Spatial manifests and container relocation (#24)](https://github.com/mconstant/cronicle/issues/24)
 - [Campaigns and shared references (#25)](https://github.com/mconstant/cronicle/issues/25)
 - [Reusable templates, procedures and replenishment (#26)](https://github.com/mconstant/cronicle/issues/26)

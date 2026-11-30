@@ -145,7 +145,7 @@ authoritative content is one fenced block whose opening line is exactly
 | `format`, `schema_version` | `"cronicle-handoff"`, `1` |
 | `exported_at`, `source` | Export time and `{tier, host, version?}` |
 | `tasks` | Taskwarrior export objects; `uuid` and `description` are required |
-| `records` | `{kind, id, data}` coordination records such as `task`, `work`, `readiness`, `stock`, `stock-event`, `observation`, `activity`, `reminder` |
+| `records` | `{kind, id, data}` coordination records such as `task`, `work`, `readiness`, `stock`, `stock-event`, `observation`, `activity`, `reminder`, `routine`, `routine-event`, `environment` |
 | `manifest` | `counts` and `ids` per `tasks` and record kind; must equal the arrays |
 | `intervals` | Optional. Time intervals: `{id, task?, start?, end?, date?, minutes?, start_source, end_source, note?, tags?}`, sources `measured`, `reported`, `estimated` or `unknown` |
 | `not_included` | State the producer did not carry, such as a running timer |

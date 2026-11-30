@@ -1,5 +1,6 @@
 """Cronicle coordination metadata. Taskwarrior and Timewarrior retain their own data."""
 import argparse
+from calendar import monthrange
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -14,7 +15,7 @@ import tempfile
 import sys
 from uuid import UUID, uuid4
 
-VERSION = "v1.10.0"
+VERSION = "v1.11.0"
 REPOSITORY = "https://github.com/mconstant/cronicle"
 
 
@@ -528,6 +529,145 @@ def readiness(db, data):
     return readiness_status(save(db, "readiness", key, plan))
 
 
+def routine_definition(data):
+    fields(data, "id title cadence starts_on interval_days interval_months")
+    cadence = choice(data["cadence"], "opportunistic recurring event-driven")
+    row = {"id": nonempty(data["id"], "a routine ID"),
+           "title": nonempty(data["title"], "a routine title"), "cadence": cadence}
+    intervals = [name for name in ("interval_days", "interval_months") if name in data]
+    require(len(intervals) <= 1, "Supply one interval in days or calendar months.")
+    if intervals:
+        name = intervals[0]
+        require(cadence != "opportunistic", "An opportunistic routine has no schedule.")
+        limit = 36600 if name == "interval_days" else 1200
+        require(type(data[name]) is int and 1 <= data[name] <= limit, "Invalid routine interval.")
+        starts = date.fromisoformat(data["starts_on"])
+        row.update({name: data[name], "starts_on": starts.isoformat()})
+        routine_review(row, starts)
+    else:
+        require(cadence != "recurring" and "starts_on" not in data,
+                "A scheduled routine needs an interval and a start date.")
+    return row
+
+
+def routine_review(row, completed):
+    if "interval_days" in row:
+        try:
+            return completed + timedelta(days=row["interval_days"])
+        except OverflowError as exc:
+            raise ValueError("Routine interval extends beyond supported dates.") from exc
+    year, month = divmod(completed.year * 12 + completed.month - 1 + row["interval_months"], 12)
+    require(year <= date.max.year, "Routine interval extends beyond supported dates.")
+    return date(year, month + 1, min(completed.day, monthrange(year, month + 1)[1]))
+
+
+def routine_event(data):
+    fields(data, "id event_id kind occurred_at")
+    return {"id": nonempty(data["id"], "a routine ID"),
+            "event_id": nonempty(data["event_id"], "an event ID"),
+            "kind": choice(data["kind"], "triggered completed"),
+            "occurred_at": moment(data["occurred_at"]).astimezone(timezone.utc).isoformat()}
+
+
+def check_routine_event(row, definition):
+    require(definition, "Unknown routine.")
+    require(row["kind"] != "triggered" or definition["cadence"] == "event-driven",
+            "Only event-driven routines accept change triggers.")
+    if row["kind"] == "completed" and "starts_on" in definition:
+        routine_review(definition, moment(row["occurred_at"]).date())
+
+
+def recorded_content(row):
+    return {name: value for name, value in row.items() if name != "recorded_at"}
+
+
+def matching_record(kind, existing, incoming):
+    if kind in {"routine-event", "environment"}:
+        return recorded_content(existing) == recorded_content(incoming)
+    return existing == incoming
+
+
+def save_once(db, kind, key, row, *, recorded=False):
+    existing = get(db, kind, key)
+    if existing:
+        require(matching_record(kind, existing, row), f"This {kind} ID has different data.")
+        return existing
+    return save(db, kind, key, row | ({"recorded_at": timestamp()} if recorded else {}))
+
+
+def routine(db, data):
+    action = choice(data["action"], "define record")
+    data = {name: value for name, value in data.items() if name != "action"}
+    if action == "define":
+        row = routine_definition(data)
+        return save_once(db, "routine", row["id"], row)
+    row = routine_event(data)
+    check_routine_event(row, get(db, "routine", row["id"]))
+    return save_once(db, "routine-event", json.dumps([row["id"], row["event_id"]]), row, recorded=True)
+
+
+def report_routines(db, day):
+    day = date.fromisoformat(day) if day else datetime.now(timezone.utc).date()
+    latest = {}
+    for event in records(db, "routine-event"):
+        when = moment(event["occurred_at"])
+        if when.date() <= day:
+            key = (event["id"], event["kind"])
+            latest[key] = max(when, latest.get(key, when))
+    result = []
+    for row in records(db, "routine"):
+        completed = latest.get((row["id"], "completed"))
+        trigger = latest.get((row["id"], "triggered"))
+        change_pending = row["cadence"] == "event-driven" and trigger is not None and (
+            completed is None or trigger > completed)
+        next_review = None
+        if "starts_on" in row:
+            next_review = routine_review(row, completed.date()) if completed else date.fromisoformat(row["starts_on"])
+        if change_pending or (next_review is not None and next_review <= day):
+            state = "due"
+        elif next_review is not None:
+            state = "current" if completed else "upcoming"
+        else:
+            state = "on-demand"
+        result.append(row | {"state": state, "change_pending": change_pending,
+                             "next_review": next_review.isoformat() if next_review else None,
+                             "last_completed_at": completed.isoformat() if completed else None})
+    return result
+
+
+ENVIRONMENT_UNITS = {"temperature": {"C", "F"}, "humidity": {"%"}, "co2": {"ppm"},
+                     "pm2.5": {"ug/m3"}, "voc": {"ppb", "ug/m3"}}
+
+
+def environment_reading(data):
+    fields(data, "id experiment phase metric value unit source location observed_at provenance settings")
+    row = {name: nonempty(data[name], name) for name in
+           ("id", "experiment", "phase", "source", "location", "observed_at", "provenance")}
+    choice(row["phase"], "baseline intervention follow-up")
+    choice(row["provenance"], "observed reported estimated")
+    row["observed_at"] = moment(row["observed_at"]).isoformat()
+    if "settings" in data:
+        row["settings"] = nonempty(data["settings"], "equipment settings")
+    if row["phase"] == "intervention" and not ({"metric", "value", "unit"} & data.keys()):
+        require("settings" in row, "Describe the intervention in settings.")
+        return row
+    metric, unit = data["metric"], data["unit"]
+    require(metric in ENVIRONMENT_UNITS and unit in ENVIRONMENT_UNITS[metric], "Invalid metric or unit.")
+    value = data["value"]
+    require(type(value) in {str, int} and re.fullmatch(r"-?[0-9]{1,12}(?:\.[0-9]{1,9})?", str(value)),
+            "Use an integer or decimal string for the reading.")
+    amount = Decimal(value)
+    require(metric == "temperature" or amount >= 0, "Only temperatures can be negative.")
+    require(metric != "humidity" or amount <= 100, "Humidity must be between 0 and 100%.")
+    row.update(metric=metric, unit=unit, value=format(amount.normalize(), "f") if amount else "0")
+    return row
+
+
+def environment(db, data):
+    row = environment_reading(data)
+    return save_once(db, "environment", row["id"], row, recorded=True)
+
+
 def stock_quantity(value):
     require(type(value) in {str, int} and re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,9})?", str(value)),
             "Use a nonnegative decimal string or integer with at most 12 whole and 9 fractional digits.")
@@ -617,6 +757,12 @@ def chronicle(db, day):
 
 def report(db, args):
     kind = args.kind
+    if kind == "routines":
+        return report_routines(db, args.day)
+    if kind == "environment":
+        return sorted((row for row in records(db, kind)
+                       if not args.experiment or row["experiment"] == args.experiment),
+                      key=lambda row: (moment(row["observed_at"]), row["id"]))
     if kind == "readiness":
         return [readiness_status(plan) for plan in records(db, kind)]
     if kind == "stock":
@@ -715,7 +861,7 @@ def handoff(db, release):
 
 
 HANDOFF_FENCE = "```json cronicle-handoff"
-KNOWN_KINDS = set("task observation activity reminder work readiness stock stock-event time-entry".split())
+KNOWN_KINDS = set("task observation activity reminder work readiness stock stock-event time-entry routine routine-event environment".split())
 TIME_SOURCES = {"measured", "reported", "estimated", "unknown"}
 VOLATILE_TASK_FIELDS = ("id", "urgency", "modified")
 
@@ -792,6 +938,16 @@ def check_record(row, tasks):
                 and type(data["total"]) is int and type(data["completed"]) is int, f"Work record {row['id']} is incomplete.")
     elif kind == "readiness":
         readiness_status(data)
+    elif kind == "routine":
+        require(routine_definition(data) == data and data["id"] == row["id"], "Invalid routine record.")
+    elif kind in {"routine-event", "environment"}:
+        content = recorded_content(data)
+        moment(data["recorded_at"])
+        if kind == "routine-event":
+            require(routine_event(content) == content and row["id"] == json.dumps([data["id"], data["event_id"]]),
+                    "Invalid routine event.")
+        else:
+            require(environment_reading(content) == content and data["id"] == row["id"], "Invalid environmental reading.")
     elif kind == "time-entry":
         check_interval(data)
     elif kind == "observation":
@@ -911,6 +1067,14 @@ def import_intervals(db, intervals, receipt, count):
 
 def import_handoff(db, text):
     payload = parse_handoff(text)
+    definitions = {row["id"]: row for row in records(db, "routine")}
+    for row in payload["records"]:
+        if row["kind"] == "routine":
+            definitions.setdefault(row["id"], row["data"])
+    for row in payload["records"]:
+        if row["kind"] == "routine-event":
+            event = row["data"]
+            check_routine_event(event, definitions.get(event["id"]))
     receipt = {"inserted": {}, "unchanged": {}, "conflicts": [], "unsupported": []}
     count = lambda bucket, kind: receipt[bucket].__setitem__(kind, receipt[bucket].get(kind, 0) + 1)
     strip = lambda row: {k: v for k, v in row.items() if k not in VOLATILE_TASK_FIELDS}
@@ -937,7 +1101,7 @@ def import_handoff(db, text):
         if existing is None:
             save(db, row["kind"], row["id"], row["data"])
             count("inserted", row["kind"])
-        elif json.loads(existing[0]) == row["data"]:
+        elif matching_record(row["kind"], json.loads(existing[0]), row["data"]):
             count("unchanged", row["kind"])
         else:
             receipt["conflicts"].append({"kind": row["kind"], "id": row["id"], "reason": "differs_from_local"})
@@ -1319,15 +1483,16 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     mutations = {"task-upsert": lambda db, data: upsert_task(data), "task-meta": task_metadata,
                  "observe": observe, "observation": edit_observation, "activity": activity, "reminder": reminder,
-                 "work": work, "readiness": readiness, "stock": stock}
+                 "work": work, "readiness": readiness, "stock": stock, "routine": routine, "environment": environment}
     for command in mutations:
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
     reports = commands.add_parser("report")
-    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events".split())
+    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment".split())
     reports.add_argument("--release")
     reports.add_argument("--format", choices=["json", "text"], default="json")
-    reports.add_argument("--day", help="UTC date for report daily (YYYY-MM-DD)")
+    reports.add_argument("--day", help="UTC date for daily, chronicle or routines reports (YYYY-MM-DD)")
+    reports.add_argument("--experiment", help="Limit the environment report to this experiment ID")
     reports.add_argument("--task")
     reports.add_argument("--active", action="store_true")
     reports.add_argument("--reconcile", action="store_true")
@@ -1368,8 +1533,9 @@ def main():
             db.commit()
             print(json.dumps(result))
         elif args.command == "report":
-            require(args.kind == "daily" or (args.format == "json" and (args.day is None or args.kind == "chronicle")),
-                    "--day works with report daily and report chronicle; text rendering with report daily.")
+            require(args.kind == "daily" or (args.format == "json" and (args.day is None or args.kind in {"chronicle", "routines"})),
+                    "--day works with daily, chronicle and routines; text rendering with daily.")
+            require(args.experiment is None or args.kind == "environment", "--experiment works with report environment.")
             result = report(db, args)
             if args.format == "text":
                 render_daily(result)
