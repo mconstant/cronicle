@@ -62,12 +62,29 @@ The body is free prose under fixed headings.
 
 **Inventory registers.** Movement edits one row instead of copying items.
 - `inventory/assets.md` is a single table with one row per physical asset: `ID`, `Name`, `Model`, `Location`, `Home`, `Owner`, `Condition`, `Verified`, `Observed`, `Source`.
+- (The overview indexes are Basic Memory's generated `index.md`, never written by Cronicle.)
 - `inventory/supplies.md` holds fungible items: `ID`, `Name`, `Qty`, `Unit`, `Location`, `Reorder at`, `Observed`.
 
 **Other records:**
 - `locations/index.md` is a table of `ID`, `Name`, `Kind` (room, closet, shelf, bag, compartment) and `Parent`.
 - Manifests and readiness notes list asset or supply **IDs** with the quantity needed. They never repeat asset details.
 - Each movement appends one line to `journal/movements.md`.
+
+### 2a. Findings from the maintainer's export (2026-11-30)
+
+The export holds 20 notes and has no `cronicle/ledger`. Tasks exist only as
+`- [task] <uuid> — …` lines inside a dated project checkpoint. Basic
+Memory's Wiki Projector generates an `index.md` and a `log.md` in every
+folder, with nested `generated:` front matter. Permalinks drift away from
+file paths, and the content is prose written in Basic Memory's observation
+syntax (`[decision]`, `[task]`, `[note]`). As a result:
+- Cronicle never writes `index.md` or `log.md`. The overviews come from
+  Basic Memory's generated index. Each campaign is its own note.
+- Decisions and notes use the observation syntax,
+  `- [decision] YYYY-MM-DD: …`. Registers stay as tables.
+- The checker treats generated notes as derived. It handles nested front
+  matter, and it reports `task_outside_ledger` for `[task]` UUIDs that are
+  missing from the ledger.
 
 ### 3. Persistence by default
 
