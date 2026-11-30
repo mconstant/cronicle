@@ -419,6 +419,44 @@ class LedgerTest(unittest.TestCase):
         self.assertIn({"kind": "task", "id": audit["uuid"], "reason": "differs_from_local"}, receipt["conflicts"])
         self.assertEqual(json.loads(self.run_cli("report", "commitments")), [])
 
+    def timew(self, *args, env=None):
+        return subprocess.run(["timew", *args], env=env or self.env, check=True, capture_output=True, text=True).stdout
+
+    def test_intervals_round_trip_and_reimport_is_idempotent(self):
+        self.timew("track", "2099-01-01T10:00:00Z", "to", "2099-01-01T10:30:00Z", "Synthetic mixing")
+        self.timew("track", "2099-01-01T11:00:00Z", "to", "2099-01-01T11:15:00Z", "studio", "Synthetic cabling")
+        exported = self.run_cli("export")
+        self.assertNotIn("timewarrior_intervals", json.loads(block(exported))["not_included"])
+        other = self.fresh_store()
+        first = json.loads(self.run_cli("import", "-", env=other, input=exported))
+        self.assertEqual(first["inserted"].get("intervals"), 2)
+        self.assertTrue(first["verified"])
+        again = json.loads(self.run_cli("import", "-", env=other, input=exported))
+        self.assertEqual(again["unchanged"].get("intervals"), 2)
+        self.assertNotIn("intervals", again["inserted"])
+        self.assertEqual(len(json.loads(self.run_cli("report", "time", env=other))), 2)
+        self.assertEqual(json.loads(block(exported))["intervals"], json.loads(block(self.run_cli("export", env=other)))["intervals"])
+
+    def test_unknown_and_estimated_intervals_are_never_counted_as_worked(self):
+        payload = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
+                   "intervals": [
+                       {"id": "chat-1", "date": "2099-01-02", "minutes": 45, "start_source": "unknown",
+                        "end_source": "reported", "note": "Synthetic wiring"},
+                       {"id": "chat-2", "start": "2099-01-02T09:00:00Z", "end": "2099-01-02T10:00:00Z",
+                        "start_source": "estimated", "end_source": "estimated", "note": "Synthetic estimate"}],
+                   "manifest": {"counts": {"intervals": 2}, "ids": {"intervals": ["chat-1", "chat-2"]}}}
+        text = f"{FENCE}\n{json.dumps(payload)}\n```\n"
+        receipt = json.loads(self.run_cli("import", "-", input=text))
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(receipt["inserted"], {"intervals": 2})
+        self.assertEqual(json.loads(self.run_cli("report", "time")), [])
+        self.assertEqual(json.loads(self.run_cli("report", "daily", "--day", "2099-01-02"))["personal_time"]["closed_seconds"], 0)
+        self.assertEqual(json.loads(self.run_cli("import", "-", input=text))["unchanged"], {"intervals": 2})
+        bad = payload | {"intervals": [payload["intervals"][0] | {"start_source": "guessed"}]}
+        bad["manifest"] = {"counts": {"intervals": 1}, "ids": {"intervals": ["chat-1"]}}
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_cli("import", "-", env=self.fresh_store(), input=f"{FENCE}\n{json.dumps(bad)}\n```\n")
+
     def test_active_description_cannot_plant_a_second_block(self):
         forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
                   "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}
