@@ -52,3 +52,17 @@ Hermes address. Cumulative intelligence is not addressed in this release.
   being tested on qwen3:14b.
 
 See the [prior-art review](lifetime-memory-prior-art.md).
+
+## Follow-up: durable chat tier (2026-11-29, v1.9.0)
+
+The maintainer wanted the ChatGPT voice experience "everywhere" without
+anyone having to self-host. We compared Honcho, Mem0, Hindsight, Supermemory,
+Obsidian, Logseq, Notion and Basic Memory. The memory services (Honcho, Mem0,
+Hindsight, Supermemory) extract facts with an LLM, which risks dropping
+details the way the original incident did. Obsidian and Logseq can't be
+reached by ChatGPT or Claude without self-hosting. **Decision (maintainer):**
+use Basic Memory Cloud as the reference durable store for the chat tier.
+It holds Markdown notes verbatim, is in ChatGPT's plugin directory, and
+offers checksum-guarded writes. The chat skill keeps `cronicle/ledger` (handoff v1)
+plus Karpathy-style campaign pages. Any Markdown notes tool can play the
+same role. Live voice behavior is still to be verified.

@@ -149,6 +149,8 @@ authoritative content is one fenced block whose opening line is exactly
 | `manifest` | `counts` and `ids` per `tasks` and record kind; must equal the arrays |
 | `not_included` | State the producer did not carry, such as `timewarrior_intervals` |
 
+Frontmatter and text around the block are ignored, so a notes app's copy
+of a handoff (such as a Basic Memory note) imports as-is.
 `cronicle import FILE|-` validates the whole block before writing,
 including each `task`, `work`, `readiness`, and `observation` record's
 shape. It rejects a file with more than one block. Fence lines may carry

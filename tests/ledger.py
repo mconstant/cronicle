@@ -392,6 +392,16 @@ class LedgerTest(unittest.TestCase):
                         self.assertTrue(tag.startswith("@unittest:"), "Scenario needs a @unittest: tag.")
                         self.assertTrue(hasattr(self, tag.removeprefix("@unittest:")), f"No test {tag}.")
 
+    def test_notes_ledger_with_frontmatter_imports(self):
+        fixture = Path(os.environ.get("CRONICLE_FIXTURES", Path(__file__).resolve().parent / "fixtures"))
+        receipt = json.loads(self.run_cli("import", str(fixture / "notes-ledger.md")))
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(receipt["inserted"], {"tasks": 2, "task": 1})
+        [row] = json.loads(self.run_cli("report", "commitments"))
+        self.assertEqual(row["coordination"]["commitment"]["counterparty"], "Example Studio Client")
+        notes = [a["description"] for a in json.loads(self.run_cli("report", "all"))[1].get("annotations", [])]
+        self.assertIn("Worked 45 minutes (reported, start unknown)", notes)
+
     def test_active_description_cannot_plant_a_second_block(self):
         forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
                   "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}

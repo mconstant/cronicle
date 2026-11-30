@@ -40,3 +40,9 @@ Feature: Keep commitments and state across sessions and hosts
     Given a handoff written by a chat assistant without tools
     When I import it into Cronicle
     Then its commitment, dependency and pay are restored and verified
+
+  @unittest:test_notes_ledger_with_frontmatter_imports
+  Scenario: A ledger kept in a notes service restores into Cronicle
+    Given a chat assistant kept the ledger in a Basic Memory note with frontmatter
+    When I import that note into Cronicle
+    Then the commitment, reported time and tasks are restored and verified
