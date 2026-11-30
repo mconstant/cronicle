@@ -145,8 +145,9 @@ can import.
 
 Images are a limit to know about. Basic Memory's docs describe Markdown
 notes and don't say whether the cloud stores image files, so keep
-generated images in your local folder and let the artifact notes point
-to them.
+generated images in your local folder, or in a Google Drive or iCloud
+folder such as `Cronicle/artifacts/<campaign>/`. Paste the share link
+into the artifact note's "Where the file is" section.
 
 ## Privacy
 
