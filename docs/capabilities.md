@@ -1,6 +1,6 @@
 # Cronicle capability matrix
 
-This matrix describes the v1.9 release scope. A verified skill artifact
+This matrix describes the v1.10 release scope. A verified skill artifact
 means its generated prompt passed checks. Host execution requires separate
 evidence.
 
@@ -10,6 +10,7 @@ evidence.
 | Linux with Python, Taskwarrior and Timewarrior | Local functional suite | Same CLI operations and report calculations | Native dependencies require installation. No desktop GUI. |
 | ChatGPT Voice | Prompt checked, live v1.7 behavior untested | Conversational workflow instructions and snapshot format | Host supplies audio, turn-taking and optional notifications. Silence and persistence beyond the conversation are unverified. |
 | ChatGPT or Claude with Basic Memory Cloud | Note format tested by importing a Basic Memory-style ledger; live plugin behavior untested | Ledger and campaign pages in hosted Markdown notes, checksum-guarded writes | Depends on plugin availability by plan and region. Live voice tool calls and long-note rewrites are unverified. Not end-to-end encrypted. |
+| Notes checker and migration (`cronicle notes`) | Fixture vaults in the executable suite; read-only preview against the maintainer's real export | Checks identity, one row per asset, nested places, readiness, stale checkpoints, pending operations and uploads; non-destructive migration with rollback | The interpretive part of migration (prose to registers) is done by the chat skill and is untested live |
 | Claude and other conversational hosts | Prompt checked, host execution untested | Chat-only workflow and snapshot instructions | Tool access, microphone, barge-in and reminders vary. |
 | Codex and terminal agents | CLI verified independently of the host | Executable operations when a running instance is reachable | Agent orchestration and tool permission are host-specific. |
 | Hermes Agent | Live on Hermes v0.21.3 (macOS) with Ollama Cloud kimi-k2.6, branch image, synthetic data, 2026-11-29. The skill installs from a raw URL. | Activation prompt, commitments, handoff v1, degraded mode | Passed: a commitment recorded with every field and a receipt; recovered in a fresh session and process with no duplicates; with the container stopped, degraded mode declared and no false save; export imported into another ledger, verified, and re-import was a no-op. Glitch: in degraded mode the model wrongly said the skill was missing. Local qwen2.5:7b-65k stopped without calling tools, and qwen3:14b on a 16 GB Mac timed out after 25 minutes. Voice, iPhone and Watch access to Hermes are not built yet (#46). |
