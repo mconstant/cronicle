@@ -15,8 +15,16 @@ Everything goes in a `cronicle` folder:
 | --- | --- |
 | `cronicle/ledger` | Every task and commitment, word for word, in [handoff v1](../execution-contract.md#handoff-format-v1) format |
 | `cronicle/campaigns/<name>` | One page per campaign: purpose, dated decisions, plan, manifests, lessons |
+| `cronicle/inventory/<place>` | What is where: item, quantity, container, condition, date seen |
+| `cronicle/manifests/<name>` | Packing or shopping checklists |
+| `cronicle/artifacts/<name>` | Generated images, diagrams and documents: what, prompt, where the file is |
 | `cronicle/index` | One line per campaign |
 | `cronicle/log` | One dated line per save |
+
+Campaign pages use the same headings everywhere: Purpose, Outcome,
+Status, Plan, Decisions, Manifests, Artifacts and Lessons. A task's
+project names its campaign. The full layout is in the
+[chat skill](../../skills/cronicle-chat/SKILL.md#note-layout).
 
 Notes are ordinary Markdown with `[[wikilinks]]`. You can read and edit them
 in Basic Memory's web app, export them as a zip, or open them in Obsidian.
@@ -41,6 +49,27 @@ check makes Cronicle re-read and merge rather than overwrite.
 
 Plugin availability depends on your ChatGPT plan, region and workspace
 settings ([Basic Memory's ChatGPT guide](https://docs.basicmemory.com/integrations/chatgpt/)).
+
+## Bring in work from an earlier chat
+
+If you already planned a campaign in ChatGPT before connecting Basic Memory:
+
+1. Open that **existing** conversation, the one that holds the history.
+2. Connect Basic Memory Cloud to it (type `@` and choose it, or use
+   **+ → More**).
+3. Paste the **Start in chat** prompt from the
+   [latest release](https://github.com/mconstant/cronicle/releases/latest).
+4. Say **"Save this chat to Cronicle."** Cronicle reads the conversation and
+   proposes campaigns, decisions, plans, manifests, inventories, tasks in
+   flight, commitments and artifacts, with counts.
+5. Correct anything it got wrong, then approve. It writes the notes and
+   marks each item "reconstructed from conversation".
+6. Download any images it generated that you want to keep. Put them in
+   your local backup folder under `cronicle/artifacts/` (see below). Their
+   artifact notes say where each file lives.
+
+Repeat in each older chat that holds part of the work. Later saves merge
+by name and ID rather than duplicating.
 
 ## Connect Claude
 
@@ -96,6 +125,28 @@ The ledger note is a valid handoff, so a Hermes installation can import it
 as-is: save the note as a file and run
 `docker exec -i cronicle cronicle import - < ledger.md`. Going the other
 way, `cronicle export` produces a note Basic Memory can store.
+
+## What's stored, and leaving without lock-in
+
+Basic Memory stores **plain Markdown files**, one per note, in folders.
+Each file starts with a short YAML header (title, type, permalink, tags)
+and uses `[[wikilinks]]`. It isn't a Logseq or Obsidian database. Obsidian
+opens these files directly. Logseq's file-based version can open a folder
+of Markdown too, but it expects outline bullets, so pages look flatter
+there. Logseq's newer database version doesn't read Markdown folders
+two-way yet.
+
+To leave, take your files with you. Use a ZIP from **Settings →
+Projects**, or the local copy from `bm cloud pull`. The software is open
+source ([GitHub](https://github.com/basicmachines-co/basic-memory)), so
+you can also run it locally on the same files. Cronicle's own data is the
+`cronicle/ledger` note, a standard handoff that any Cronicle installation
+can import.
+
+Images are a limit to know about. Basic Memory's docs describe Markdown
+notes and don't say whether the cloud stores image files, so keep
+generated images in your local folder and let the artifact notes point
+to them.
 
 ## Privacy
 
