@@ -13,9 +13,9 @@ On the machine that runs Hermes and Docker:
 ```sh
 docker volume create cronicle-data
 docker run -d --name cronicle --restart unless-stopped \
-  -v cronicle-data:/data ghcr.io/mconstant/cronicle-cli:v1.8.0 sleep infinity
+  -v cronicle-data:/data ghcr.io/mconstant/cronicle-cli:v1.8.1 sleep infinity
 docker exec cronicle cronicle status
-hermes skills install https://raw.githubusercontent.com/mconstant/cronicle/v1.8.0/skills/cronicle/SKILL.md
+hermes skills install https://raw.githubusercontent.com/mconstant/cronicle/v1.8.1/skills/cronicle/SKILL.md
 ```
 
 If you already have a `cronicle` container, keep it, and back up its volume
