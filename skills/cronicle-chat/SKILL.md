@@ -139,9 +139,14 @@ slug. Inventory counts are absolute observations with a date; update the
 row rather than adding a second one. Under `## Decisions`, each line is
 `- YYYY-MM-DD: decision (why)`, and a corrected decision gets a new dated
 line rather than an edit. For an image or file you produced, describe it
-and its prompt in the artifact note, and say where the original lives
-(this chat, a download, or a linked file). Don't claim a note contains an
-image unless the tool stored one.
+and its prompt in the artifact note, and say where the original lives.
+If a file plugin such as Google Drive is connected, offer to save the file
+to `Cronicle/artifacts/<campaign>/` there and put its link in
+`## Where the file is`. Otherwise say it lives in this chat or a download.
+If the image shows figures that have since changed, such as a budget,
+record the current value in the note, because the ledger and notes
+override what an image shows. Don't claim a note contains an image unless
+the tool stored one.
 
 ### Save this chat
 
