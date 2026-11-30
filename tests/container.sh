@@ -32,8 +32,8 @@ run task project:Thanksgiving ready | grep -F 'Make gravy'
 run timew track 2020-01-02T10:00:00Z to 2020-01-02T10:30:00Z Thanksgiving 'Make gravy'
 run timew export :all Thanksgiving |
     python3 -c 'import json, sys; from datetime import datetime; rows = json.load(sys.stdin); assert any("Make gravy" in row["tags"] and (datetime.strptime(row["end"], "%Y%m%dT%H%M%SZ") - datetime.strptime(row["start"], "%Y%m%dT%H%M%SZ")).total_seconds() == 1800 for row in rows)'
-docker run --rm -i -v "$PWD/tests/fixtures:/fixtures:ro" -v "$PWD/tests/acceptance:/acceptance:ro" \
-    -e CRONICLE_FIXTURES=/fixtures -e CRONICLE_ACCEPTANCE=/acceptance \
+docker run --rm -i -v "$PWD/tests/fixtures:/fixtures:ro" -v "$PWD/tests/acceptance:/acceptance:ro" -v "$PWD/skills:/skills:ro" \
+    -e CRONICLE_FIXTURES=/fixtures -e CRONICLE_ACCEPTANCE=/acceptance -e CRONICLE_SKILLS=/skills \
     -e CRONICLE_LEDGER=/usr/local/lib/cronicle/ledger.py "$image" python3 - < tests/ledger.py
 
 previous=ghcr.io/mconstant/cronicle-cli@sha256:40d1c13aaa25c19b2738c18176544194f63dac2be8b48726cf99cd2310fa2339

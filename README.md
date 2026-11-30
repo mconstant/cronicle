@@ -21,7 +21,10 @@ block the next chat or a Cronicle installation can restore and check.
 
 In ChatGPT or Claude, connect the [Basic Memory Cloud](docs/integrations/basic-memory.md)
 plugin. Cronicle then keeps its ledger and campaign pages in your notes,
-so a plan you make today is there tomorrow, in any chat.
+so a plan you make today is there tomorrow, in any chat. It saves
+approved changes without being asked, keeps one record per thing and
+place, sends generated files to Drive and can write what you did to
+your calendar.
 
 
 [Hermes Agent](docs/integrations/hermes-agent.md) runs Cronicle's
@@ -72,6 +75,7 @@ your data, and run Cronicle yourself when you want that control.
 - [Cronicle website, guides, and test reports](https://mconstant.github.io/cronicle/)
 - [Voice and task guide](docs/coordination.md)
 - [Durable chat memory with Basic Memory](docs/integrations/basic-memory.md)
+- [Notes format: your world, will and history](docs/notes-format.md)
 - [Cronicle in Hermes Agent](docs/integrations/hermes-agent.md) and its [activation prompt](prompts/hermes-cronicle-activation.md)
 - [Execution contract and handoff format](docs/execution-contract.md)
 - [Docker setup, pinned installs, and Developer Mode](docs/setup.md)

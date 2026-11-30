@@ -50,6 +50,23 @@ check makes Cronicle re-read and merge rather than overwrite.
 Plugin availability depends on your ChatGPT plan, region and workspace
 settings ([Basic Memory's ChatGPT guide](https://docs.basicmemory.com/integrations/chatgpt/)).
 
+## Migrate notes you already have
+
+If you used Cronicle with Basic Memory before v1.10, your notes may be
+dated checkpoints and prose. To convert them to notes format v1:
+
+1. In Basic Memory, open **Settings → Snapshots** and take a snapshot.
+2. In ChatGPT, with the plugin connected, paste the latest Start in chat
+   prompt and say **"Migrate my Cronicle notes."**
+3. Review the preview. It proposes the ledger, the inventory registers,
+   one note per campaign with its why and themes, and which old notes to
+   mark `authoritative: false`. Correct it, then approve.
+
+Nothing is deleted. To check the result yourself, download the project
+ZIP and run `cronicle notes check <folder>`, or run
+`cronicle notes migrate <folder>` for a preview on your own computer
+([notes format](../notes-format.md)).
+
 ## Bring in work from an earlier chat
 
 If you already planned a campaign in ChatGPT before connecting Basic Memory:
@@ -70,6 +87,16 @@ If you already planned a campaign in ChatGPT before connecting Basic Memory:
 
 Repeat in each older chat that holds part of the work. Later saves merge
 by name and ID rather than duplicating.
+
+## Add a calendar chronicle (optional)
+
+Connect ChatGPT's Google Calendar plugin, or another calendar plugin, and
+tell Cronicle which calendar to use. A separate "Cronicle" calendar works
+best, if the plugin can reach it. Cronicle then writes finished work as
+`✓ <task>` events with details, and shows unknown times as all-day events.
+Plans and commitment dates stay ordinary events, so done and planned
+never blur. The calendar is a view: moving an event doesn't change your
+recorded time.
 
 ## Connect Claude
 
@@ -159,9 +186,11 @@ on 2026-11-29.
    can then create its own files and folders but can't read the rest of
    your Drive. Choose broader access only if you also want ChatGPT to read
    existing files.
-3. When Cronicle makes or mentions an image, say "Save it to my Drive."
-   Cronicle saves it under `Cronicle/artifacts/<campaign>/` and adds the
-   link to the artifact note.
+3. Generated files go to Drive by default, under
+   `Cronicle/<Campaign>/<Project>/` in Concepts, References, Deliverables
+   or Archive. Each new version is a new file. Cronicle links each one
+   from its artifact note and says "uploaded" only after Drive confirms
+   it. It doesn't upload your own reference photos unless you ask.
 
 Images and other files can still go out of date. If a board shows an
 older budget, the artifact note records the current figure. The notes

@@ -171,3 +171,23 @@ and neither source is `estimated` or `unknown`. Replays are keyed by start,
 end and tags, so a repeat import never duplicates time. Every other
 interval is kept as a `time-entry` record and is never counted as recorded
 time. Handoffs without `intervals` stay valid.
+
+## Calendar chronicle
+
+`report chronicle --day YYYY-MM-DD` returns entries for finished work on a
+UTC day: `{id, title, all_day, start, end, date, source, description}`.
+- Titles start with `✓`.
+- A Timewarrior interval becomes a timed entry.
+- A `time-entry` with unknown boundaries becomes an all-day
+  `(time unknown)` entry.
+- Estimates and planned work never appear.
+- The description ends with `cronicle:<id>`, so a host can update an
+  event instead of duplicating it.
+
+The calendar is a derived view. The ledger stays authoritative.
+
+## Notes format
+
+Durable notes follow [notes format v1](notes-format.md). `notes check`
+verifies a folder of notes and `notes migrate` previews or applies a
+non-destructive migration with a rollback file.

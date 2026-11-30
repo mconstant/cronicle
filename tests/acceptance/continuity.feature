@@ -46,3 +46,51 @@ Feature: Keep commitments and state across sessions and hosts
     Given a chat assistant kept the ledger in a Basic Memory note with frontmatter
     When I import that note into Cronicle
     Then the commitment, reported time and tasks are restored and verified
+
+  @unittest:test_withdrawn_commitment_leaves_reports_and_stays_closed
+  Scenario: A withdrawn commitment stays closed
+    Given an accepted paid audit that I later withdraw
+    When reports run and an older handoff is imported
+    Then it is in no open list, keeps its scope and pay, and stays withdrawn
+
+  @unittest:test_unknown_and_estimated_intervals_are_never_counted_as_worked
+  Scenario: Unknown and estimated time are never counted as worked
+    Given a reported duration with an unknown start and an estimate
+    When they are imported
+    Then recorded time stays zero and both are kept as labeled entries
+
+  @unittest:test_intervals_round_trip_and_reimport_is_idempotent
+  Scenario: Time intervals move between hosts without duplication
+    Given two recorded intervals
+    When I export and import them twice into another ledger
+    Then the other ledger holds exactly those two intervals
+
+  @unittest:test_chronicle_entries_are_done_work_only
+  Scenario: The calendar chronicle shows only work that was done
+    Given recorded time, unknown-time work, an estimate and a planned commitment
+    When I list the day's chronicle
+    Then only the done work appears, each marked with a check and a stable id
+
+  @unittest:test_moved_asset_keeps_one_row_and_manifests_stay_consistent
+  Scenario: Moving equipment changes one row and updates readiness
+    Given an interface packed in a backpack pocket
+    When I move it to the recording desk
+    Then it still has one row, the backpack is blocked and the desk is ready
+
+  @unittest:test_good_vault_passes_and_computes_readiness
+  Scenario: Readiness and whereabouts come from the inventory
+    Given registers of places and things and a packing manifest
+    When the notes are checked
+    Then each thing has its full location, totals add up and readiness is ready
+
+  @unittest:test_bad_vault_reports_every_problem_code
+  Scenario: Inconsistent notes are reported, not silently accepted
+    Given notes with duplicates, unknown references, stale checkpoints and unfinished updates
+    When the notes are checked
+    Then every problem is named with its note
+
+  @unittest:test_migrate_apply_is_idempotent_and_reversible
+  Scenario: Migrating old notes is safe and reversible
+    Given dated checkpoints and prose notes
+    When I apply the migration twice and then roll it back
+    Then the second apply changes nothing and the rollback restores every byte

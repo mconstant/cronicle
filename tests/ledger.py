@@ -596,6 +596,17 @@ class LedgerTest(unittest.TestCase):
         _, result, _ = self.notes("check", str(vault), "--today", "2099-01-05")
         self.assertNotIn("stale_checkpoint", {row["code"] for row in result["problems"]})
 
+    @unittest.skipUnless(os.environ.get("CRONICLE_SKILLS"), "Skills not mounted.")
+    def test_chat_skill_states_persistence_invariants(self):
+        text = (Path(os.environ["CRONICLE_SKILLS"]) / "cronicle-chat/SKILL.md").read_text()
+        for phrase in ("without being asked", "only after the tool reports success", "authoritative",
+                       "journal/operations.md", "inventory/assets", "inventory/locations", "inventory/manifests",
+                       "Cronicle/<Campaign>/<Project>/", "✓", "withdrawn", "## Purpose", "(inferred)",
+                       "telos", "style", "write `index` or `log` notes", "Migrate my Cronicle notes",
+                       "capabilities", "planned", "unknown", "a mirror, not a verdict"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
     def test_active_description_cannot_plant_a_second_block(self):
         forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
                   "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}
