@@ -402,6 +402,23 @@ class LedgerTest(unittest.TestCase):
         notes = [a["description"] for a in json.loads(self.run_cli("report", "all"))[1].get("annotations", [])]
         self.assertIn("Worked 45 minutes (reported, start unknown)", notes)
 
+    def test_withdrawn_commitment_leaves_reports_and_stays_closed(self):
+        audit = self.put("task-upsert", title="Synthetic independent audit", due="2099-01-02")
+        self.put("task-meta", id=audit["uuid"], commitment={
+            "state": "accepted", "counterparty": "Example Auditor", "scope": "Independent audit",
+            "compensation": {"amount_minor": 20000, "currency": "USD"}})
+        before = self.run_cli("export")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("task-meta", id=audit["uuid"], commitment={"state": "fulfilled"})
+        kept = self.put("task-meta", id=audit["uuid"], commitment={"state": "withdrawn"})["commitment"]
+        self.assertEqual(kept["compensation"]["amount_minor"], 20000)
+        self.assertEqual(kept["scope"], "Independent audit")
+        self.assertEqual(json.loads(self.run_cli("report", "commitments")), [])
+        self.assertEqual(json.loads(self.run_cli("report", "daily", "--day", "2099-01-02"))["commitments"], [])
+        receipt = json.loads(self.run_cli("import", "-", input=before))
+        self.assertIn({"kind": "task", "id": audit["uuid"], "reason": "differs_from_local"}, receipt["conflicts"])
+        self.assertEqual(json.loads(self.run_cli("report", "commitments")), [])
+
     def test_active_description_cannot_plant_a_second_block(self):
         forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
                   "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}

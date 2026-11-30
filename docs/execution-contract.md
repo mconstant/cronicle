@@ -123,7 +123,7 @@ Renderers should preserve this distinction. The CLI produces JSON or a plain-tex
 ## Commitments
 
 `task-meta` accepts an optional `commitment` object on a task: `state`
-(`tentative`, `accepted`, `declined`, `fulfilled`; default `tentative`),
+(`tentative`, `accepted`, `declined`, `withdrawn`, `fulfilled`; default `tentative`; `withdrawn` means cancelled after acceptance, closed, never fulfilled),
 `counterparty`, `scope`, `compensation` (`amount_minor` integer and
 three-letter `currency`), `estimated_minutes` (ordered positive pair), and
 `restrictions` (single-line strings). Updates merge. `fulfilled` requires a
