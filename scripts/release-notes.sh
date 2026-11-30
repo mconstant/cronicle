@@ -11,6 +11,13 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
 fi
 
 cat <<NOTES
+## Runs natively on Apple Silicon
+
+The container image is published for linux/amd64 and linux/arm64, so
+Cronicle runs natively on Apple Silicon Macs, including Hermes hosts.
+If you started an earlier image with --platform linux/amd64, back up the
+volume, then recreate the container from this image without that flag.
+
 ## Commitments that survive the night
 
 Commitments now keep their counterparty, scope, pay, estimate, date and

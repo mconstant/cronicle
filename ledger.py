@@ -13,7 +13,7 @@ import tempfile
 import sys
 from uuid import UUID, uuid4
 
-VERSION = "v1.8.0"
+VERSION = "v1.8.1"
 REPOSITORY = "https://github.com/mconstant/cronicle"
 
 
