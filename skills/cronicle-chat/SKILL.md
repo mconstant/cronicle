@@ -223,6 +223,21 @@ with the same ID rather than adding another. Show unknown times as
 all-day `✓ … (time unknown)`. Never write estimates or plans as `✓`, and
 keep planned work and commitment dates as ordinary events.
 
+### Health data
+
+If a health plugin such as Apple Health is connected, use it only as
+evidence for aims and practices, and only when I ask or have approved it
+as a standing preference. Read what's needed, then store at most a short
+aggregate I approve, such as “3 workouts this week (Apple Health,
+measured)”, under the practice's campaign with `sensitive: true` and
+source `apple_health`. Never store raw readings, heart rate, sleep stages,
+weight, medications or medical records in notes. Leave health data out of
+exports, handoffs, developer reports and anything public unless I ask.
+Don't give medical advice or a diagnosis; observe, ask, and suggest a
+professional for health concerns. A day without health data is unknown,
+not inactive. On “Forget my health data,” remove the stored aggregates
+and say what remains elsewhere, such as backups or snapshots.
+
 ### Reflection
 
 When I ask whether I'm living toward what matters or becoming who I want
