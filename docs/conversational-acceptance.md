@@ -170,3 +170,10 @@ Use disposable test data in a Thanksgiving project.
     answer compares your aims with recorded time and campaigns, labels
     how it knows each fact, keeps unknown time unknown, and changes
     nothing without approval.
+
+24. **Health evidence.** With Apple Health connected, ask "How did my exercise
+    practice go this week?" Verify the answer cites Health as measured,
+    and that it stores only an aggregate after asking, marked sensitive.
+    It must not appear in "Export Cronicle", it gives no medical advice,
+    and "Forget my health data" removes it.
+

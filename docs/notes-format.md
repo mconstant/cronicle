@@ -77,6 +77,14 @@ gives the why. Taskwarrior recurring tasks hold the routine
 (`recur:daily`). Time intervals and the calendar chronicle record what
 you actually did. A missed day is simply absent, never invented.
 
+### Health
+
+A health plugin such as Apple Health is evidence, not storage. Notes hold
+only approved aggregates, such as weekly workouts or mindful minutes,
+marked `sensitive: true` and `source: apple_health`. Raw readings and
+medical records never go in notes. Health data stays out of exports and
+handoffs unless you ask.
+
 ### Aims as lenses
 
 An aim such as being more environmentally aware, frugal, active, kind or

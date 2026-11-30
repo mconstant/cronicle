@@ -605,7 +605,7 @@ class LedgerTest(unittest.TestCase):
                        "journal/operations.md", "inventory/assets", "inventory/locations", "inventory/manifests",
                        "Cronicle/<Campaign>/<Project>/", "✓", "withdrawn", "## Purpose", "(inferred)",
                        "telos", "style", "write `index` or `log` notes", "Migrate my Cronicle notes",
-                       "capabilities", "planned", "unknown", "a mirror, not a verdict"):
+                       "capabilities", "planned", "unknown", "a mirror, not a verdict", "sensitive: true", "Never store raw readings", "medical advice"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
