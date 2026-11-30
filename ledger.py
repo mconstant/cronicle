@@ -1041,6 +1041,8 @@ def check_notes(directory, today):
         for table in note["tables"]:
             for line in table["bad"]:
                 problem("bad_row", path, f"line {line} has a different number of cells than its header")
+        if rel.startswith("campaigns/") and not re.search(r"^## Purpose\s*\n\s*\S", note["body"], re.M):
+            problem("campaign_without_why", path, "campaign has no ## Purpose saying why it matters")
         if rel.startswith(CANONICAL_FOLDERS) and not meta.get("cronicle_id"):
             problem("missing_id", path, "canonical note has no cronicle_id")
         if meta.get("cronicle_id"):

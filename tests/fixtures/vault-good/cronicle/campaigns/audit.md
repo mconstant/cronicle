@@ -8,5 +8,8 @@ status: inactive
 
 # Synthetic audit work
 
+## Purpose
+Earn side income from short independent reviews.
+
 ## Decisions
 - [decision] 2099-01-03: Withdrew the audit commitment
