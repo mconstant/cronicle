@@ -527,7 +527,7 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(code, 1)
         expected = set("missing_id duplicate_id duplicate_asset unknown_reference unknown_location location_cycle "
                        "ledger_invalid stale_checkpoint artifact_without_uri artifact_pending pending_operation "
-                       "report_missing_interval bad_row task_outside_ledger bad_value unknown_campaign".split()) - {"ledger_invalid"}
+                       "report_missing_interval bad_row task_outside_ledger bad_value unknown_campaign campaign_without_why".split()) - {"ledger_invalid"}
         self.assertEqual({p["code"] for p in result["problems"]}, expected)
         self.assertTrue(all(p.get("note") for p in result["problems"]))
         self.assertEqual({p["severity"] for p in result["problems"] if p["code"] == "artifact_pending"}, {"info"})

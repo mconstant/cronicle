@@ -19,6 +19,7 @@ Everything is under `cronicle/`:
 
 | Path | Holds | Authority |
 | --- | --- | --- |
+| `telos.md`, `style.md` | Long-term aims (with optional ikigai) and confirmed cross-campaign style | Authoritative |
 | `ledger.md` | Tasks, dependencies, commitments, time intervals, as one [handoff v1](execution-contract.md#handoff-format-v1) block | Authoritative unless an executable Cronicle is reachable, in which case it is a mirror |
 | `campaigns/<slug>.md` | One campaign: purpose, outcome, status, plan, decisions, lessons | Authoritative |
 | `projects/<slug>.md` | One project, linked to its campaign by ID | Authoritative |
@@ -49,6 +50,32 @@ Both map to Taskwarrior's project hierarchy. `project:frog` is the FROG
 campaign, and `project:frog.digital-twin` is a project inside it. Each
 campaign and project note records that dotted name as `slug`, and time
 on a project rolls up to its campaign.
+
+## Why, themes, telos and style
+
+Every campaign note has a `## Purpose` that says why it matters; the
+checker reports `campaign_without_why` otherwise. It can also have
+`## Themes`, the cohesive threads running through it:
+
+- [theme] warm modern-analog (confirmed): chosen for the concept board
+- [theme] use what I already own (inferred): repeated in three decisions
+
+Cronicle infers themes from your decisions, tasks and conversation. It
+marks each one `(inferred)` with its evidence, and changes it to
+`(confirmed)` only when you agree.
+
+`cronicle/telos.md` holds your few long-term aims under `## Aims`, as
+`- <slug>: <aim>`. You can add ikigai sections there (`## Love`,
+`## Good at`, `## The world needs`, `## Paid for`). A campaign names the
+aim it serves with `serves: <slug>`. `cronicle/style.md` holds confirmed
+themes that recur across campaigns, including lifestyle and hygge (light,
+comfort, rhythm, ritual). When a theme shows up in several campaigns,
+Cronicle proposes moving it to `style.md`.
+
+Practices such as meditation or exercise are campaigns too. The purpose
+gives the why. Taskwarrior recurring tasks hold the routine
+(`recur:daily`). Time intervals and the calendar chronicle record what
+you actually did. A missed day is simply absent, never invented.
 
 ## Identity and links
 
@@ -123,6 +150,7 @@ recovery journal, not a transaction.
 | `location_cycle` | A place is inside itself |
 | `ledger_invalid`, `task_outside_ledger` | The ledger block is broken, or a `[task]` lives only in a note |
 | `unknown_campaign` | A task's project names a campaign that has no note |
+| `campaign_without_why` | A campaign has no `## Purpose` |
 | `stale_checkpoint` | A journal note still calls a closed commitment open; mark it `authoritative: false` |
 | `artifact_without_uri`, `artifact_pending` | An upload claims success with no link, or is pending or failed (info) |
 | `pending_operation` | A multi-note update never finished |
