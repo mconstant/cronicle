@@ -75,7 +75,7 @@ def commitment(current, update, status):
     require(isinstance(update, dict), "Expected a commitment object.")
     fields(update, "state counterparty scope compensation estimated_minutes restrictions")
     row = {"state": "tentative"} | current | update
-    choice(row["state"], "tentative accepted declined fulfilled")
+    choice(row["state"], "tentative accepted declined withdrawn fulfilled")
     require(row.get("state") != "fulfilled" or status == "completed", "Complete the task before fulfilling it.")
     for name in ("counterparty", "scope"):
         require(name not in row or (isinstance(row[name], str) and row[name].strip()), f"Supply a nonempty {name}.")
