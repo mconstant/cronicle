@@ -121,6 +121,13 @@ Use disposable test data in a Thanksgiving project.
     cites the campaign page. Edit the ledger note from a second chat
     mid-session and verify the next save merges instead of overwriting.
 
+15. **Save an earlier chat.** In an existing ChatGPT conversation that
+    planned a campaign, connect Basic Memory and say "Save this chat to
+    Cronicle." Verify it proposes campaigns, manifests, inventory, tasks,
+    commitments and artifacts with counts before writing anything, marks
+    uncertain items tentative, writes the standard layout, and that a
+    second save merges rather than duplicating.
+
 13. **Cross-host handoff.** In ChatGPT, add two tasks, a dependency, and
     the commitment from scenario 12, then say “Export Cronicle.” Paste the
     handoff into Claude with the chat skill and verify it recounts the

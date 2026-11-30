@@ -16,7 +16,10 @@ cat <<NOTES
 Connect the Basic Memory Cloud plugin and Cronicle's chat mode keeps its
 ledger and campaign pages in your Markdown notes. Commitments, plans and
 manifests carry over to the next day and the next chat, with no
-installation or server. [Set up durable notes]($source_url/docs/integrations/basic-memory.md)
+installation or server. Notes follow one standard layout for campaigns,
+inventories, manifests and artifacts. Say "Save this chat to Cronicle" in
+an earlier conversation to bring its work in, and approve it first.
+[Set up durable notes and backups]($source_url/docs/integrations/basic-memory.md)
 
 ## Runs natively on Apple Silicon
 
