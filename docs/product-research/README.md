@@ -14,6 +14,7 @@ Use the [development backlog](../development-backlog.md) to track work.
 | 2026-11-29 | [Neo prior-work assessment](neo-adlc-assessment.md) | Agentic development handoffs, evidence, and possible interoperability |
 | 2026-11-29 | [Longitudinal continuity](2026-11-29-longitudinal-continuity.md) | A lost overnight commitment, durable commitments, handoff v1 and Hermes |
 | 2026-11-29 | [Lifetime memory prior art](lifetime-memory-prior-art.md) | LLM Wiki, MemGPT/Letta, Hindsight, Honcho and other memory systems |
+| 2026-11-30 | [Continuous readiness](2026-11-30-continuous-readiness.md) | Opportunistic maintenance, repeatable checkpoints, and disagreement between sensors |
 
 ## Curate a record
 

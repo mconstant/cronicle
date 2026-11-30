@@ -11,6 +11,23 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
 fi
 
 cat <<NOTES
+## Keep readiness between sessions
+
+Use opportunistic routines for things you can do when the moment is right,
+recurring routines for checks such as a workday startup, or an event-driven
+routine with a calendar fallback for a periodic review. Record confirmed
+completion with a stable occurrence ID. Routines do not create tasks or
+schedule notifications.
+
+Record baseline and follow-up room measurements with their source,
+location, units and settings. Differences stay visible. Routine records
+and measurements move with your existing handoff.
+[Continuous readiness guide]($source_url/docs/readiness.md)
+
+The [Health evidence guide]($source_url/docs/health-evidence.md) explains
+the optional host connector and how to test sleep and health reporting with
+synthetic data. Native HealthKit ingestion is not included.
+
 ## Durable state by default
 
 Cronicle now saves every approved change without being asked. It keeps a
@@ -18,8 +35,8 @@ best-effort digital twin of your world (things, places, values), your will
 (campaigns with their why and themes, telos, commitments) and your history
 (time and a calendar chronicle of what you did). Equipment has one record
 and one place, so bags and pockets nest without duplicates. Withdrawn
-commitments stay closed, and unknown time stays unknown. `cronicle notes
-check` and `cronicle notes migrate` verify and safely migrate existing notes.
+commitments stay closed, and unknown time stays unknown. \`cronicle notes
+check\` and \`cronicle notes migrate\` verify and safely migrate existing notes.
 [Notes format]($source_url/docs/notes-format.md)
 
 ## Campaigns that last, in ChatGPT and Claude
@@ -49,9 +66,9 @@ sessions now warn that their state lives only in that chat.
 
 [Execution contract and handoff format]($source_url/docs/execution-contract.md) · [Platform capabilities]($source_url/docs/capabilities.md) · [Prior-art review]($source_url/docs/product-research/lifetime-memory-prior-art.md)
 
-The release adds optional fields to existing SQLite records. Back up the
-cronicle-data volume before upgrading. Taskwarrior and Timewarrior keep
-their data and formats.
+The release adds record types to the existing SQLite ledger without a
+schema migration. Back up the cronicle-data volume before upgrading.
+Taskwarrior and Timewarrior keep their data and formats.
 
 ## Activate in Hermes Agent
 
@@ -96,11 +113,13 @@ unavailable, offer the Start in chat prompt or give me the command for a
 persistent Docker host. Show native reports in chat and summarize them in
 voice. Confirm changes and reminders only after successful execution.
 If I haven't given you a task, offer a ready action or ask what I want to
-accomplish today. Tell me directly in the opening message: “Assistant Mode and
-Ambient Mode are for real-time voice chats.” In text chat, offer task work
+accomplish today. Tell me directly in the opening message: "Assistant Mode and
+Ambient Mode are for real-time voice chats." In text chat, offer task work
 or catch-up. In real-time voice, also offer both modes and Silent Assistant.
-For preparation, I can say “Enter Mise en Place Mode” and name the activity.
+For preparation, I can say "Enter Mise en Place Mode" and name the activity.
 Show me the remaining requirements and get quiet when I begin.
+Use routines for repeatable readiness. Record explicit completion and
+keep reminders off unless I request them.
 NOTES
     if [[ $variant == 'Developer Mode bootstrap' ]]; then
         cat <<NOTES

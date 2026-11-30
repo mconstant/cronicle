@@ -94,6 +94,118 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(resource["quantity"], "1")
         self.assertEqual(json.loads(self.run_cli("report", "stock")), [resource])
 
+    def test_routines_keep_opportunities_and_recurring_work_out_of_the_task_queue(self):
+        self.put("routine", action="define", id="top-up", title="Top up devices",
+                 cadence="opportunistic")
+        self.put("routine", action="define", id="open-workday", title="Open workday",
+                 cadence="recurring", starts_on="2026-11-30", interval_days=1)
+        top_up = dict(action="record", id="top-up", event_id="charger-1", kind="completed",
+                      occurred_at="2026-11-30T09:00:00-05:00")
+        self.assertEqual(self.put("routine", **top_up), self.put("routine", **top_up))
+        self.put("routine", action="record", id="open-workday", event_id="today", kind="completed",
+                 occurred_at="2026-11-30T15:00:00Z")
+        today = json.loads(self.run_cli("report", "routines", "--day", "2026-11-30"))
+        tomorrow = json.loads(self.run_cli("report", "routines", "--day", "2026-12-01"))
+        self.assertEqual([(r["id"], r["state"]) for r in today],
+                         [("open-workday", "current"), ("top-up", "on-demand")])
+        self.assertEqual(tomorrow[0]["state"], "due")
+        self.assertEqual(json.loads(self.run_cli("report", "reminders")), [])
+        self.assertEqual(json.loads(self.run_cli("report", "all")), [])
+
+    def test_event_driven_routine_reopens_on_change_with_calendar_fallback(self):
+        self.put("routine", action="define", id="cv", title="Refresh CV", cadence="event-driven",
+                 starts_on="2026-01-31", interval_months=6)
+        def record(event_id, kind, when):
+            return self.put("routine", action="record", id="cv", event_id=event_id, kind=kind,
+                            occurred_at=when)
+
+        record("refresh", "completed", "2026-08-31T12:00:00Z")
+        record("old-change", "triggered", "2026-08-31T09:00:00Z")
+        current = json.loads(self.run_cli("report", "routines", "--day", "2026-09-01"))[0]
+        self.assertEqual((current["state"], current["next_review"]), ("current", "2027-02-28"))
+        record("new-change", "triggered", "2026-11-30T09:00:00Z")
+        due = json.loads(self.run_cli("report", "routines", "--day", "2026-11-30"))[0]
+        self.assertEqual((due["state"], due["change_pending"]), ("due", True))
+        with self.assertRaises(subprocess.CalledProcessError):
+            record("new-change", "completed", "2026-11-30T09:00:00Z")
+
+    def test_environment_comparison_preserves_readings_and_handoff_replays(self):
+        baseline = dict(id="wall-a", experiment="workroom-warmup", phase="baseline", metric="temperature",
+                        value="17.2", unit="C", source="wall display", location="door",
+                        observed_at="2026-11-30T08:00:00-05:00", provenance="observed")
+        first = self.put("environment", **baseline)
+        self.assertEqual(self.put("environment", **baseline), first)
+        second = self.put("environment", **(baseline | {
+            "id": "shelf-a", "value": "19.1", "source": "portable sensor", "location": "shelf",
+            "provenance": "reported",
+        }))
+        change = self.put("environment", id="fan", experiment="workroom-warmup", phase="intervention",
+                          source="operator", location="ceiling", observed_at="2026-11-30T13:15:00Z",
+                          provenance="reported", settings="Fan set to low")
+        third = self.put("environment", **(baseline | {
+            "id": "wall-b", "phase": "follow-up", "value": "18.5",
+            "observed_at": "2026-11-30T14:00:00Z", "settings": "Fan set to low",
+        }))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("environment", **(baseline | {"value": "21"}))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("environment", **(baseline | {"id": "invalid", "value": "101",
+                                                   "metric": "humidity", "unit": "%"}))
+        self.put("routine", action="define", id="air-check", title="Check room air", cadence="opportunistic")
+        self.put("routine", action="record", id="air-check", event_id="check-1", kind="completed",
+                 occurred_at=baseline["observed_at"])
+        report = ["report", "environment", "--experiment", "workroom-warmup"]
+        self.assertEqual(json.loads(self.run_cli(*report)), [second, first, change, third])
+        handoff = self.run_cli("export")
+        fresh = self.fresh_store()
+        receipt = json.loads(self.run_cli("import", "-", env=fresh, input=handoff))
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(receipt["unsupported"], [])
+        self.assertEqual(receipt["inserted"], {"environment": 4, "routine": 1, "routine-event": 1})
+        self.assertEqual(json.loads(self.run_cli(*report, env=fresh)), [second, first, change, third])
+        self.assertEqual(self.run_cli("report", "routines", env=fresh), self.run_cli("report", "routines"))
+        replay = json.loads(self.run_cli("import", "-", env=fresh, input=handoff))
+        self.assertEqual(replay["inserted"], {})
+        self.assertEqual(replay["unchanged"], receipt["inserted"])
+        other = self.fresh_store()
+        local = json.loads(self.run_cli("environment", json.dumps(baseline), env=other))
+        merged = json.loads(self.run_cli("import", "-", env=other, input=handoff))
+        self.assertEqual(merged["conflicts"], [])
+        self.assertEqual(merged["unchanged"], {"environment": 1})
+        self.assertIn(local, json.loads(self.run_cli(*report, env=other)))
+
+    def test_import_checks_routine_events_against_effective_definitions(self):
+        self.put("routine", action="define", id="cv", title="Refresh CV", cadence="event-driven",
+                 starts_on="2026-01-31", interval_months=6)
+        self.put("routine", action="record", id="cv", event_id="change", kind="triggered",
+                 occurred_at="2026-11-30T09:00:00Z")
+        handoff = self.run_cli("export")
+        payload = json.loads(handoff.split(FENCE + "\n")[1].split("\n```")[0])
+        definition, change = payload["records"]
+        def import_rows(env, rows):
+            ids = {row["kind"]: [row["id"]] for row in rows}
+            encoded = json.dumps(payload | {"records": rows, "manifest": {
+                "ids": ids, "counts": dict.fromkeys(ids, 1),
+            }})
+            return self.run_cli("import", "-", env=env, input=f"{FENCE}\n{encoded}\n```")
+
+        orphan_store = self.fresh_store()
+        with self.assertRaises(subprocess.CalledProcessError):
+            import_rows(orphan_store, [change])
+        import_rows(orphan_store, [definition])
+        self.assertTrue(json.loads(import_rows(orphan_store, [change]))["verified"])
+        other = self.fresh_store()
+        self.run_cli("routine", json.dumps({"action": "define", "id": "cv", "title": "Refresh",
+                                            "cadence": "opportunistic"}), env=other)
+        with self.assertRaises(subprocess.CalledProcessError):
+            import_rows(other, [change, definition])
+        extreme = change | {"data": change["data"] | {
+            "kind": "completed", "occurred_at": "9999-12-31T00:00:00+00:00",
+        }}
+        with self.assertRaises(subprocess.CalledProcessError):
+            import_rows(self.fresh_store(), [extreme, definition])
+        self.assertTrue(json.loads(import_rows(self.fresh_store(), [change, definition]))["verified"])
+
     def test_independent_work_progress(self):
         directory = Path(os.environ.get("CRONICLE_FIXTURES", Path(__file__).parent / "fixtures"))
         scenario = json.loads((directory / "independent-work.json").read_text())

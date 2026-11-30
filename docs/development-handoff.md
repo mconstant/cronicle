@@ -30,6 +30,21 @@ configured executable ledger for that installation's Developer Mode
 observations. State the source when presenting a backlog report and keep
 installation-specific observations private unless publication is authorized.
 
+## November 30 reconciliation
+
+| Area | Shipped in v1.10.0 | v1.11 scope |
+| --- | --- | --- |
+| Readiness and inventory | A readiness plan can become sufficient and transition to participation. Stock events support idempotent corrections. The notes checker understands nested locations and one record per asset. | Reusable opportunistic, recurring, and event-driven routines. Keep correction history in its existing store. |
+| Environmental experiments | Notes can hold user-reported context. | Manual baseline, intervention and follow-up measurements with explicit sources, locations, units and timestamps. Automatic sensors await an adapter. |
+| Health and sleep | Chat skill guidance for private use of host Health data and a wind-down practice. | [Verification and acceptance guide](health-evidence.md). Native reads, permission handling, and a joined activity timeline still need implementation and device validation. |
+| Continuity | Notes and the executable ledger have versioned handoffs, non-destructive note migration, and verified import receipts. Claude Code shipped this foundation. | Routine and observation records round-trip through the existing schema. Verify upgrades with a synthetic v1.10.0 volume. Personal notes reconciliation and native synchronization require separate evidence. |
+| Voice | Authorized capture, explicit completion, silent acknowledgments where supported. | Clarify handling of thinking aloud and speech addressed to another assistant. Verify quiet behavior with a live host. |
+
+The [readiness guide](readiness.md) covers workday and financial checkpoints
+that keep detailed records in their authorized tools. The public
+[research entry](product-research/2026-11-30-continuous-readiness.md) uses
+generic examples and synthetic measurements.
+
 ## Recommended execution settings
 
 Include the model variant, Intelligence, and Speed in every development

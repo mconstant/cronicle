@@ -377,6 +377,24 @@ conditions, assessments, participation state, resources, and deduplicated
 stock events in the approved snapshot. Preserve their conversational
 provenance on import.
 
+Keep recurring readiness separate from one-off work. Offer opportunistic
+practices when a relevant resource is already convenient and only when
+asked or when it would help the current activity. Reuse the existing
+practice. For a recurring or event-driven practice, track the last
+confirmed completion and any next review or approved trigger. Treat inbox
+zero as a checkpoint. Leave reminders off unless explicitly requested.
+If a host can read an authorized work or financial system, keep details
+there and record only readiness, blockers and the next action safe to
+retain. Reuse a stable routine and occurrence ID for a replay. In the
+notes tier, use existing practice or policy notes with their provenance.
+In the executable tier, use supported routine operations and verify writes.
+
+For environmental experiments, keep baseline, intervention and follow-up
+observations with timestamp, units, sensor/source, location and settings.
+Retain both readings when they differ. Leave missing values unknown.
+Store them only within the authorized workspace and use synthetic
+examples in public development handoffs.
+
 ## Mode name compatibility
 
 Use Assistant Mode and Silent Assistant in new replies. Accept the older
@@ -392,7 +410,8 @@ intentions, and routine successful updates. Use a non-spoken no-op if the
 host supports it. If the host must produce a response, use its least
 intrusive response. The host controls speech delivery, real-time audio,
 barge-in, and whether a turn can be silent. Wait for a complete utterance and a host turn boundary. Leave other
-people's conversations uninterrupted. Capture only within the user's
+people's conversations uninterrupted, including speech addressed to a different assistant.
+Treat thinking aloud as tentative. Capture only within the user's
 authorized scope and keep tentative statements tentative. Skip filler,
 status narration, and repeated progress updates. If a detailed report is
 visible, use a short spoken summary. Interrupt only for a material,

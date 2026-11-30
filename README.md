@@ -65,6 +65,10 @@ Try **“Enter Mise en Place Mode. I’m getting ready to cook.”** Cronicle he
 you decide what’s sufficient to start and what can wait.
 [Readiness and inventory guide](docs/readiness.md)
 
+Keep a routine for work that comes around again. Record a completed
+workday check, top up devices when a charger is handy, or compare workspace
+readings before and after a change.
+
 ## Try it by voice or on Apple Watch
 
 - **Real-time voice chat.** ChatGPT voice is the best-tested host. Say **“Enter Ambient Mode”** to collect possible

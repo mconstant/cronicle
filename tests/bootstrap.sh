@@ -10,6 +10,7 @@ developer=${notes#*'## Developer Mode bootstrap'}
 grep -Fq 'Export Cronicle' <<< "$chat"
 grep -Fq 'Conversational tier. State is in this chat' <<< "$chat"
 grep -Fq 'Independent Human Work' <<< "$chat"
+grep -Fq 'cronicle notes migrate' <<< "$chat"
 if grep -Eq 'docker run|ghcr\.io' <<< "$chat"; then exit 1; fi
 for prompt in "$chat" "$standard" "$developer"; do
     grep -Fq 'Assistant Mode and Ambient Mode are for real-time voice chats.' <<< "$(tr '\n' ' ' <<< "$prompt")"
