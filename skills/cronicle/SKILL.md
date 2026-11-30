@@ -183,7 +183,7 @@ report partial failures before retrying.
   separately from task completion.
 - Record a commitment the moment it is proposed or accepted: create its
   task with `due`, then `task-meta` with `commitment` holding any of
-  `state` (`tentative`, `accepted`, `declined`, `fulfilled`), `counterparty`,
+  `state` (`tentative`, `accepted`, `declined`, `withdrawn`, `fulfilled`), `counterparty`,
   `scope`, `compensation` (`amount_minor`, three-letter `currency`),
   `estimated_minutes` (`[low, high]`), and `restrictions` (strings). Later
   updates merge, so `{"state":"accepted"}` keeps earlier details. Omit what
@@ -196,6 +196,18 @@ report partial failures before retrying.
   Name each conflict and unsupported item. Import never overwrites a
   differing local record; resolve conflicts with the user, then apply
   normal updates.
+- `withdrawn` closes a commitment the user cancelled after accepting. It
+  keeps scope and compensation and is never fulfilled, paid or worked.
+- Handoffs carry time `intervals`. Import replays only intervals with both
+  ends known and keeps unknown or estimated time as `time-entry` records,
+  which are never counted as worked.
+- `report chronicle --day YYYY-MM-DD` lists finished work as calendar-ready
+  `✓` entries with stable IDs. Write those to the user's chosen calendar
+  when one is connected.
+- `notes check DIR` verifies a folder of Cronicle notes (a Basic Memory
+  copy), and `notes migrate DIR` previews a non-destructive migration.
+  `--apply` changes front matter only and writes a rollback file. Ask
+  before applying anything to the user's live notes.
 - Split “retrieve probes and set up the gateway if requested” into a ready
   action and a separate conditioned task. Store the trigger in `condition`
   and update `condition_state` to `satisfied` or `declined` when the user

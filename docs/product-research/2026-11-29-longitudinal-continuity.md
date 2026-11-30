@@ -66,3 +66,33 @@ It holds Markdown notes verbatim, is in ChatGPT's plugin directory, and
 offers checksum-guarded writes. The chat skill keeps `cronicle/ledger` (handoff v1)
 plus Karpathy-style campaign pages. Any Markdown notes tool can play the
 same role. Live voice behavior is still to be verified.
+
+## Follow-up: a best-effort digital twin (2026-11-30, v1.10.0)
+
+The maintainer's real ChatGPT use showed lost tasks, checkpoints piling up
+instead of canonical records, a withdrawn commitment that needed manual
+reconciliation, gear duplicated across manifests, and images left in chat
+history. Their export (20 notes) had no ledger. Tasks lived only in a
+dated project checkpoint, Basic Memory generated an index and a log in
+every folder, and inventory was prose.
+
+The maintainer framed Cronicle as a **best-effort digital twin** of three
+things:
+- **world**: things, places, values, each with how and when it was known;
+- **will**: telos with optional ikigai, campaigns with a required why and
+  inferred-then-confirmed themes, style including lifestyle and hygge, and
+  commitments;
+- **history**: time, movements, and a calendar chronicle of what was done.
+
+Mise en place is where will meets world. Reflection is a mirror, not a
+verdict. Aims act as lenses through style, practices and evidence.
+Repertoire (#50) and a purchase log are deferred.
+
+Decisions:
+- persistence by default;
+- one authority per record type;
+- one row per thing, with bags as nested places;
+- `withdrawn` commitments;
+- intervals in handoffs;
+- a checker and a non-destructive migration;
+- campaigns mapped to the Taskwarrior project hierarchy.

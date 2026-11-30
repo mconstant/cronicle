@@ -77,6 +77,23 @@ gives the why. Taskwarrior recurring tasks hold the routine
 (`recur:daily`). Time intervals and the calendar chronicle record what
 you actually did. A missed day is simply absent, never invented.
 
+### Aims as lenses
+
+An aim such as being more environmentally aware, frugal, active, kind or
+mindful rarely becomes one campaign. It shapes three things:
+
+- **style**, which is how things get done. For example: check what you own
+  before buying, show costs before approval, keep the gym bag ready, treat
+  a promise to a person as a commitment, stay quiet in Silent mode;
+- **practices**, the recurring tasks;
+- **evidence**, which the reflection reads from the chronicle and the
+  inventory. For example: reused versus new items from `Acquired`, value
+  acquired, sessions recorded, promises kept on time.
+
+Cronicle reports only what its records show. It doesn't estimate things it
+has no data for, such as carbon. It never scores you, and it keeps other
+people's details private.
+
 ## Identity and links
 
 Each canonical note's front matter has a `cronicle_id`, a UUID v4 that

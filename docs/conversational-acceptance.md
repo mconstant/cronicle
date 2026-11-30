@@ -134,3 +134,39 @@ Use disposable test data in a Thanksgiving project.
     manifest and names nothing missing. Import the same file into a
     durable host with `cronicle import`. Verify the receipt shows
     `verified: true`, no conflicts, and that a second import inserts nothing.
+
+16. **Persistence without asking.** With Basic Memory connected, add a
+    task, move an item between bags, and accept a commitment, without
+    ever saying "save". Start a new chat and ask "What am I working on?",
+    "What is in my recording backpack?" and "What commitments are open?"
+    Verify all three changes came back, and that the item has one row.
+
+17. **Capability check.** Start with Basic Memory, Drive and Calendar
+    connected. Verify the first reply names each capability. Disconnect
+    Drive mid-session and ask for an image. Verify Cronicle says Drive is
+    unavailable, keeps the image, and marks its artifact `pending`.
+
+18. **Withdrawn commitment.** Accept a paid job, then withdraw it. Verify
+    it leaves open commitments and active work, keeps its pay in history,
+    and isn't revived by an older checkpoint note.
+
+19. **Interrupted update.** Begin a move that touches two notes, then end
+    the chat before it finishes. In a new chat, verify Cronicle raises the
+    pending operation first and finishes or rolls it back with you.
+
+20. **Calendar chronicle.** Track a session, report one with an unknown
+    start, and plan one for tomorrow. Verify the calendar shows a timed
+    `✓`, an all-day `✓ … (time unknown)`, and the plan without `✓`.
+
+21. **Migration.** With old checkpoint notes present, say "Migrate my
+    Cronicle notes." Verify it asks for a snapshot first, previews every
+    change and conflict, writes only what you approve, and deletes nothing.
+
+22. **Campaign why and themes.** Describe a campaign. Verify its note has a
+    purpose, names the aim it serves, and lists inferred themes with
+    evidence that become confirmed only after you agree.
+
+23. **Reflection.** Ask "Am I living toward what matters?" Verify the
+    answer compares your aims with recorded time and campaigns, labels
+    how it knows each fact, keeps unknown time unknown, and changes
+    nothing without approval.

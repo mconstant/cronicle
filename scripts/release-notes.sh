@@ -11,6 +11,17 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
 fi
 
 cat <<NOTES
+## Durable state by default
+
+Cronicle now saves every approved change without being asked. It keeps a
+best-effort digital twin of your world (things, places, values), your will
+(campaigns with their why and themes, telos, commitments) and your history
+(time and a calendar chronicle of what you did). Equipment has one record
+and one place, so bags and pockets nest without duplicates. Withdrawn
+commitments stay closed, and unknown time stays unknown. `cronicle notes
+check` and `cronicle notes migrate` verify and safely migrate existing notes.
+[Notes format]($source_url/docs/notes-format.md)
+
 ## Campaigns that last, in ChatGPT and Claude
 
 Connect the Basic Memory Cloud plugin and Cronicle's chat mode keeps its
