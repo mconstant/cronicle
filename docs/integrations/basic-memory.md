@@ -144,10 +144,28 @@ you can also run it locally on the same files. Cronicle's own data is the
 can import.
 
 Images are a limit to know about. Basic Memory's docs describe Markdown
-notes and don't say whether the cloud stores image files, so keep
-generated images in your local folder, or in a Google Drive or iCloud
-folder such as `Cronicle/artifacts/<campaign>/`. Paste the share link
-into the artifact note's "Where the file is" section.
+notes and don't say whether the cloud stores image files, so Cronicle keeps
+images elsewhere and links them from artifact notes.
+
+## Keep generated images in Google Drive
+
+ChatGPT's Google Drive plugin can save an image it generated straight to
+your Drive. The maintainer saved a full-resolution concept board this way
+on 2026-11-29.
+
+1. In ChatGPT, open **Plugins**, connect **Google Drive**, and sign in.
+2. On Google's permission screen, prefer **"See, edit, create, and delete
+   only the specific Google Drive files you use with this app."** ChatGPT
+   can then create its own files and folders but can't read the rest of
+   your Drive. Choose broader access only if you also want ChatGPT to read
+   existing files.
+3. When Cronicle makes or mentions an image, say "Save it to my Drive."
+   Cronicle saves it under `Cronicle/artifacts/<campaign>/` and adds the
+   link to the artifact note.
+
+Images and other files can still go out of date. If a board shows an
+older budget, the artifact note records the current figure. The notes
+and the ledger are the source of truth, not the picture.
 
 ## Privacy
 
