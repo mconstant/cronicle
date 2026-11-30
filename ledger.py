@@ -588,6 +588,31 @@ def stock(db, data):
     return save(db, "stock", key, resource)
 
 
+def chronicle(db, day):
+    """Calendar-ready entries for work done on a UTC day; plans and estimates never appear."""
+    start = datetime.combine(date.fromisoformat(day), datetime.min.time(), tzinfo=timezone.utc)
+    end = start + timedelta(days=1)
+    entries = []
+    for row in measured_intervals():
+        begin, finish = (datetime.strptime(row[k], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc) for k in ("start", "end"))
+        if begin < end and finish > start:
+            title = " · ".join(row["tags"]) or "Recorded time"
+            entries.append({"id": row["id"], "title": f"✓ {title}", "all_day": False, "start": row["start"],
+                            "end": row["end"], "date": day, "source": "measured",
+                            "description": f"Recorded by Timewarrior.\ncronicle:{row['id']}"})
+    for row in records(db, "time-entry"):
+        if row.get("date") != day or "estimated" in (row["start_source"], row["end_source"]):
+            continue
+        title = row.get("note") or "Work"
+        known = trackable(row)
+        minutes = f" · {row['minutes']} min ({row['end_source']})" if row.get("minutes") is not None else ""
+        entries.append({"id": row["id"], "title": f"✓ {title}" + ("" if known else " (time unknown)"), "all_day": not known,
+                        "start": row.get("start") if known else None, "end": row.get("end") if known else None,
+                        "date": day, "source": row["end_source"],
+                        "description": f"{title}{minutes}.\ncronicle:{row['id']}"})
+    return sorted(entries, key=lambda entry: (entry["all_day"], entry["start"] or "", entry["id"]))
+
+
 def report(db, args):
     kind = args.kind
     if kind == "readiness":
@@ -599,6 +624,8 @@ def report(db, args):
                        for row in records(db, "stock-event")), key=lambda row: row["recorded_at"])
     if kind == "daily":
         return daily_report(db, args.day)
+    if kind == "chronicle":
+        return chronicle(db, args.day or datetime.now(timezone.utc).date().isoformat())
     if kind == "work":
         return records(db, "work")
     if kind == "commitments":
@@ -922,7 +949,7 @@ def main():
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
     reports = commands.add_parser("report")
-    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily work commitments readiness stock stock-events".split())
+    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events".split())
     reports.add_argument("--release")
     reports.add_argument("--format", choices=["json", "text"], default="json")
     reports.add_argument("--day", help="UTC date for report daily (YYYY-MM-DD)")
@@ -950,8 +977,8 @@ def main():
             db.commit()
             print(json.dumps(result))
         elif args.command == "report":
-            require(args.kind == "daily" or (args.day is None and args.format == "json"),
-                    "--day and text rendering are available for report daily.")
+            require(args.kind == "daily" or (args.format == "json" and (args.day is None or args.kind == "chronicle")),
+                    "--day works with report daily and report chronicle; text rendering with report daily.")
             result = report(db, args)
             if args.format == "text":
                 render_daily(result)

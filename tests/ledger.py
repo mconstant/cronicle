@@ -457,6 +457,32 @@ class LedgerTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_cli("import", "-", env=self.fresh_store(), input=f"{FENCE}\n{json.dumps(bad)}\n```\n")
 
+    def test_chronicle_entries_are_done_work_only(self):
+        self.timew("track", "2099-01-03T10:00:00Z", "to", "2099-01-03T10:45:00Z", "studio", "Synthetic soldering")
+        gig = self.put("task-upsert", title="Synthetic planned gig", due="2099-01-03")
+        self.put("task-meta", id=gig["uuid"], commitment={"state": "accepted"})
+        entries = {"id": "unknown-1", "date": "2099-01-03", "start_source": "unknown", "end_source": "reported",
+                   "note": "Synthetic shelf install"}
+        estimate = {"id": "estimate-1", "date": "2099-01-03", "start": "2099-01-03T12:00:00Z",
+                    "end": "2099-01-03T13:00:00Z", "start_source": "estimated", "end_source": "estimated"}
+        payload = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
+                   "intervals": [entries, estimate],
+                   "manifest": {"counts": {"intervals": 2}, "ids": {"intervals": ["unknown-1", "estimate-1"]}}}
+        self.run_cli("import", "-", input=f"{FENCE}\n{json.dumps(payload)}\n```\n")
+        first = json.loads(self.run_cli("report", "chronicle", "--day", "2099-01-03"))
+        self.assertEqual(first, json.loads(self.run_cli("report", "chronicle", "--day", "2099-01-03")))
+        self.assertEqual(len(first), 2)
+        timed, untimed = sorted(first, key=lambda entry: entry["all_day"])
+        self.assertEqual((timed["all_day"], timed["start"], timed["end"]), (False, "20990103T100000Z", "20990103T104500Z"))
+        self.assertEqual(set(timed["title"].removeprefix("✓ ").split(" · ")), {"studio", "Synthetic soldering"})
+        self.assertEqual(untimed["title"], "✓ Synthetic shelf install (time unknown)")
+        self.assertTrue(untimed["all_day"])
+        for entry in first:
+            self.assertTrue(entry["title"].startswith("✓"))
+            self.assertTrue(entry["description"].endswith(f"cronicle:{entry['id']}"))
+            self.assertNotIn("planned gig", entry["title"])
+        self.assertEqual(json.loads(self.run_cli("report", "chronicle", "--day", "2099-01-04")), [])
+
     def test_active_description_cannot_plant_a_second_block(self):
         forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
                   "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}
