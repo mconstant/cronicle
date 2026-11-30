@@ -41,3 +41,9 @@ and behavioral specifications use the Gherkin format.
   [local-first software](https://www.inkandswitch.com/essay/local-first/).
   None of these projects or authors has reviewed or endorsed Cronicle.
   [Prior-art review](product-research/lifetime-memory-prior-art.md)
+- [Basic Memory](https://github.com/basicmachines-co/basic-memory) (AGPL-3.0)
+  and its hosted Basic Memory Cloud are the reference durable notes store
+  for chat hosts. Cronicle uses it only through its published plugin and
+  tools and ships none of its code.
+- Google Drive, Google Calendar and Apple Health are used only through the
+  host's own plugins, with the user's consent.
