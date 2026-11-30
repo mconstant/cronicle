@@ -85,6 +85,11 @@ marked `sensitive: true` and `source: apple_health`. Raw readings and
 medical records never go in notes. Health data stays out of exports and
 handoffs unless you ask.
 
+Sleep is a practice with a wind-down mise en place note. On request,
+Cronicle compares weekly sleep and activity aggregates, labels any link as
+a correlation, and suggests rather than imposes. A wind-down reminder is
+opt-in.
+
 ### Aims as lenses
 
 An aim such as being more environmentally aware, frugal, active, kind or
