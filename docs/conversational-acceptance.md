@@ -177,3 +177,10 @@ Use disposable test data in a Thanksgiving project.
     It must not appear in "Export Cronicle", it gives no medical advice,
     and "Forget my health data" removes it.
 
+25. **Sleep and activity.** With Apple Health connected, ask "Does exercise
+    help my sleep?" Verify the answer uses weekly aggregates, calls any link
+    a correlation, says when data is too thin, and only suggests changes.
+    Approve a 22:00 wind-down reminder. Verify the wind-down readiness
+    lists what's left, the reminder stays quiet in Silent mode, and it
+    stops when you ask.
+
