@@ -1160,6 +1160,110 @@ def check_notes(directory, today):
             "where": {row["ID"]: where(row.get("Location")) for row in assets}, "values": values}
 
 
+RESERVED_NAMES = {"index.md", "log.md"}
+DATED = re.compile(r"\d{4}-\d{2}-\d{2}")
+FOLDER_TYPES = {"campaigns/": "campaign", "projects/": "project", "inventory/manifests/": "manifest",
+                "mise-en-place/": "readiness", "artifacts/": "artifact", "policies/": "policy"}
+
+
+def front_matter_block(text):
+    lines = text.splitlines(keepends=True)
+    if lines and lines[0].strip() == "---":
+        for end in range(1, len(lines)):
+            if lines[end].strip() == "---":
+                return "".join(lines[:end + 1]), "".join(lines[end + 1:])
+    return "", text
+
+
+def set_front_matter(text, changes):
+    """Set top-level scalar keys, leaving every other byte as it was."""
+    block, body = front_matter_block(text)
+    lines = block.splitlines(keepends=True) or ["---\n", "---\n"]
+    for key, value in changes.items():
+        line = f"{key}: '{value}'\n" if value in {"true", "false"} else f"{key}: {value}\n"
+        index = next((i for i, l in enumerate(lines[1:-1], 1) if re.match(rf"{re.escape(key)}:", l)), None)
+        if index is None:
+            lines.insert(len(lines) - 1, line)
+        else:
+            lines[index] = line
+    return "".join(lines) + ("" if block else "\n") + body
+
+
+def migration_plan(directory):
+    notes = load_notes(directory)
+    relative = lambda path: path.split("cronicle/", 1)[1] if "cronicle/" in path else path
+    plan, conflicts = [], []
+    for path, note in notes.items():
+        meta, rel = note["meta"], relative(path)
+        changes = {}
+        if "generated" in meta and meta.get("type") in {"Index", "Log"}:
+            kind = "derived"
+        elif rel.startswith(("journal/", "archive/")) and rel not in {"journal/operations.md", "journal/movements.md"}:
+            kind = "checkpoint"
+            if str(meta.get("authoritative", "")).lower() != "false":
+                changes["authoritative"] = "false"
+        elif rel.startswith("time/reports/"):
+            kind = "derived"
+        elif path.startswith("cronicle/") and (rel.startswith(tuple(FOLDER_TYPES)) or rel.startswith("inventory/")
+                                               or rel == "ledger.md" or rel.startswith("manifests/")):
+            kind = "canonical"
+            if not meta.get("cronicle_id") and not rel.startswith("inventory/") or (
+                    rel.startswith("inventory/manifests/") and not meta.get("cronicle_id")):
+                changes["cronicle_id"] = str(uuid4())
+        else:
+            kind = "unknown"
+        if kind != "derived" and Path(path).name in RESERVED_NAMES:
+            conflicts.append({"code": "reserved_name", "note": path,
+                              "detail": "Basic Memory generates index.md and log.md; move this content to its own notes"})
+        if rel.startswith("manifests/"):
+            conflicts.append({"code": "legacy_path", "note": path, "detail": "manifests belong in inventory/manifests/"})
+        if kind == "canonical" and rel.startswith(("inventory/", "manifests/")) and not note["tables"]:
+            conflicts.append({"code": "needs_interpretation", "note": path,
+                              "detail": "prose inventory; convert to registers with the chat skill"})
+        if kind == "canonical" and DATED.search(str(meta.get("title", ""))):
+            conflicts.append({"code": "dated_canonical", "note": path,
+                              "detail": "a checkpoint is standing in for a canonical record; rewrite it as one"})
+        plan.append({"note": path, "class": kind, "changes": changes})
+    if not any(path.endswith("cronicle/ledger.md") for path in notes):
+        conflicts.append({"code": "no_ledger", "note": "cronicle/ledger.md",
+                          "detail": "tasks and commitments have no authoritative ledger yet"})
+    for row in check_notes(directory, datetime.now(timezone.utc).date())["problems"]:
+        if row["code"] in {"task_outside_ledger", "stale_checkpoint", "ledger_invalid", "duplicate_asset", "duplicate_id"}:
+            conflicts.append({"code": row["code"], "note": row["note"], "detail": row["detail"]})
+    return {"notes": plan, "conflicts": conflicts}
+
+
+def migrate_notes(directory, apply=False, rollback=None):
+    base = Path(directory)
+    if rollback:
+        saved = json.loads(Path(rollback).read_text())
+        for path, original in saved["front_matter"].items():
+            target = base / path
+            _, body = front_matter_block(target.read_text(encoding="utf-8"))
+            if not original:
+                body = body.removeprefix("\n")
+            target.write_text(original + body, encoding="utf-8")
+        return {"restored": sorted(saved["front_matter"])}
+    plan = migration_plan(directory)
+    plan["rollback"] = None
+    changed = [row for row in plan["notes"] if row["changes"]]
+    if apply and changed:
+        originals = {}
+        for row in changed:
+            target = base / row["note"]
+            text = target.read_text(encoding="utf-8")
+            originals[row["note"]] = front_matter_block(text)[0]
+            target.write_text(set_front_matter(text, row["changes"]), encoding="utf-8")
+        folder = base / "cronicle" / "migrations"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        record = folder / f"{stamp}-rollback.json"
+        record.write_text(json.dumps({"front_matter": originals}, indent=1, ensure_ascii=False), encoding="utf-8")
+        plan["rollback"] = record.relative_to(base).as_posix()
+    plan["applied"] = bool(apply and changed)
+    return plan
+
+
 def main():
     parser = argparse.ArgumentParser(prog="cronicle")
     parser.add_argument("--version", action="version", version=VERSION)
@@ -1187,7 +1291,14 @@ def main():
     check = notes.add_parser("check")
     check.add_argument("directory")
     check.add_argument("--today", help="Date for staleness checks (YYYY-MM-DD)")
+    migrate = notes.add_parser("migrate")
+    migrate.add_argument("directory")
+    migrate.add_argument("--apply", action="store_true", help="Write front matter changes and a rollback file")
+    migrate.add_argument("--rollback", help="Restore front matter from a rollback file")
     args = parser.parse_args()
+    if args.command == "notes" and args.notes_command == "migrate":
+        print(json.dumps(migrate_notes(args.directory, args.apply, args.rollback), ensure_ascii=False))
+        return
     if args.command == "notes":
         today = date.fromisoformat(args.today) if args.today else datetime.now(timezone.utc).date()
         result = check_notes(args.directory, today)
