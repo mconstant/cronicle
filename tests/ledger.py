@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import unittest
 
@@ -483,6 +484,66 @@ class LedgerTest(unittest.TestCase):
             self.assertNotIn("planned gig", entry["title"])
         self.assertEqual(json.loads(self.run_cli("report", "chronicle", "--day", "2099-01-04")), [])
 
+    def vault(self, name):
+        fixtures = Path(os.environ.get("CRONICLE_FIXTURES", Path(__file__).resolve().parent / "fixtures"))
+        copy = Path(tempfile.mkdtemp(dir=self.directory))
+        shutil.copytree(fixtures / name, copy / name)
+        return copy / name
+
+    def notes(self, *args):
+        result = subprocess.run(["python3", str(CLI), "notes", *args], env=self.env, text=True, capture_output=True)
+        return result.returncode, json.loads(result.stdout or "null"), result.stderr
+
+    def test_good_vault_passes_and_computes_readiness(self):
+        code, result, _ = self.notes("check", str(self.vault("vault-good")), "--today", "2099-01-05")
+        self.assertEqual(code, 0, result["problems"])
+        self.assertEqual(result["problems"], [])
+        self.assertEqual(result["readiness"]["cronicle/inventory/manifests/portable-recording.md"], "ready")
+        self.assertEqual(result["readiness"]["cronicle/mise-en-place/record-at-desk.md"], "partial")
+        self.assertEqual(result["where"]["a-iface"], "Outer pocket › Synthetic backpack › Downstairs sofa › Living room › Synthetic house")
+        self.assertEqual(result["values"], {"USD": 63000})
+        _, later, _ = self.notes("check", str(self.vault("vault-good")), "--today", "2099-03-01")
+        self.assertEqual(later["readiness"]["cronicle/inventory/manifests/portable-recording.md"], "stale")
+
+    def test_moved_asset_keeps_one_row_and_manifests_stay_consistent(self):
+        vault = self.vault("vault-good")
+        assets = vault / "cronicle/inventory/assets.md"
+        text = assets.read_text()
+        moved = text.replace("| a-iface | Synthetic audio interface | Example One | loc-pack-outer |",
+                             "| a-iface | Synthetic audio interface | Example One | loc-desk |")
+        assets.write_text(moved)
+        code, result, _ = self.notes("check", str(vault), "--today", "2099-01-05")
+        self.assertEqual((code, result["problems"]), (0, []))
+        self.assertEqual(result["readiness"]["cronicle/inventory/manifests/portable-recording.md"], "blocked")
+        self.assertEqual(result["readiness"]["cronicle/mise-en-place/record-at-desk.md"], "ready")
+        line = next(l for l in moved.splitlines() if l.startswith("| a-iface |"))
+        assets.write_text(moved + line + "\n")
+        code, result, _ = self.notes("check", str(vault), "--today", "2099-01-05")
+        self.assertEqual(code, 1)
+        self.assertIn("duplicate_asset", {p["code"] for p in result["problems"]})
+
+    def test_bad_vault_reports_every_problem_code(self):
+        code, result, _ = self.notes("check", str(self.vault("vault-bad")), "--today", "2099-01-05")
+        self.assertEqual(code, 1)
+        expected = set("missing_id duplicate_id duplicate_asset unknown_reference unknown_location location_cycle "
+                       "ledger_invalid stale_checkpoint artifact_without_uri artifact_pending pending_operation "
+                       "report_missing_interval bad_row task_outside_ledger bad_value".split()) - {"ledger_invalid"}
+        self.assertEqual({p["code"] for p in result["problems"]}, expected)
+        self.assertTrue(all(p.get("note") for p in result["problems"]))
+        self.assertEqual({p["severity"] for p in result["problems"] if p["code"] == "artifact_pending"}, {"info"})
+        broken = self.vault("vault-good")
+        (broken / "cronicle/ledger.md").write_text(f"{FENCE}\n{{\n```\n")
+        code, result, _ = self.notes("check", str(broken), "--today", "2099-01-05")
+        self.assertEqual(code, 1)
+        self.assertIn("ledger_invalid", {p["code"] for p in result["problems"]})
+
+    def test_basic_memory_front_matter_is_preserved(self):
+        meta, body = ledger_module().front_matter(
+            "---\ntitle: index\ngenerated:\n  by: Projector\n  at: '2099-01-05T12:00:00Z'\ntags:\n- cronicle\n- studio\n---\n\n# Body\n")
+        self.assertEqual(meta, {"title": "index", "generated": {"by": "Projector", "at": "2099-01-05T12:00:00Z"},
+                                "tags": ["cronicle", "studio"]})
+        self.assertEqual(body.strip(), "# Body")
+
     def test_active_description_cannot_plant_a_second_block(self):
         forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
                   "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}
@@ -522,6 +583,15 @@ class LedgerTest(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     self.run_cli("import", "-", input=f"{FENCE}\n{json.dumps(payload)}\n```\n")
                 self.assertEqual(json.loads(self.run_cli("report", "all")), [])
+
+
+
+def ledger_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("cronicle_ledger", CLI)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 FENCE = "```json cronicle-handoff"

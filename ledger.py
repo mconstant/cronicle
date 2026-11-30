@@ -938,6 +938,222 @@ def import_handoff(db, text):
     return receipt
 
 
+CANONICAL_FOLDERS = ("campaigns/", "projects/", "inventory/manifests/", "mise-en-place/", "artifacts/", "policies/")
+HISTORY_FOLDERS = ("journal/", "archive/", "migrations/")
+
+
+def scalar(value):
+    value = value.strip()
+    return value[1:-1] if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"" else value
+
+
+def front_matter(text):
+    """Parse the YAML subset Basic Memory and Cronicle write: scalars, lists and nested maps."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---" or "---" not in [l.strip() for l in lines[1:]]:
+        return {}, text
+    end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    root, stack = {}, [(-1, None)]
+    for raw in lines[1:end]:
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip())
+        line = raw.strip()
+        while len(stack) > 1 and indent <= stack[-1][0] and not (line.startswith("- ") and indent == stack[-1][0]):
+            stack.pop()
+        parent = stack[-1][1] if stack[-1][1] is not None else root
+        if line.startswith("- "):
+            if isinstance(parent, list):
+                parent.append(scalar(line[2:]))
+            continue
+        key, _, value = line.partition(":")
+        target = parent if isinstance(parent, dict) else root
+        if value.strip():
+            target[key.strip()] = scalar(value)
+        else:
+            following = next((l for l in lines[lines.index(raw) + 1:end] if l.strip()), "")
+            child = [] if following.strip().startswith("- ") else {}
+            target[key.strip()] = child
+            stack.append((indent, child))
+    return root, "\n".join(lines[end + 1:])
+
+
+def tables(body, offset=0):
+    found, current = [], None
+    for number, line in enumerate(body.splitlines(), 1 + offset):
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            current = None
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if current is None:
+            current = {"headers": cells, "rows": [], "line": number, "bad": []}
+            found.append(current)
+        elif all(set(cell) <= set("-: ") and cell for cell in cells):
+            continue
+        elif len(cells) != len(current["headers"]):
+            current["bad"].append(number)
+        else:
+            current["rows"].append(dict(zip(current["headers"], cells)) | {"_line": number})
+    return found
+
+
+def load_notes(directory):
+    notes = {}
+    base = Path(directory)
+    for path in sorted(base.rglob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        meta, body = front_matter(text)
+        offset = len(text.splitlines()) - len(body.splitlines())
+        notes[path.relative_to(base).as_posix()] = {"meta": meta, "body": body, "text": text,
+                                                    "tables": tables(body, offset)}
+    return notes
+
+
+def register(notes, name):
+    note = next((n for path, n in notes.items() if path.endswith(f"cronicle/inventory/{name}.md")), None)
+    return [row for table in note["tables"] for row in table["rows"]] if note else []
+
+
+def check_notes(directory, today):
+    notes = load_notes(directory)
+    problems = []
+    problem = lambda code, note, detail, severity="error": problems.append(
+        {"code": code, "note": note, "detail": detail, "severity": severity})
+    relative = lambda path: path.split("cronicle/", 1)[1] if "cronicle/" in path else path
+    ledger_path = next((path for path in notes if path.endswith("cronicle/ledger.md")), None)
+    ledger = None
+    if ledger_path:
+        try:
+            ledger = parse_handoff(notes[ledger_path]["text"])
+        except (ValueError, KeyError, TypeError) as exc:
+            problem("ledger_invalid", ledger_path, str(exc))
+    task_ids = {row["uuid"] for row in ledger["tasks"]} if ledger else set()
+    interval_ids = {row["id"] for row in ledger["intervals"]} if ledger else set()
+    closed = {row["id"] for row in (ledger["records"] if ledger else []) if row["kind"] == "task"
+              and row["data"].get("commitment", {}).get("state") in {"withdrawn", "declined", "fulfilled"}}
+
+    seen = {}
+    for path, note in notes.items():
+        meta, rel = note["meta"], relative(path)
+        if "generated" in meta and meta.get("type") in {"Index", "Log"}:
+            continue
+        for table in note["tables"]:
+            for line in table["bad"]:
+                problem("bad_row", path, f"line {line} has a different number of cells than its header")
+        if rel.startswith(CANONICAL_FOLDERS) and not meta.get("cronicle_id"):
+            problem("missing_id", path, "canonical note has no cronicle_id")
+        if meta.get("cronicle_id"):
+            if meta["cronicle_id"] in seen:
+                problem("duplicate_id", path, f"cronicle_id also used by {seen[meta['cronicle_id']]}")
+            seen.setdefault(meta["cronicle_id"], path)
+        if path != ledger_path:
+            for found in re.findall(r"\[task\]\s+([0-9a-fA-F-]{36})", note["body"]):
+                if found.lower() not in task_ids:
+                    problem("task_outside_ledger", path, f"task {found} is not in the ledger")
+        if rel.startswith(HISTORY_FOLDERS) and str(meta.get("authoritative", "")).lower() != "false":
+            for line in note["body"].splitlines():
+                if any(key in line.lower() for key in closed) and re.search(r"\b(accepted|tentative)\b", line, re.I):
+                    problem("stale_checkpoint", path, "names a closed commitment as open; mark it authoritative: false")
+        if rel.startswith("artifacts/"):
+            if meta.get("status") == "uploaded" and not meta.get("uri"):
+                problem("artifact_without_uri", path, "uploaded artifact has no uri")
+            if meta.get("status") in {"pending", "failed"}:
+                problem("artifact_pending", path, f"upload {meta['status']}", "info")
+        if rel.startswith("time/reports/"):
+            for key in meta.get("intervals", []) or []:
+                if key not in interval_ids:
+                    problem("report_missing_interval", path, f"interval {key} is not in the ledger")
+        if rel == "journal/operations.md":
+            states = {}
+            for op, state in re.findall(r"^- (\S+) (pending|done)\b", note["body"], re.M):
+                states[op] = state
+            for op, state in states.items():
+                if state == "pending":
+                    problem("pending_operation", path, f"{op} started but never finished; finish or roll it back")
+
+    locations = {row["ID"]: row for row in register(notes, "locations")}
+    location_ids = [row["ID"] for row in register(notes, "locations")]
+    for key in {k for k in location_ids if location_ids.count(k) > 1}:
+        problem("duplicate_id", "cronicle/inventory/locations.md", f"location {key} is listed twice")
+    for key, row in locations.items():
+        chain, current = [], key
+        while current:
+            if current in chain:
+                problem("location_cycle", "cronicle/inventory/locations.md", f"{key} is inside itself via {' › '.join(chain)}")
+                break
+            chain.append(current)
+            current = locations.get(current, {}).get("Parent", "")
+            if current and current not in locations:
+                problem("unknown_location", "cronicle/inventory/locations.md", f"{key} has unknown parent {current}")
+                break
+
+    def inside(place, container):
+        chain = set()
+        while place and place not in chain:
+            if place == container:
+                return True
+            chain.add(place)
+            place = locations.get(place, {}).get("Parent", "")
+        return False
+
+    def where(place):
+        names, chain = [], set()
+        while place and place in locations and place not in chain:
+            chain.add(place)
+            names.append(locations[place]["Name"])
+            place = locations[place].get("Parent", "")
+        return " › ".join(names) or "unknown"
+
+    assets, supplies = register(notes, "assets"), register(notes, "supplies")
+    asset_ids = [row["ID"] for row in assets]
+    for key in {k for k in asset_ids if asset_ids.count(k) > 1}:
+        problem("duplicate_asset", "cronicle/inventory/assets.md", f"{key} is listed {asset_ids.count(key)} times")
+    values = {}
+    for row in assets:
+        if row.get("Location") not in ("", "unknown") and row["Location"] not in locations:
+            problem("unknown_location", "cronicle/inventory/assets.md", f"{row['ID']} is at unknown {row['Location']}")
+        if row.get("Value"):
+            match = re.fullmatch(r"(\d+(?:\.\d{1,2})?) ([A-Z]{3})", row["Value"])
+            if not match:
+                problem("bad_value", "cronicle/inventory/assets.md", f"{row['ID']} value {row['Value']!r} is not '<amount> <CUR>'")
+            else:
+                values[match[2]] = values.get(match[2], 0) + int(Decimal(match[1]) * 100)
+    items = {row["ID"]: row for row in assets + supplies}
+
+    readiness = {}
+    for path, note in notes.items():
+        rel = relative(path)
+        if not rel.startswith(("inventory/manifests/", "mise-en-place/")):
+            continue
+        stale_after = int(note["meta"].get("stale_after_days", 30))
+        blocked = unknown = unmet = False
+        oldest = None
+        for table in note["tables"]:
+            for need in table["rows"]:
+                item = items.get(need.get("Need"))
+                if item is None:
+                    problem("unknown_reference", path, f"needs unknown item {need.get('Need')}")
+                    unknown = True
+                    continue
+                if not item.get("Observed") or item.get("Location") in ("", "unknown"):
+                    unknown = True
+                    continue
+                observed = date.fromisoformat(item["Observed"])
+                oldest = observed if oldest is None or observed < oldest else oldest
+                enough = "Qty" not in item or Decimal(item["Qty"] or 0) >= Decimal(need.get("Qty") or 1)
+                met = enough and (not need.get("At") or inside(item["Location"], need["At"]))
+                if not met:
+                    unmet = True
+                    blocked = blocked or need.get("Blocking", "").lower() == "yes"
+        state = ("blocked" if blocked else "unknown" if unknown else "partial" if unmet
+                 else "stale" if oldest and (today - oldest).days > stale_after else "ready")
+        readiness[path] = state
+    errors = [p for p in problems if p["severity"] == "error"]
+    return {"ok": not errors, "problems": problems, "readiness": readiness,
+            "where": {row["ID"]: where(row.get("Location")) for row in assets}, "values": values}
+
+
 def main():
     parser = argparse.ArgumentParser(prog="cronicle")
     parser.add_argument("--version", action="version", version=VERSION)
@@ -961,7 +1177,16 @@ def main():
     output.add_argument("--release")
     commands.add_parser("export").add_argument("--host", default="cronicle")
     commands.add_parser("import").add_argument("path", help="Handoff Markdown file, or - for stdin")
+    notes = commands.add_parser("notes").add_subparsers(dest="notes_command", required=True)
+    check = notes.add_parser("check")
+    check.add_argument("directory")
+    check.add_argument("--today", help="Date for staleness checks (YYYY-MM-DD)")
     args = parser.parse_args()
+    if args.command == "notes":
+        today = date.fromisoformat(args.today) if args.today else datetime.now(timezone.utc).date()
+        result = check_notes(args.directory, today)
+        print(json.dumps(result, ensure_ascii=False))
+        sys.exit(0 if result["ok"] else 1)
     path = Path(os.environ.get("CRONICLE_DATA", Path.home())) / ".cronicle.sqlite3"
     if args.command == "status":
         print(json.dumps(executable_status(path)))
