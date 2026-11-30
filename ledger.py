@@ -3,6 +3,7 @@ import argparse
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -683,15 +684,36 @@ def handoff(db, release):
 
 
 HANDOFF_FENCE = "```json cronicle-handoff"
-KNOWN_KINDS = set("task observation activity reminder work readiness stock stock-event".split())
+KNOWN_KINDS = set("task observation activity reminder work readiness stock stock-event time-entry".split())
+TIME_SOURCES = {"measured", "reported", "estimated", "unknown"}
 VOLATILE_TASK_FIELDS = ("id", "urgency", "modified")
 
 
-def manifest(tasks, rows):
+def manifest(tasks, rows, intervals=()):
     ids = {"tasks": [row["uuid"] for row in tasks]}
     for row in rows:
         ids.setdefault(row["kind"], []).append(row["id"])
+    if intervals:
+        ids["intervals"] = [row["id"] for row in intervals]
     return {"counts": {kind: len(values) for kind, values in ids.items()}, "ids": ids}
+
+
+def tw_time(value):
+    """Normalize ISO or Timewarrior timestamps to Timewarrior's UTC form."""
+    if re.fullmatch(r"\d{8}T\d{6}Z", value):
+        return value
+    return moment(value.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def interval_id(start, end, tags):
+    key = "|".join([tw_time(start), tw_time(end), ",".join(sorted(tags))])
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def measured_intervals():
+    return [{"id": interval_id(row["start"], row["end"], row.get("tags", [])), "start": row["start"],
+             "end": row["end"], "tags": row.get("tags", []), "start_source": "measured", "end_source": "measured"}
+            for row in time_intervals() if row.get("end")]
 
 
 def export_handoff(db, host):
@@ -701,10 +723,11 @@ def export_handoff(db, host):
     now = datetime.now(timezone.utc)
     start = datetime.combine(now.date(), datetime.min.time(), tzinfo=timezone.utc)
     host = " ".join(host.split())
+    intervals = measured_intervals()
     payload = {"format": "cronicle-handoff", "schema_version": 1, "exported_at": now.isoformat(),
                "source": {"tier": "executable", "host": host, "version": VERSION},
-               "tasks": tasks, "records": rows, "manifest": manifest(tasks, rows),
-               "not_included": ["timewarrior_intervals"]}
+               "tasks": tasks, "records": rows, "intervals": intervals,
+               "manifest": manifest(tasks, rows, intervals), "not_included": ["open_timewarrior_interval"]}
     print(f"# Cronicle handoff\n\n- Exported: {payload['exported_at']} from {host} (executable {VERSION})")
     commitments = open_commitments(db, start, start + timedelta(days=1))
     print(f"- Open commitments: {len(commitments)}")
@@ -720,7 +743,7 @@ def export_handoff(db, host):
     active = [" ".join(row["description"].split()) for row in tasks if row.get("start") and row["status"] == "pending"]
     print(f"- Active: {', '.join(active) or 'none'}")
     print("- Counts: " + ", ".join(f"{k} {v}" for k, v in payload["manifest"]["counts"].items()))
-    print("- Not included: timewarrior_intervals\n\nThe JSON block below is authoritative.\n")
+    print("- Not included: a running timer (stop it to include it)\n\nThe JSON block below is authoritative.\n")
     print(f"{HANDOFF_FENCE}\n{json.dumps(payload, indent=1, ensure_ascii=False)}\n```")
 
 
@@ -737,9 +760,28 @@ def check_record(row, tasks):
                 and type(data["total"]) is int and type(data["completed"]) is int, f"Work record {row['id']} is incomplete.")
     elif kind == "readiness":
         readiness_status(data)
+    elif kind == "time-entry":
+        check_interval(data)
     elif kind == "observation":
         require(data.keys() >= set("id title status priority frequency source category verification version".split())
                 and data["priority"] in {"high", "medium", "low"}, f"Observation {row['id']} is incomplete.")
+
+
+def check_interval(row):
+    require(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"].strip(), "Each interval needs an id.")
+    require(row.get("start_source") in TIME_SOURCES and row.get("end_source") in TIME_SOURCES,
+            f"Interval {row['id']} needs start_source and end_source: measured, reported, estimated or unknown.")
+    for name in ("start", "end"):
+        if row.get(name) is not None:
+            tw_time(row[name])
+    require(row.get("minutes") is None or (type(row["minutes"]) is int and row["minutes"] >= 0),
+            f"Interval {row['id']} minutes must be a nonnegative integer.")
+    require(row.get("date") is None or re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["date"]), f"Interval {row['id']} date must be YYYY-MM-DD.")
+    require(isinstance(row.get("tags", []), list), f"Interval {row['id']} tags must be a list.")
+
+
+def trackable(row):
+    return bool(row.get("start") and row.get("end")) and not {row["start_source"], row["end_source"]} & {"estimated", "unknown"}
 
 
 def parse_handoff(text):
@@ -766,10 +808,14 @@ def parse_handoff(text):
             row["id"] = str(UUID(row["id"]))
             row["data"]["id"] = str(UUID(str(row["data"].get("id"))))
         check_record(row, {task["uuid"]: task for task in tasks})
+    intervals = payload.setdefault("intervals", [])
+    require(isinstance(intervals, list), "Expected an intervals array.")
+    for row in intervals:
+        check_interval(row)
     given = payload.get("manifest")
     require(isinstance(given, dict) and isinstance(given.get("ids"), dict) and isinstance(given.get("counts"), dict),
             "The handoff needs a manifest with counts and ids.")
-    expected = manifest(tasks, rows)
+    expected = manifest(tasks, rows, intervals)
     normalize = lambda kind, key: str(UUID(key)) if kind in {"tasks", "task"} else key
     ids = {kind: [normalize(kind, key) for key in keys] for kind, keys in given["ids"].items() if keys}
     counts = {kind: n for kind, n in given["counts"].items() if n}
@@ -829,6 +875,25 @@ def import_handoff(db, text):
             count("unchanged", row["kind"])
         else:
             receipt["conflicts"].append({"kind": row["kind"], "id": row["id"], "reason": "differs_from_local"})
+    measured = {row["id"] for row in measured_intervals()}
+    for row in payload["intervals"]:
+        if trackable(row):
+            # Key tracked time by its content so a chat-assigned id never duplicates it.
+            if interval_id(row["start"], row["end"], row.get("tags", [])) in measured:
+                count("unchanged", "intervals")
+                continue
+            subprocess.run(["timew", "track", tw_time(row["start"]), "to", tw_time(row["end"]), *row.get("tags", [])],
+                           check=True, capture_output=True, text=True)
+            count("inserted", "intervals")
+            continue
+        existing = db.execute("SELECT data FROM records WHERE kind='time-entry' AND id=?", (row["id"],)).fetchone()
+        if existing is None:
+            save(db, "time-entry", row["id"], row)
+            count("inserted", "intervals")
+        elif json.loads(existing[0]) == row:
+            count("unchanged", "intervals")
+        else:
+            receipt["conflicts"].append({"kind": "intervals", "id": row["id"], "reason": "differs_from_local"})
     if new_tasks:
         with tempfile.NamedTemporaryFile("w", suffix=".json") as batch:
             json.dump(new_tasks, batch)
@@ -838,6 +903,11 @@ def import_handoff(db, text):
     receipt["verified"] = all(key in present for key in payload["manifest"]["ids"]["tasks"]) and all(
         db.execute("SELECT 1 FROM records WHERE kind=? AND id=?", (row["kind"], row["id"])).fetchone()
         for row in payload["records"])
+    tracked = {row["id"] for row in measured_intervals()}
+    receipt["verified"] = receipt["verified"] and all(
+        interval_id(row["start"], row["end"], row.get("tags", [])) in tracked if trackable(row) else
+        db.execute("SELECT 1 FROM records WHERE kind='time-entry' AND id=?", (row["id"],)).fetchone()
+        for row in payload["intervals"])
     return receipt
 
 

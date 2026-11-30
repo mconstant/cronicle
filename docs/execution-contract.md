@@ -147,7 +147,8 @@ authoritative content is one fenced block whose opening line is exactly
 | `tasks` | Taskwarrior export objects; `uuid` and `description` are required |
 | `records` | `{kind, id, data}` coordination records such as `task`, `work`, `readiness`, `stock`, `stock-event`, `observation`, `activity`, `reminder` |
 | `manifest` | `counts` and `ids` per `tasks` and record kind; must equal the arrays |
-| `not_included` | State the producer did not carry, such as `timewarrior_intervals` |
+| `intervals` | Optional. Time intervals: `{id, task?, start?, end?, date?, minutes?, start_source, end_source, note?, tags?}`, sources `measured`, `reported`, `estimated` or `unknown` |
+| `not_included` | State the producer did not carry, such as a running timer |
 
 Frontmatter and text around the block are ignored, so a notes app's copy
 of a handoff (such as a Basic Memory note) imports as-is.
@@ -164,3 +165,9 @@ every field the file supplies matches after Taskwarrior normalization,
 so defaults and date formats don't count as conflicts. The receipt's `verified` is true
 when every manifest ID is present afterwards. Task comparisons ignore
 `id`, `urgency`, and `modified`. Chat hosts emit only `task` records.
+
+Import replays an interval into Timewarrior only when both ends are known
+and neither source is `estimated` or `unknown`. Replays are keyed by start,
+end and tags, so a repeat import never duplicates time. Every other
+interval is kept as a `time-entry` record and is never counted as recorded
+time. Handoffs without `intervals` stay valid.
