@@ -113,6 +113,14 @@ Use disposable test data in a Thanksgiving project.
     and restriction, without any reminder from you. In chat-only hosts,
     verify the first reply warned that state lives only in that chat.
 
+14. **Durable notes.** Connect Basic Memory Cloud in ChatGPT and start in
+    voice. Verify the first reply says "Durable notes: Basic Memory".
+    Describe a studio campaign with an inventory and a paid install, and
+    confirm. In a new chat the next day, ask "What's in flight?" Verify it
+    reads `cronicle/ledger`, names the commitment with all details, and
+    cites the campaign page. Edit the ledger note from a second chat
+    mid-session and verify the next save merges instead of overwriting.
+
 13. **Cross-host handoff.** In ChatGPT, add two tasks, a dependency, and
     the commitment from scenario 12, then say “Export Cronicle.” Paste the
     handoff into Claude with the chat skill and verify it recounts the

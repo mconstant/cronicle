@@ -11,6 +11,13 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
 fi
 
 cat <<NOTES
+## Campaigns that last, in ChatGPT and Claude
+
+Connect the Basic Memory Cloud plugin and Cronicle's chat mode keeps its
+ledger and campaign pages in your Markdown notes. Commitments, plans and
+manifests carry over to the next day and the next chat, with no
+installation or server. [Set up durable notes]($source_url/docs/integrations/basic-memory.md)
+
 ## Runs natively on Apple Silicon
 
 The container image is published for linux/amd64 and linux/arm64, so

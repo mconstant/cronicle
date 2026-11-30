@@ -23,6 +23,7 @@ const pages = [
   ["docs/acknowledgments.md", "guides/acknowledgments.html", "Acknowledgments and prior work"],
   ["docs/product-research/2026-11-29-mise-en-place-and-ambient-campaigns.md", "guides/mise-en-place-research.html", "Mise en Place research journal"],
   ["docs/product-research/neo-adlc-assessment.md", "guides/neo.html", "Neo prior-work assessment"],
+  ["docs/integrations/basic-memory.md", "guides/basic-memory.html", "Durable chat memory with Basic Memory"],
   ["docs/integrations/hermes-agent.md", "guides/hermes.html", "Cronicle in Hermes Agent"],
   ["prompts/hermes-cronicle-activation.md", "guides/hermes-activation.html", "Hermes activation prompt"],
   ["docs/execution-contract.md", "guides/contract.html", "Execution contract and handoff format"],
