@@ -1072,6 +1072,12 @@ def check_notes(directory, today):
                 if state == "pending":
                     problem("pending_operation", path, f"{op} started but never finished; finish or roll it back")
 
+    slugs = {note["meta"].get("slug") or Path(path).stem for path, note in notes.items()
+             if relative(path).startswith("campaigns/") and not "generated" in note["meta"]}
+    for row in ledger["tasks"] if ledger else []:
+        if row.get("project") and row["project"].split(".")[0] not in slugs:
+            problem("unknown_campaign", ledger_path, f"task {row['uuid']} has project {row['project']} with no campaign note")
+
     locations = {row["ID"]: row for row in register(notes, "locations")}
     location_ids = [row["ID"] for row in register(notes, "locations")]
     for key in {k for k in location_ids if location_ids.count(k) > 1}:

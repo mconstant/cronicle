@@ -37,6 +37,19 @@ Everything is under `cronicle/`:
 Basic Memory generates an `index.md` and a `log.md` in each folder. Cronicle
 reads them but never writes them.
 
+## Campaigns and projects
+
+A **campaign** is an enduring *why*: a purpose and outcome that may run for
+years, go dormant and come back. A **project** is an optional, bounded
+*what*: a deliverable with a finish line that advances one campaign. A
+task can belong straight to a campaign. Make a project only when there's
+a real deliverable inside the campaign.
+
+Both map to Taskwarrior's project hierarchy. `project:frog` is the FROG
+campaign, and `project:frog.digital-twin` is a project inside it. Each
+campaign and project note records that dotted name as `slug`, and time
+on a project rolls up to its campaign.
+
 ## Identity and links
 
 Each canonical note's front matter has a `cronicle_id`, a UUID v4 that
@@ -109,6 +122,7 @@ recovery journal, not a transaction.
 | `unknown_reference`, `unknown_location` | A need or location cites an ID that doesn't exist |
 | `location_cycle` | A place is inside itself |
 | `ledger_invalid`, `task_outside_ledger` | The ledger block is broken, or a `[task]` lives only in a note |
+| `unknown_campaign` | A task's project names a campaign that has no note |
 | `stale_checkpoint` | A journal note still calls a closed commitment open; mark it `authoritative: false` |
 | `artifact_without_uri`, `artifact_pending` | An upload claims success with no link, or is pending or failed (info) |
 | `pending_operation` | A multi-note update never finished |
