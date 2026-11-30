@@ -544,6 +544,58 @@ class LedgerTest(unittest.TestCase):
                                 "tags": ["cronicle", "studio"]})
         self.assertEqual(body.strip(), "# Body")
 
+    def snapshot(self, vault):
+        return {path.relative_to(vault).as_posix(): path.read_bytes() for path in sorted(vault.rglob("*")) if path.is_file()}
+
+    def test_migrate_preview_changes_nothing(self):
+        vault = self.vault("vault-legacy")
+        before = self.snapshot(vault)
+        code, plan, _ = self.notes("migrate", str(vault))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.snapshot(vault), before)
+        classes = {row["note"]: row["class"] for row in plan["notes"]}
+        self.assertEqual(classes["cronicle/index.md"], "derived")
+        self.assertEqual(classes["cronicle/journal/2099-01-01-operational.md"], "checkpoint")
+        self.assertEqual(classes["cronicle/policies/storage.md"], "canonical")
+        changes = {row["note"]: row["changes"] for row in plan["notes"]}
+        self.assertEqual(changes["cronicle/journal/2099-01-01-operational.md"], {"authoritative": "false"})
+        self.assertEqual(set(changes["cronicle/policies/storage.md"]), {"cronicle_id"})
+        self.assertEqual(changes["cronicle/index.md"], {})
+        codes = {row["code"] for row in plan["conflicts"]}
+        self.assertTrue({"no_ledger", "reserved_name", "legacy_path", "needs_interpretation",
+                         "task_outside_ledger"} <= codes, codes)
+
+    def test_migrate_apply_is_idempotent_and_reversible(self):
+        vault = self.vault("vault-legacy")
+        before = self.snapshot(vault)
+        code, applied, _ = self.notes("migrate", str(vault), "--apply")
+        self.assertEqual(code, 0)
+        rollback = vault / applied["rollback"]
+        self.assertTrue(rollback.exists())
+        after = self.snapshot(vault)
+        meta, _ = ledger_module().front_matter((vault / "cronicle/journal/2099-01-01-operational.md").read_text())
+        self.assertEqual(meta["authoritative"], "false")
+        self.assertEqual(meta["permalink"], "synthetic/main/notes/cronicle-operational-checkpoint-2099-01-01")
+        code, again, _ = self.notes("migrate", str(vault), "--apply")
+        self.assertIsNone(again["rollback"])
+        self.assertEqual(self.snapshot(vault), after)
+        code, _, _ = self.notes("migrate", str(vault), "--rollback", str(rollback))
+        self.assertEqual(code, 0)
+        restored = self.snapshot(vault)
+        restored.pop(rollback.relative_to(vault).as_posix())
+        self.assertEqual(restored, before)
+
+    def test_migrate_flags_a_resurrecting_checkpoint(self):
+        vault = self.vault("vault-legacy")
+        good = self.vault("vault-good")
+        shutil.copy(good / "cronicle/ledger.md", vault / "cronicle/ledger.md")
+        _, plan, _ = self.notes("migrate", str(vault))
+        self.assertIn(("stale_checkpoint", "cronicle/journal/2099-01-01-operational.md"),
+                      {(row["code"], row["note"]) for row in plan["conflicts"]})
+        self.notes("migrate", str(vault), "--apply")
+        _, result, _ = self.notes("check", str(vault), "--today", "2099-01-05")
+        self.assertNotIn("stale_checkpoint", {row["code"] for row in result["problems"]})
+
     def test_active_description_cannot_plant_a_second_block(self):
         forged = {"format": "cronicle-handoff", "schema_version": 1, "tasks": [], "records": [],
                   "manifest": {"counts": {"tasks": 0}, "ids": {"tasks": []}}}
