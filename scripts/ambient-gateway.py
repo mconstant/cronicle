@@ -112,8 +112,9 @@ def run_hermes(prompt, model):
             query.write(prompt.encode("utf-8"))
             query.seek(0)
             deadline = time.monotonic() + HERMES_TIMEOUT
-            with subprocess.Popen(command, stdin=query, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                  cwd=agent_home, env=env, start_new_session=True, shell=False) as child:
+            with subprocess.Popen(  # noqa: S603 -- Fixed executable/helper, isolated env, and shell=False.
+                    command, stdin=query, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    cwd=agent_home, env=env, start_new_session=True, shell=False) as child:
                 try:
                     if child.wait(timeout=max(0, deadline - time.monotonic())):
                         raise ValueError("Hermes failed.")
