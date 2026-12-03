@@ -32,7 +32,9 @@ The ambient gateway takes a clip after the user taps **Send for review**.
 On the Mac mini, `faster-whisper` transcribes the audio locally and Hermes
 sends the transcript to Ollama Cloud for inference. The gateway returns
 validated task proposals for explicit review. This path does not write to
-Cronicle Docker, which remains authoritative.
+Cronicle Docker. Approved proposals are saved only in the current device's
+local ledger. iPhone, Apple Watch, and Docker ledgers are separate; this
+flow does not synchronize them.
 
 Install `faster-whisper` in the gateway's dedicated Python virtual
 environment. Local transcription runs in the gateway process. The
@@ -79,7 +81,8 @@ with the full HTTPS URL ending in `/ambient` and the gateway access code.
 
 | State | Where it lives | Authority |
 | --- | --- | --- |
-| Tasks, commitments, time, readiness, stock, observations | Cronicle volume (Taskwarrior, Timewarrior, SQLite) | Authoritative |
+| Tasks, commitments, time, readiness, stock, observations | Cronicle volume (Taskwarrior, Timewarrior, SQLite) | Authoritative for the Hermes CLI path |
+| Approved mobile ambient proposals | Current iPhone or Watch local storage | Device-local; not synchronized with Docker |
 | A one-line bootstrap note | Hermes built-in memory, only with your approval | Pointer only |
 | Past conversations | Hermes session history | Evidence, not a ledger |
 | Semantic memory | None, unless you enable a provider | Optional |
