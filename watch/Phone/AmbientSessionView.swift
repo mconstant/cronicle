@@ -1,0 +1,254 @@
+import AVFoundation
+import SwiftUI
+
+struct AmbientSessionView: View {
+    let apply: ([AmbientProposal]) -> Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var capture = AmbientCapture()
+    @State private var endpoint = ""
+    @State private var token = ""
+    @State private var proposals: [AmbientProposal]?
+    @State private var sending: Task<Void, Never>?
+    @State private var error: String?
+    @State private var settingsStatus: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let proposals {
+                    AmbientReview(proposals: proposals, apply: apply)
+                } else {
+                    Form {
+                        Section {
+                            sessionControls
+                            if let error { Text(error).foregroundStyle(.secondary) }
+                        }
+                        if sending == nil && (capture.phase == .idle || capture.phase == .recorded) {
+                            settings
+                        }
+                    }
+                    .navigationTitle("Ambient helper")
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .onAppear(perform: loadCredentials)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { capture.stop() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notice in
+            if let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+               type == AVAudioSession.InterruptionType.began.rawValue, capture.phase == .listening {
+                capture.stop()
+                error = "The audio session was interrupted."
+            }
+        }
+        .onDisappear {
+            cancelProcessing()
+            capture.discard()
+        }
+    }
+
+    @ViewBuilder
+    private var sessionControls: some View {
+        if sending != nil {
+            ProgressView("Finding tasks…")
+            Button("Cancel upload", action: cancelProcessing)
+        } else {
+            switch capture.phase {
+            case .idle, .failed:
+                Label("Microphone off", systemImage: "mic.slash")
+                if case .failed(let reason) = capture.phase {
+                    Text(reason).foregroundStyle(.secondary)
+                }
+                Text("Record for up to five minutes while Cronicle is open.")
+                    .foregroundStyle(.secondary)
+                Button("Start recording", systemImage: "mic") {
+                    error = nil
+                    capture.start()
+                }
+                .disabled(scenePhase != .active)
+                .accessibilityIdentifier("ambient-start")
+            case .requestingPermission:
+                ProgressView("Opening microphone…")
+            case .listening:
+                Label("Listening…", systemImage: "waveform").foregroundStyle(.red)
+                if let startedAt = capture.startedAt {
+                    Text(startedAt, style: .timer)
+                        .monospacedDigit()
+                        .accessibilityLabel("Recording time")
+                }
+                Button("Stop recording", systemImage: "stop.circle") { capture.stop() }
+                    .accessibilityIdentifier("ambient-stop")
+                discardButton
+            case .recorded:
+                Label("Recording ready · microphone off", systemImage: "mic.slash")
+                if let host = AmbientProcessor.destination(endpoint)?.host {
+                    Text("Send this recording to \(host) for task suggestions.")
+                        .foregroundStyle(.secondary)
+                }
+                Button("Send for review", systemImage: "arrow.up.circle", action: process)
+                    .accessibilityIdentifier("ambient-send")
+                discardButton
+            }
+        }
+    }
+
+    private var discardButton: some View {
+        Button("Discard recording", role: .destructive) {
+            capture.discard()
+            error = nil
+        }
+    }
+
+    private var settings: some View {
+        Section("Processing gateway") {
+            TextField("HTTPS service URL", text: Binding(
+                get: { endpoint },
+                set: { address in
+                    if endpoint != address {
+                        endpoint = address
+                        token = ""
+                    }
+                }
+            ))
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("Access token", text: $token)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Save gateway settings", action: saveCredentials)
+            if let settingsStatus { Text(settingsStatus).foregroundStyle(.secondary) }
+        }
+        .onChange(of: endpoint) { _, _ in settingsStatus = nil }
+        .onChange(of: token) { _, _ in settingsStatus = nil }
+    }
+
+    private func loadCredentials() {
+        do {
+            if let credentials = try AmbientCredentials.read() {
+                endpoint = credentials.endpoint
+                token = credentials.token
+            }
+        } catch {
+            settingsStatus = "Couldn’t read gateway settings from Keychain."
+        }
+    }
+
+    private func saveCredentials() {
+        guard let url = AmbientProcessor.destination(endpoint) else {
+            settingsStatus = AmbientProcessorError.invalidURL.localizedDescription
+            return
+        }
+        guard AmbientProcessor.validToken(token) else {
+            settingsStatus = AmbientProcessorError.invalidToken.localizedDescription
+            return
+        }
+        do {
+            try AmbientCredentials(endpoint: url.absoluteString, token: token).save()
+            settingsStatus = "Gateway settings saved."
+        } catch {
+            settingsStatus = "Couldn’t save gateway settings to Keychain."
+        }
+    }
+
+    private func process() {
+        guard sending == nil, let file = capture.recordedFile else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CRONICLE_TEST_AUDIO"] != nil,
+           let url = AmbientProcessor.destination("https://cronicle-test.invalid/ambient") {
+            send(file, to: url, token: "simulator-access")
+            return
+        }
+        #endif
+        guard let url = AmbientProcessor.destination(endpoint) else {
+            error = AmbientProcessorError.invalidURL.localizedDescription
+            return
+        }
+        guard AmbientProcessor.validToken(token) else {
+            error = AmbientProcessorError.invalidToken.localizedDescription
+            return
+        }
+        send(file, to: url, token: token)
+    }
+
+    private func send(_ file: URL, to url: URL, token: String) {
+        error = nil
+        sending = Task { @MainActor in
+            do {
+                let result = try await AmbientProcessor.propose(file: file, endpoint: url, token: token)
+                guard !Task.isCancelled else { return }
+                capture.discard()
+                proposals = result
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = (error as? AmbientProcessorError)?.localizedDescription
+                    ?? "Couldn’t send the recording. Try again."
+            }
+            sending = nil
+        }
+    }
+
+    private func cancelProcessing() {
+        sending?.cancel()
+        sending = nil
+    }
+}
+
+private struct AmbientReview: View {
+    let proposals: [AmbientProposal]
+    let apply: ([AmbientProposal]) -> Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var accepted: Set<Int> = []
+    @State private var saveFailed = false
+
+    var body: some View {
+        Form {
+            if proposals.isEmpty {
+                Text("No task changes found.")
+                Button("Done") { dismiss() }
+            } else {
+                Section {
+                    ForEach(proposals.indices, id: \.self) { index in
+                        let proposal = proposals[index]
+                        Toggle(isOn: Binding(
+                            get: { accepted.contains(index) },
+                            set: { included in
+                                if included { accepted.insert(index) }
+                                else { accepted.remove(index) }
+                            }
+                        )) {
+                            VStack(alignment: .leading) {
+                                Text(proposal.title)
+                                Text(proposal.action.label).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("ambient-proposal-\(index)")
+                    }
+                } footer: {
+                    Text("Select the changes you want to apply.")
+                }
+                Button("Apply selected changes") {
+                    let selection = proposals.indices.filter { accepted.contains($0) }.map { proposals[$0] }
+                    if apply(selection) { dismiss() }
+                    else { saveFailed = true }
+                }
+                .disabled(accepted.isEmpty)
+                .accessibilityIdentifier("ambient-apply")
+            }
+        }
+        .navigationTitle("Review proposals")
+        .alert("Couldn’t save changes", isPresented: $saveFailed) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+}

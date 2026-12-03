@@ -12,6 +12,7 @@ private struct PhoneHome: View {
     @StateObject private var speech = VoiceCapture()
     @State private var ledger: WatchLedger?
     @State private var capturing = false
+    @State private var ambient = false
     @State private var title = ""
     @State private var saveFailed = false
     private let defaults: UserDefaults
@@ -48,6 +49,17 @@ private struct PhoneHome: View {
                         .accessibilityIdentifier("speak-task")
                     } footer: {
                         Text("Say what you want to do. Review it before saving.")
+                    }
+
+                    Section {
+                        Button {
+                            speech.stop()
+                            ambient = true
+                        } label: {
+                            Label("Ambient helper", systemImage: "mic")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("ambient-helper")
                     }
 
                     if let timer = ledger.active,
@@ -154,6 +166,16 @@ private struct PhoneHome: View {
                 }
             }
         }
+        .sheet(isPresented: $ambient) {
+            AmbientSessionView { proposals in
+                let appliedAt = Date.now
+                return update(reportFailure: false) { ledger in
+                    for proposal in proposals {
+                        ledger.apply(proposal, at: appliedAt)
+                    }
+                }
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { speech.stop() }
         }
@@ -181,7 +203,7 @@ private struct PhoneHome: View {
     }
 
     @discardableResult
-    private func update<T>(_ change: (inout WatchLedger) -> T) -> Bool {
+    private func update<T>(reportFailure: Bool = true, _ change: (inout WatchLedger) -> T) -> Bool {
         guard var updated = ledger else { return false }
         _ = change(&updated)
         do {
@@ -189,7 +211,7 @@ private struct PhoneHome: View {
             ledger = updated
             return true
         } catch {
-            saveFailed = true
+            if reportFailure { saveFailed = true }
             return false
         }
     }

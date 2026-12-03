@@ -5,6 +5,14 @@ tester group. It runs after a successful stable GitHub release that includes
 the TestFlight workflow, or manually for such a tag. GitHub simulator
 releases work independently of Apple credentials.
 
+## watch-beta-v1.7.0
+
+Ambient Helper on iPhone records up to five minutes after you start a session
+and stops when Cronicle goes into the background. Set your HTTPS processing
+gateway and access token in Ambient Helper. Cronicle sends the recording only
+when you tap **Send for review**. Select the suggested task additions or
+completions you want, then tap **Apply selected changes** to save them.
+
 ## One-time Apple setup
 
 1. Activate your Apple Developer Program membership and accept current

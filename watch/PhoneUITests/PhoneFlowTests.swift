@@ -69,4 +69,74 @@ final class PhoneFlowTests: XCTestCase {
         app.buttons["save-task"].tap()
         XCTAssertTrue(app.buttons["start-Check calendar"].waitForExistence(timeout: 5))
     }
+
+    func testAmbientAppliesOnlySelectedProposalAcrossRelaunch() {
+        let app = ambientApp()
+        openAmbientReview(in: app)
+
+        let first = app.switches["ambient-proposal-0"]
+        let second = app.switches["ambient-proposal-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.label.contains("Gather supplies"))
+        XCTAssertTrue(second.label.contains("Check calendar"))
+        let apply = app.buttons["ambient-apply"]
+        XCTAssertFalse(apply.isEnabled)
+        selectAmbientProposal(first)
+        XCTAssertEqual(second.value as? String, "0")
+        XCTAssertTrue(apply.isEnabled)
+        apply.tap()
+
+        let added = app.buttons["start-Gather supplies"]
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Review proposals"].exists)
+        XCTAssertFalse(app.buttons["start-Check calendar"].exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["start-Check calendar"].exists)
+    }
+
+    func testCancelAmbientReviewDiscardsSelection() {
+        let app = ambientApp()
+        openAmbientReview(in: app)
+
+        let proposal = app.switches["ambient-proposal-0"]
+        XCTAssertTrue(proposal.waitForExistence(timeout: 5))
+        selectAmbientProposal(proposal)
+        app.buttons["Cancel"].tap()
+
+        XCTAssertTrue(app.buttons["ambient-helper"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["start-Gather supplies"].exists)
+        XCTAssertFalse(app.buttons["start-Check calendar"].exists)
+    }
+
+    private func selectAmbientProposal(_ row: XCUIElement) {
+        // The accessibility row spans the form, but only its nested switch toggles selection.
+        row.switches.firstMatch.tap()
+        XCTAssertEqual(row.value as? String, "1")
+    }
+
+    private func ambientApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        app.launchEnvironment["CRONICLE_TEST_AUDIO"] = Data([
+            0, 0, 0, 12, 102, 116, 121, 112, 77, 52, 65, 32,
+        ]).base64EncodedString()
+        app.launch()
+        return app
+    }
+
+    private func openAmbientReview(in app: XCUIApplication) {
+        app.buttons["ambient-helper"].tap()
+        let start = app.buttons["ambient-start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        let stop = app.buttons["ambient-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        stop.tap()
+        let send = app.buttons["ambient-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        send.tap()
+        XCTAssertTrue(app.navigationBars["Review proposals"].waitForExistence(timeout: 5))
+    }
 }
