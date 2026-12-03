@@ -49,7 +49,12 @@ recording people who have not agreed to participate.
 
 ### Set up a processing gateway
 
-The reference gateway runs on a host with Python 3 and an OpenAI API key.
+For the Mac mini backend, see [Mac mini ambient gateway](../docs/integrations/hermes-agent.md#mac-mini-ambient-gateway).
+It transcribes the clip locally and uses a direct Hermes AIAgent subprocess
+with Ollama Cloud to prepare proposals. The Watch uses the same HTTPS address and access code
+for either backend. Provider credentials stay on the gateway host.
+
+The default OpenAI backend runs on a host with Python 3 and an OpenAI API key.
 Load `OPENAI_API_KEY` on that host and generate a random
 `CRONICLE_AMBIENT_ACCESS_CODE` of at least 16 ASCII characters. Keep both
 out of shell history and committed files. Then run from the checkout:
@@ -67,7 +72,7 @@ OpenAI key on the server. The address stays in Watch settings. If you choose **R
 the Watch saves the verified code in its Keychain for that address.
 Choose **Forget saved code** to remove it.
 
-The gateway sends the audio to OpenAI file transcription and sends the
+The OpenAI backend sends the audio to OpenAI file transcription and sends the
 transcript to a text model to propose changes. It holds request content
 in memory and omits it from its own logs. The provider's data handling
 still applies. See [file transcription](https://developers.openai.com/api/docs/guides/speech-to-text)
