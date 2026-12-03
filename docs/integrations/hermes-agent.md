@@ -26,6 +26,55 @@ interactive Tasksh view. You can still open that view with
 Then paste the [activation prompt](../../prompts/hermes-cronicle-activation.md)
 into a new Hermes session.
 
+## Mac mini ambient gateway
+
+The ambient gateway takes a clip after the user taps **Send for review**.
+On the Mac mini, `faster-whisper` transcribes the audio locally and Hermes
+sends the transcript to Ollama Cloud for inference. The gateway returns
+validated task proposals for explicit review. This path does not write to
+Cronicle Docker, which remains authoritative.
+
+Install `faster-whisper` in the gateway's dedicated Python virtual
+environment. Local transcription runs in the gateway process. The
+inference subprocess runs the installed Hermes source with its own
+`venv/bin/python` on macOS and Linux. The default source directory is
+`~/.hermes/hermes-agent`. Set `CRONICLE_HERMES_AGENT_HOME` to use a
+different Hermes source directory.
+
+Set `OLLAMA_API_KEY` and a randomly generated
+`CRONICLE_AMBIENT_ACCESS_CODE` of 16–256 printable ASCII characters without
+spaces in the service environment. The inference subprocess inherits
+the Ollama Cloud key from that environment and uses a temporary
+`HERMES_HOME` for each request.
+
+From the checkout, run:
+
+```sh
+python3 -m venv .venv-ambient
+.venv-ambient/bin/python -m pip install faster-whisper
+.venv-ambient/bin/python scripts/ambient-gateway.py --backend hermes
+```
+
+`CRONICLE_AMBIENT_BACKEND=hermes` also selects the backend. The default
+backend is `openai`. Set `--whisper-model` or
+`CRONICLE_AMBIENT_WHISPER_MODEL` to override the local `base` model.
+The first use of an uncached model can download its weights. Set
+`--hermes-model` or `CRONICLE_AMBIENT_HERMES_MODEL` to override
+`kimi-k3.1-pro`. The helper calls Hermes' `AIAgent` directly with tools,
+context files, memory, background review, and trajectory saving disabled.
+The gateway passes the prompt on stdin and accepts only the final response
+of a completed turn, within a 45-second deadline. This path uses no Hermes
+messaging gateway or normal Hermes session database.
+
+The gateway binds only to `127.0.0.1:8765` by default. For device access,
+use Tailscale with an HTTPS proxy such as Tailscale Serve, or an existing
+authenticated HTTPS reverse proxy reachable by the device. Use a trusted
+certificate, restrict access to intended testers, and forward
+`POST /ambient` with the bearer access code to the loopback listener.
+Enforce the 2,000,000-byte request limit at the proxy and omit request
+bodies and authorization headers from proxy logs. Configure the client
+with the full HTTPS URL ending in `/ambient` and the gateway access code.
+
 ## What Hermes stores, and where
 
 | State | Where it lives | Authority |
