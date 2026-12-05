@@ -382,10 +382,16 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(json.loads(self.run_cli("report", "reminders", "--active", env=fresh)), [])
 
         # Synthetic provider lookup. The CLI stores the result; it never sends a notification.
-        provider = {"fixture-004": request | {"status": "scheduled"}}
+        provider = {"fixture-004": dict(id="fixture-004", status="scheduled", at=request["at"], message="Check sample")}
         provider_id, looked_up = next(iter(provider.items()))
+        for mismatch in ({"id": "other"}, {"status": "cancelled"}, {"at": "2099-06-02T12:00:00Z"},
+                         {"message": "Check tray"}):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.put("reminder", **request, receipt=provider_id, provider="fixture",
+                         provider_readback=looked_up | mismatch)
+        self.assertEqual(json.loads(self.run_cli("report", "reminders")), [pending])
         scheduled = self.put("reminder", **request, receipt=provider_id, provider="fixture",
-                             provider_status=looked_up["status"])
+                             provider_readback=looked_up)
         self.assertEqual(scheduled["id"], pending["id"])
         self.assertEqual(self.put("reminder", **request, status="pending"), scheduled)
         self.assertEqual(json.loads(self.run_cli("report", "reminders", "--active")), [scheduled])

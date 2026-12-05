@@ -317,9 +317,9 @@ requested delivery is unavailable.
 Run `report reminders --task UUID --active` before scheduling to avoid
 duplicates. For unavailable service record `status:"pending"` with task, at
 and message. After provider lookup, use the same fields and include
-`provider`, `provider_status:"scheduled"` and the provider ID in `receipt`.
-For a host scheduling receipt, record a `reminder` with `task`,
-`at` (ISO timezone), `message`, and the actual host `receipt`. Use that
+the provider name in `provider`, its ID in `receipt`, and its returned
+`id`, `status`, `at` and `message` in `provider_readback`. A legacy receipt
+alone records the host response; its current schedule is unverified. Use that
 receipt to cancel or reschedule with the host. Once cancellation succeeds,
 record `reminder` with the existing receipt record `id` and
 `status:"cancelled"`; for rescheduling, record the new receipt afterward.
