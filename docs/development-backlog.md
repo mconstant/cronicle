@@ -71,3 +71,14 @@ prompt. Deferred work:
 - **P2 · Evaluate local-only research notes.** Test whether a private,
   user-owned Markdown directory is enough before adding a journal storage
   feature. Keep publication an explicit step.
+
+## Voice and continuity follow-up
+
+| Work still open | Shipped foundation and related work |
+| --- | --- |
+| Durable reminders | The ledger tracks pending requests and provider receipts. A scheduler, retry worker, provider reconciliation and delivery after the host exits need an adapter. |
+| Watch capture and reports | Local recording, review and Focus Brief shipped. [Gateway setup PR #31](https://github.com/mconstant/cronicle/pull/31) and [phone clip transcription PR #22](https://github.com/mconstant/cronicle/pull/22) cover parts of [#23](https://github.com/mconstant/cronicle/issues/23). Physical checks, portable reports and [glanceable readiness #29](https://github.com/mconstant/cronicle/issues/29) remain open. |
+| Personal calendar | The CLI produces a calendar chronicle and the chat skill describes approved writes. Verify opt-in calendar selection, provider event read-back and replay before claiming live logging. |
+| Inventory | Asset and location registers, manifests and replay-safe stock shipped. Container relocation and portable inventory reconciliation continue in [#24](https://github.com/mconstant/cronicle/issues/24) and [#45](https://github.com/mconstant/cronicle/issues/45). |
+| Private health sync | Approved aggregate and deletion guidance shipped. Native HealthKit permission, revocation, private sync and device validation remain open. |
+| iPhone, host and backlog adapters | [PR #56](https://github.com/mconstant/cronicle/pull/56) shipped foreground Ambient Helper, explicit Send, review and Hermes processing. Accepted changes are local to the phone. [#46](https://github.com/mconstant/cronicle/issues/46) tracks the connected client. [PR #18](https://github.com/mconstant/cronicle/pull/18) reads GitHub backlog data. Live voice-host acceptance remains in [#27](https://github.com/mconstant/cronicle/issues/27) and simulator relaunch reliability in [#55](https://github.com/mconstant/cronicle/issues/55). |

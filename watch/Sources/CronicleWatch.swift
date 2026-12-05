@@ -187,7 +187,7 @@ private struct WatchHome: View {
         guard var state = ledger else { return false }
         _ = change(&state)
         do {
-            defaults.set(try JSONEncoder().encode(state), forKey: key)
+            try state.persist(to: defaults, key: key)
             ledger = state
             return true
         } catch {

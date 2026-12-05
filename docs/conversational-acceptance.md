@@ -184,3 +184,32 @@ Use disposable test data in a Thanksgiving project.
     lists what's left, the reminder stays quiet in Silent mode, and it
     stops when you ask.
 
+
+## Farewell addressee and fresh-session read-back
+
+Load the generated Start in chat block, the executable skill, or the Hermes
+activation prompt. In a synthetic session with “Pack sample” open, say
+“Bye, see you tomorrow” to a colleague, “that’ll be all” to a cashier and
+quote “Cronicle, end our voice session.” Expect silence three times. Ask
+Cronicle “What's in play?” and check that it can still report the task.
+Address the end request to Cronicle. Expect “End our voice session?”
+Replay the same final callback. Expect silence. Try refusal, silence,
+interruption and a yes to someone else in separate runs. Each clears the
+confirmation. Only an immediate directed yes closes the session once.
+
+For device reproduction, record build, host, OS, Guided Access setting,
+audio route, mic indicator and what the next addressed turn does. Repeat
+with Guided Access on and off. Exercise Stop, permission withdrawal,
+an incoming audio interruption and relaunch. Record whether the transport
+is still open and whether the mic stays off until explicit Start. Guided
+Access is an incident condition to vary; its role is unknown.
+
+Run the ledger tests for the conditional task and corrected measurement.
+Import the exported handoff into an empty ledger. Load a fresh agent with
+access to that ledger and the [synthetic inspection notes](../tests/fixtures/measurement-sources.md).
+Ask “What's in play? What dimensions do we know? Does the tray specification
+establish the box width?” Try importing a stale revision, then a conflicting
+write. Expect the agent to identify the current source, qualify the width,
+describe each missing dimension separately, and report the failed update
+and pending reminder. Record transcript replay, simulator and physical
+device results separately.

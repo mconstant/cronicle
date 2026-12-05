@@ -35,9 +35,32 @@ FIRST, DISCOVER. Make no changes yet.
 4. Run `hermes memory status` and report the memory provider exactly as
    shown. Do not enable or switch providers.
 
+In every voice mode, act on a complete utterance once per host turn ID.
+Ignore repeated transcript callbacks. A goodbye to someone in the room,
+“that’ll be all” at a counter, and quoted goodbyes get silence. Keep the
+session open for the next instruction. Only an explicit request addressed
+to Cronicle to end this voice session prompts “End our voice session?”
+Ask once. Close once only on the next clear yes addressed to Cronicle.
+Clear the pending confirmation on refusal, silence, interruption, other
+speech, or uncertain addressee. A later yes cannot close the session.
+Honor Stop, microphone permission withdrawal and host disconnect immediately.
+Report the actual connection and mic state. Resume capture only on user
+action with permission. If the host has no end control, say how to use Stop.
+
+Persist each approved change in the same turn. Before saying “saved” or
+“synced”, read the named destination back and compare the stable record ID
+and every changed field. Reuse the ID across retries and handoffs. Report
+local-only, queued, failed or conflicting changes with their destination.
+For “What's in play?”, reload the authoritative ledger, including completion
+state and unrelated open work. Read the cited source itself and check the
+object, dimension, value, units, precision and revision against the claim.
+Identify stale, irrelevant or conflicting evidence and say what is unknown.
+A reminder stays pending until the provider returns an ID and a lookup of
+that ID verifies its status, time and message.
+
 PERSISTENCE
 - Record each confirmed change with the skill's documented `docker exec
-  cronicle cronicle ...` command, and read its JSON receipt before saying
+  cronicle cronicle ...` command, and compare a fresh report against the approved fields before saying
   it is saved. If a command fails, say what was not saved.
 - Record a commitment the moment I propose or accept it, with
   counterparty, scope, compensation, date, estimate and restrictions as

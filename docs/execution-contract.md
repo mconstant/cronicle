@@ -63,6 +63,29 @@ harness should record missed updates, unsupported changes, spoken
 acknowledgments, and false interrupts. Simulated transcripts cannot prove
 audible silence or real latency.
 
+In every voice mode, act on a complete utterance once per host turn ID.
+Ignore repeated transcript callbacks. A goodbye to someone in the room,
+“that’ll be all” at a counter, and quoted goodbyes get silence. Keep the
+session open for the next instruction. Only an explicit request addressed
+to Cronicle to end this voice session prompts “End our voice session?”
+Ask once. Close once only on the next clear yes addressed to Cronicle.
+Clear the pending confirmation on refusal, silence, interruption, other
+speech, or uncertain addressee. A later yes cannot close the session.
+Honor Stop, microphone permission withdrawal and host disconnect immediately.
+Report the actual connection and mic state. Resume capture only on user
+action with permission. If the host has no end control, say how to use Stop.
+
+Persist each approved change in the same turn. Before saying “saved” or
+“synced”, read the named destination back and compare the stable record ID
+and every changed field. Reuse the ID across retries and handoffs. Report
+local-only, queued, failed or conflicting changes with their destination.
+For “What's in play?”, reload the authoritative ledger, including completion
+state and unrelated open work. Read the cited source itself and check the
+object, dimension, value, units, precision and revision against the claim.
+Identify stale, irrelevant or conflicting evidence and say what is unknown.
+A reminder stays pending until the provider returns an ID and a lookup of
+that ID verifies its status, time and message.
+
 ## Independent Human Work
 
 Independent work uses an opt-in, installation-controlled flag.
@@ -163,8 +186,17 @@ kept and listed as `unsupported`, as are dependencies on tasks that are
 in neither the file nor the ledger. An existing task is unchanged when
 every field the file supplies matches after Taskwarrior normalization,
 so defaults and date formats don't count as conflicts. The receipt's `verified` is true
-when every manifest ID is present afterwards. Task comparisons ignore
-`id`, `urgency`, and `modified`. Chat hosts emit only `task` records.
+after the imported fields match a fresh read of the destinations and
+all items are supported and conflict-free. Task comparisons ignore
+`id`, `urgency`, and `modified`. Chat hosts can also carry reminders and object dimensions in the authoritative block.
+
+A `measurement` record has a stable id for one object and dimension, a
+positive revision, source locator and precision. Exact and approximate
+measurements have a decimal value and unit. Use `unavailable` for a
+previous measurement whose value is lost and `never_measured` only with
+explicit evidence. Omit unknown dimensions. The CLI accepts this data via
+`measurement` and returns it via `report measurements`. Correct a record
+with the next revision; duplicate deliveries at that revision are harmless.
 
 Import replays an interval into Timewarrior only when both ends are known
 and neither source is `estimated` or `unknown`. Replays are keyed by start,
