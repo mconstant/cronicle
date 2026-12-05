@@ -134,6 +134,21 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["start-Check calendar"].exists)
     }
 
+    func testBackgroundStopsAmbientUntilUserStartsAgain() {
+        let app = ambientApp()
+        app.buttons["ambient-helper"].tap()
+        app.buttons["ambient-start"].tap()
+        XCTAssertTrue(app.buttons["ambient-stop"].waitForExistence(timeout: 5))
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.buttons["ambient-send"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["ambient-stop"].exists)
+        app.buttons["Discard recording"].tap()
+        XCTAssertTrue(app.buttons["ambient-start"].waitForExistence(timeout: 5))
+    }
+
     func testRelaunchDuringRecordingRequiresExplicitStart() {
         let app = ambientApp()
         app.buttons["ambient-helper"].tap()
