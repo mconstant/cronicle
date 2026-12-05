@@ -244,18 +244,29 @@ def activity(db, data):
     return save(db, "activity", key, row)
 
 
+def check_provider_readback(row, lookup):
+    require(isinstance(lookup, dict), "Expected a reminder provider lookup.")
+    require(lookup.get("id") == row["receipt"] and lookup.get("status") == row["status"]
+            and lookup.get("message") == row["message"] and moment(lookup["at"]) == moment(row["at"]),
+            "Provider read-back differs from the reminder ID, status, time or message.")
+
+
 def reminder(db, data):
-    fields(data, "id task at message receipt status provider provider_status")
+    fields(data, "id task at message receipt status provider provider_readback")
     if "id" in data and "task" not in data:
         key = data["id"]
         previous = get(db, "reminder", key)
         require(previous, "Unknown reminder.")
-        fields(data, "id status")
+        fields(data, "id status provider_readback")
         choice(data["status"], "cancelled delivered")
         require(data["status"] != "delivered" or previous.get("receipt"), "No provider receipt.")
-        if "provider_status" in previous:
-            previous["provider_status"] = data["status"]
-        return save(db, "reminder", key, previous | data)
+        row = previous | data
+        if "provider_readback" in data:
+            nonempty(row.get("provider"), "the provider name")
+            check_provider_readback(row, data["provider_readback"])
+        elif previous["status"] != row["status"]:
+            row.pop("provider_readback", None)
+        return save(db, "reminder", key, row)
     at = moment(data["at"]).astimezone(timezone.utc).isoformat()
     identity = [nonempty(data["task"], "a reminder task"), at, normalized(nonempty(data["message"], "a reminder message"))]
     key = nonempty(data.get("id", json.dumps(identity)), "a reminder ID")
@@ -268,17 +279,18 @@ def reminder(db, data):
         return previous or save(db, "reminder", key, data | {"id": key})
     nonempty(data.get("receipt"), "a host scheduling receipt")
     require(data.get("status", "scheduled") == "scheduled", "Expected pending or scheduled.")
-    if "provider" in data or "provider_status" in data:
-        nonempty(data.get("provider"), "a provider name")
-        require(data.get("provider_status") == "scheduled", "Verify the reminder status with its provider.")
     if previous.get("status") == "scheduled":
         require(previous["receipt"] == data["receipt"], "A different host receipt already exists for this reminder.")
         if "provider" in previous and "provider" in data:
             require(previous["provider"] == data["provider"], "A different provider owns this reminder.")
         data = previous | data
-    if previous.get("status") in {"cancelled", "delivered"} and previous.get("receipt") == data["receipt"]:
+    row = data | {"id": key, "status": "scheduled"}
+    if "provider" in data or "provider_readback" in data:
+        nonempty(row.get("provider"), "a provider name")
+        check_provider_readback(row, row.get("provider_readback"))
+    if previous.get("status") in {"cancelled", "delivered"} and previous.get("receipt") == row["receipt"]:
         return previous
-    return save(db, "reminder", key, data | {"id": key, "status": "scheduled"})
+    return save(db, "reminder", key, row)
 
 
 def check_measurement(data):
@@ -1005,9 +1017,9 @@ def check_record(row, tasks):
             nonempty(data.get("receipt"), "a provider receipt")
         if status == "pending":
             require("receipt" not in data, "Pending scheduling cannot have a receipt.")
-        if "provider_status" in data:
+        if "provider_readback" in data:
             nonempty(data.get("provider"), "a provider name")
-            require(data["provider_status"] == status and data.get("receipt"), "Inconsistent provider status.")
+            check_provider_readback(data, data["provider_readback"])
     elif kind == "measurement":
         check_measurement(data)
         require(data["id"] == row["id"], "Mismatched measurement ID.")
