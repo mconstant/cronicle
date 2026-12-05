@@ -58,8 +58,9 @@ final class AmbientCapture: NSObject, ObservableObject, AVAudioRecorderDelegate 
     }
 
     func reconcile() {
-        if let recorder, !recorder.isRecording {
-            finish(recorder.url, success: true)
+        guard let recorder else { return }
+        if AVAudioApplication.shared.recordPermission != .granted || !recorder.isRecording {
+            stop()
         }
     }
 
