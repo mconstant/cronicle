@@ -11,6 +11,7 @@ final class VoiceCapture: ObservableObject {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var sessionID = UUID()
     private var audioActive = false
+    private var lastTranscript: String?
 
     func start(onTranscript: @escaping (String) -> Void) {
         stop()
@@ -66,7 +67,10 @@ final class VoiceCapture: ObservableObject {
                     let failed = error != nil
                     Task { @MainActor [weak self] in
                         guard let self, self.sessionID == id else { return }
-                        if let transcript { onTranscript(transcript) }
+                        if let transcript, transcript != self.lastTranscript {
+                            self.lastTranscript = transcript
+                            onTranscript(transcript)
+                        }
                         if finished || failed {
                             self.stop()
                             if failed && transcript == nil {
@@ -82,7 +86,16 @@ final class VoiceCapture: ObservableObject {
         }
     }
 
+    func reconcile() {
+        guard listening else { return }
+        if !engine.isRunning || AVAudioApplication.shared.recordPermission != .granted
+            || SFSpeechRecognizer.authorizationStatus() != .authorized {
+            stop()
+        }
+    }
+
     func stop() {
+        lastTranscript = nil
         sessionID = UUID()
         if request != nil {
             engine.stop()

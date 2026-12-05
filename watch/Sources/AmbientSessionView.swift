@@ -115,10 +115,14 @@ struct AmbientSessionView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notice in
             if let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-               type == AVAudioSession.InterruptionType.began.rawValue, capture.phase == .listening {
+               type == AVAudioSession.InterruptionType.began.rawValue,
+               capture.phase == .listening || capture.phase == .requestingPermission {
                 capture.stop()
                 error = "The audio session was interrupted."
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereLostNotification)) { _ in
+            capture.stop()
         }
         .onDisappear {
             if capture.phase == .listening { WKInterfaceDevice.current().play(.stop) }

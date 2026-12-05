@@ -16,6 +16,12 @@ struct WatchLedger: Codable, Equatable {
     private(set) var tasks: [WatchTask] = []
     private(set) var active: Tracking?
 
+    func persist(to defaults: UserDefaults, key: String) throws {
+        let data = try JSONEncoder().encode(self)
+        defaults.set(data, forKey: key)
+        guard defaults.data(forKey: key) == data else { throw CocoaError(.fileWriteUnknown) }
+    }
+
     @discardableResult
     mutating func add(_ input: String) -> UUID? {
         let title = input.trimmingCharacters(in: .whitespacesAndNewlines)
