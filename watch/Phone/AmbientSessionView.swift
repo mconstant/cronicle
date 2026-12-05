@@ -42,13 +42,18 @@ struct AmbientSessionView: View {
         .onAppear(perform: loadCredentials)
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { capture.stop() }
+            if phase == .active { capture.reconcile() }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notice in
             if let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-               type == AVAudioSession.InterruptionType.began.rawValue, capture.phase == .listening {
+               type == AVAudioSession.InterruptionType.began.rawValue,
+               capture.phase == .listening || capture.phase == .requestingPermission {
                 capture.stop()
                 error = "The audio session was interrupted."
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereLostNotification)) { _ in
+            capture.stop()
         }
         .onDisappear {
             cancelProcessing()
@@ -78,6 +83,7 @@ struct AmbientSessionView: View {
                 .accessibilityIdentifier("ambient-start")
             case .requestingPermission:
                 ProgressView("Opening microphone…")
+                Button("Stop recording") { capture.stop() }
             case .listening:
                 Label("Listening…", systemImage: "waveform").foregroundStyle(.red)
                 if let startedAt = capture.startedAt {

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import shutil
+import sqlite3
 import tempfile
 import unittest
 
@@ -357,6 +358,90 @@ class LedgerTest(unittest.TestCase):
         self.assertNotIn("Set up gateway", titles("personal"))
         self.assertIn("Set up gateway", titles("conditional"))
         self.assertIn("Set up gateway", titles("deferred"))
+
+    def test_fresh_session_reads_closed_conditional_task_and_pending_delivery(self):
+        create = dict(create_id="8b657621-9639-41ea-81a2-6a4b40ad4171", title="Pack sample")
+        key = self.put("task-upsert", **create)["uuid"]
+        self.put("task-meta", id=key, condition="If the sample arrives")
+        self.put("task-upsert", title="Label tray")
+        request = dict(task=key, at="2099-06-01T12:00:00Z", message="Check sample")
+        pending = self.put("reminder", **request, status="pending")
+        self.assertNotIn("receipt", pending)
+        self.put("task-upsert", id=key, status="completed")
+        self.put("task-upsert", id=key, status="completed")
+        self.assertEqual(self.put("task-upsert", **create)["status"], "completed")
+        fresh = self.fresh_store()
+        handoff = self.run_cli("export")
+        for _ in range(2):
+            self.assertTrue(json.loads(self.run_cli("import", "-", env=fresh, input=handoff))["verified"])
+        daily = json.loads(self.run_cli("report", "daily", env=fresh))["tasks"]
+        self.assertEqual([r["description"] for r in daily["ready"]], ["Label tray"])
+        self.assertEqual([r["uuid"] for r in daily["completed"]], [key])
+        self.assertEqual(json.loads(self.run_cli("report", "conditional", env=fresh)), [])
+        self.assertEqual(json.loads(self.run_cli("report", "reminders", env=fresh)), [pending])
+        self.assertEqual(json.loads(self.run_cli("report", "reminders", "--active", env=fresh)), [])
+
+        # Synthetic provider lookup. The CLI stores the result; it never sends a notification.
+        provider = {"fixture-004": dict(id="fixture-004", status="scheduled", at=request["at"], message="Check sample")}
+        provider_id, looked_up = next(iter(provider.items()))
+        for mismatch in ({"id": "other"}, {"status": "cancelled"}, {"at": "2099-06-02T12:00:00Z"},
+                         {"message": "Check tray"}):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.put("reminder", **request, receipt=provider_id, provider="fixture",
+                         provider_readback=looked_up | mismatch)
+        self.assertEqual(json.loads(self.run_cli("report", "reminders")), [pending])
+        scheduled = self.put("reminder", **request, receipt=provider_id, provider="fixture",
+                             provider_readback=looked_up)
+        self.assertEqual(scheduled["id"], pending["id"])
+        self.assertEqual(self.put("reminder", **request, status="pending"), scheduled)
+        self.assertEqual(json.loads(self.run_cli("report", "reminders", "--active")), [scheduled])
+
+    def test_failed_destination_readback_has_no_success_receipt(self):
+        self.run_cli("report", "measurements")
+        with sqlite3.connect(self.directory / ".cronicle.sqlite3") as db:
+            db.execute("""CREATE TRIGGER lost_write BEFORE INSERT ON records
+                          BEGIN SELECT RAISE(IGNORE); END""")
+        request = dict(id="lost", object="sample-box", dimension="length", source="fixture",
+                       revision=1, precision="exact", value="8", unit="cm")
+        call = subprocess.run(["python3", str(CLI), "measurement", json.dumps(request)],
+                              env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(call.returncode, 0)
+        self.assertEqual(call.stdout, "")
+        self.assertIn("SQLite read-back mismatch", call.stderr)
+        self.assertEqual(json.loads(self.run_cli("report", "measurements")), [])
+
+    def test_measurement_correction_handoff_and_claim_evidence(self):
+        width = dict(id="sample-width", object="sample-box", dimension="width", revision=1,
+                     source="measurement-sources.md#ruler-entry-1", precision="approximate", value="18", unit="cm")
+        self.put("measurement", **width)
+        stale = self.run_cli("export")
+        corrected = width | dict(value="19.5", revision=2, source="measurement-sources.md#ruler-correction")
+        self.assertEqual(self.put("measurement", **corrected), corrected)
+        self.assertEqual(self.put("measurement", **corrected), corrected)
+        for dimension, precision in [("height", "unavailable"), ("depth", "never_measured")]:
+            self.put("measurement", id="sample-" + dimension, object="sample-box", dimension=dimension,
+                     revision=1, precision=precision, source="measurement-sources.md#inspection-history")
+        other = width | dict(id="tray-width", object="sample-tray", precision="exact",
+                             value="24", source="measurement-sources.md#tray-specification")
+        self.put("measurement", **other)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("measurement", **(corrected | dict(value="99")))  # conflicting write
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.put("measurement", **width)  # delayed retry
+        fresh = self.fresh_store()
+        receipt = json.loads(self.run_cli("import", "-", input=self.run_cli("export"), env=fresh))
+        self.assertTrue(receipt["verified"])
+        conflict = json.loads(self.run_cli("import", "-", input=stale, env=fresh))
+        self.assertFalse(conflict["verified"])
+        self.assertIn(dict(kind="measurement", id=width["id"]), conflict["mismatches"])
+        by_id = {r["id"]: r for r in json.loads(self.run_cli("report", "measurements", env=fresh))}
+        self.assertEqual(by_id["sample-width"], corrected)
+        self.assertEqual(by_id["tray-width"], other)
+        self.assertEqual(by_id["sample-height"]["precision"], "unavailable")
+        self.assertEqual(by_id["sample-depth"]["precision"], "never_measured")
+        for key in ("sample-height", "sample-depth"):
+            self.assertNotIn("value", by_id[key])
+            self.assertNotIn("unit", by_id[key])
 
     def test_reminders_are_receipts_with_stable_identity(self):
         task = self.put("task-upsert", title="Check equipment")["uuid"]
@@ -713,7 +798,7 @@ class LedgerTest(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("CRONICLE_SKILLS"), "Skills not mounted.")
     def test_chat_skill_states_persistence_invariants(self):
         text = (Path(os.environ["CRONICLE_SKILLS"]) / "cronicle-chat/SKILL.md").read_text()
-        for phrase in ("without being asked", "only after the tool reports success", "authoritative",
+        for phrase in ("without being asked", "only after matching destination read-back", "authoritative",
                        "journal/operations.md", "inventory/assets", "inventory/locations", "inventory/manifests",
                        "Cronicle/<Campaign>/<Project>/", "✓", "withdrawn", "## Purpose", "(inferred)",
                        "telos", "style", "write `index` or `log` notes", "Migrate my Cronicle notes",
@@ -748,7 +833,7 @@ class LedgerTest(unittest.TestCase):
         receipt = json.loads(self.run_cli("import", "-", input=self.interval_payload(overlap, later, twin, tasks=[task_row])))
         self.assertIn({"kind": "intervals", "id": "o", "reason": "overlaps_local_time"}, receipt["conflicts"])
         self.assertEqual(receipt["inserted"], {"tasks": 1, "intervals": 1})
-        self.assertTrue(receipt["verified"])
+        self.assertFalse(receipt["verified"])
         tags = sorted(row["tags"][0] for row in json.loads(self.run_cli("report", "time")))
         self.assertEqual(tags, ["Synthetic later", "Synthetic local"])
 

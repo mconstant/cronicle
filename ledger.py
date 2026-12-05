@@ -60,7 +60,9 @@ def records(db, kind):
 
 def save(db, kind, key, row):
     db.execute("INSERT OR REPLACE INTO records VALUES (?, ?, ?)", (kind, key, json.dumps(row)))
-    return row
+    stored = get(db, kind, key)
+    require(stored == row, f"SQLite read-back mismatch for {kind} {key}.")
+    return stored
 
 
 def task(*args):
@@ -121,6 +123,18 @@ def task_metadata(db, data):
 
 
 def upsert_task(data):
+    if "create_id" in data:
+        fields(data, "create_id title project")
+        key = str(UUID(data["create_id"]))
+        expected = {"uuid": key, "description": nonempty(data["title"], "a task title")}
+        if "project" in data:
+            expected["project"] = nonempty(data["project"], "a project")
+        if not export_tasks(key):
+            import_tasks([expected | {"status": "pending"}])
+        rows = export_tasks(key)
+        require(len(rows) == 1 and all(rows[0].get(k) == v for k, v in expected.items()),
+                f"Taskwarrior read-back differs for creation UUID {key}.")
+        return rows[0]
     fields(data, "id title project due depends status priority wait")
     if "id" in data:
         key = str(UUID(data["id"]))
@@ -230,23 +244,78 @@ def activity(db, data):
     return save(db, "activity", key, row)
 
 
+def check_provider_readback(row, lookup):
+    require(isinstance(lookup, dict), "Expected a reminder provider lookup.")
+    require(lookup.get("id") == row["receipt"] and lookup.get("status") == row["status"]
+            and lookup.get("message") == row["message"] and moment(lookup["at"]) == moment(row["at"]),
+            "Provider read-back differs from the reminder ID, status, time or message.")
+
+
 def reminder(db, data):
-    fields(data, "id task at message receipt status")
-    if "id" in data:
+    fields(data, "id task at message receipt status provider provider_readback")
+    if "id" in data and "task" not in data:
         key = data["id"]
         previous = get(db, "reminder", key)
         require(previous, "Unknown reminder.")
-        require(not data.keys() - {"id", "status"}, "Cancel the old receipt before recording a new one.")
-        require(data["status"] in {"cancelled", "delivered"}, "Expected a cancelled or delivered receipt.")
-        return save(db, "reminder", key, previous | data)
-    require(isinstance(data.get("receipt"), str) and data["receipt"].strip(), "A host scheduling receipt is required.")
-    moment(data["at"])
-    key = json.dumps([data["task"], moment(data["at"]).astimezone(timezone.utc).isoformat(), normalized(data["message"])])
+        fields(data, "id status provider_readback")
+        choice(data["status"], "cancelled delivered")
+        require(data["status"] != "delivered" or previous.get("receipt"), "No provider receipt.")
+        row = previous | data
+        if "provider_readback" in data:
+            nonempty(row.get("provider"), "the provider name")
+            check_provider_readback(row, data["provider_readback"])
+        elif previous["status"] != row["status"]:
+            row.pop("provider_readback", None)
+        return save(db, "reminder", key, row)
+    at = moment(data["at"]).astimezone(timezone.utc).isoformat()
+    identity = [nonempty(data["task"], "a reminder task"), at, normalized(nonempty(data["message"], "a reminder message"))]
+    key = nonempty(data.get("id", json.dumps(identity)), "a reminder ID")
     previous = get(db, "reminder", key)
+    if previous:
+        require(identity == [previous["task"], moment(previous["at"]).astimezone(timezone.utc).isoformat(),
+                             normalized(previous["message"])], "Reminder ID belongs to a different request.")
+    if data.get("status") == "pending":
+        fields(data, "id task at message status")
+        return previous or save(db, "reminder", key, data | {"id": key})
+    nonempty(data.get("receipt"), "a host scheduling receipt")
+    require(data.get("status", "scheduled") == "scheduled", "Expected pending or scheduled.")
     if previous.get("status") == "scheduled":
-        require(previous["receipt"] == data["receipt"], "A host receipt already exists for this reminder.")
+        require(previous["receipt"] == data["receipt"], "A different host receipt already exists for this reminder.")
+        if "provider" in previous and "provider" in data:
+            require(previous["provider"] == data["provider"], "A different provider owns this reminder.")
+        data = previous | data
+    row = data | {"id": key, "status": "scheduled"}
+    if "provider" in data or "provider_readback" in data:
+        nonempty(row.get("provider"), "a provider name")
+        check_provider_readback(row, row.get("provider_readback"))
+    if previous.get("status") in {"cancelled", "delivered"} and previous.get("receipt") == row["receipt"]:
         return previous
-    return save(db, "reminder", key, data | {"id": key, "status": "scheduled"})
+    return save(db, "reminder", key, row)
+
+
+def check_measurement(data):
+    fields(data, "id object dimension source precision value unit revision")
+    for name in ("id", "object", "dimension", "source"):
+        nonempty(data[name], name)
+    require(type(data["revision"]) is int and data["revision"] > 0, "Expected a positive measurement revision.")
+    precision = choice(data["precision"], "approximate exact unavailable never_measured")
+    if precision in {"exact", "approximate"}:
+        stock_quantity(data["value"])
+        nonempty(data["unit"], "a measurement unit")
+    else:
+        require("value" not in data and "unit" not in data, "Leave an unknown dimension blank.")
+
+
+def measurement(db, data):
+    check_measurement(data)
+    previous = get(db, "measurement", data["id"])
+    if previous == data:
+        return previous
+    require(not previous or all(data[k] == previous[k] for k in ("object", "dimension")),
+            "Measurement ID belongs to another object or dimension.")
+    require(data["revision"] == previous.get("revision", 0) + 1,
+            "Conflicting measurement revision. Read the current record before correcting it.")
+    return save(db, "measurement", data["id"], data)
 
 
 FEATURE_FLAGS = {"independent_work": "CRONICLE_FEATURE_INDEPENDENT_WORK"}
@@ -765,6 +834,8 @@ def report(db, args):
                       key=lambda row: (moment(row["observed_at"]), row["id"]))
     if kind == "readiness":
         return [readiness_status(plan) for plan in records(db, kind)]
+    if kind == "measurements":
+        return records(db, "measurement")
     if kind == "stock":
         return records(db, kind)
     if kind == "stock-events":
@@ -861,7 +932,7 @@ def handoff(db, release):
 
 
 HANDOFF_FENCE = "```json cronicle-handoff"
-KNOWN_KINDS = set("task observation activity reminder work readiness stock stock-event time-entry routine routine-event environment".split())
+KNOWN_KINDS = set("task measurement observation activity reminder work readiness stock stock-event time-entry routine routine-event environment".split())
 TIME_SOURCES = {"measured", "reported", "estimated", "unknown"}
 VOLATILE_TASK_FIELDS = ("id", "urgency", "modified")
 
@@ -936,6 +1007,22 @@ def check_record(row, tasks):
     elif kind == "work":
         require(data.keys() >= set("title total completed milestones".split())
                 and type(data["total"]) is int and type(data["completed"]) is int, f"Work record {row['id']} is incomplete.")
+    elif kind == "reminder":
+        require(data.get("id") == row["id"], "Mismatched reminder ID.")
+        moment(data["at"])
+        nonempty(data["message"], "a reminder message")
+        nonempty(data["task"], "a reminder task")
+        status = choice(data["status"], "pending scheduled delivered cancelled")
+        if status in {"scheduled", "delivered"}:
+            nonempty(data.get("receipt"), "a provider receipt")
+        if status == "pending":
+            require("receipt" not in data, "Pending scheduling cannot have a receipt.")
+        if "provider_readback" in data:
+            nonempty(data.get("provider"), "a provider name")
+            check_provider_readback(data, data["provider_readback"])
+    elif kind == "measurement":
+        check_measurement(data)
+        require(data["id"] == row["id"], "Mismatched measurement ID.")
     elif kind == "readiness":
         readiness_status(data)
     elif kind == "routine":
@@ -1014,6 +1101,7 @@ def parse_handoff(text):
     counts = {kind: n for kind, n in given["counts"].items() if n}
     expected_ids = {kind: keys for kind, keys in expected["ids"].items() if keys}
     expected_counts = {kind: n for kind, n in expected["counts"].items() if n}
+    require(all(len(keys) == len(set(keys)) for keys in expected_ids.values()), "Duplicate ID within handoff kind.")
     for kind in sorted(set(ids) | set(expected_ids)):
         require(sorted(ids.get(kind, [])) == sorted(expected_ids.get(kind, [])),
                 f"Manifest ids for {kind} do not match the handoff contents.")
@@ -1065,6 +1153,13 @@ def import_intervals(db, intervals, receipt, count):
             receipt["conflicts"].append({"kind": "intervals", "id": row["id"], "reason": "differs_from_local"})
 
 
+def import_tasks(rows):
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as batch:
+        json.dump(rows, batch)
+        batch.flush()
+        task("import", batch.name)
+
+
 def import_handoff(db, text):
     payload = parse_handoff(text)
     definitions = {row["id"]: row for row in records(db, "routine")}
@@ -1081,7 +1176,7 @@ def import_handoff(db, text):
     local = {row["uuid"]: row for row in export_tasks()}
     known = set(local) | {row["uuid"] for row in payload["tasks"]}
     new_tasks = []
-    incoming = canonical_tasks([strip(row) for row in payload["tasks"] if row["uuid"] in local])
+    incoming = canonical_tasks([strip(row) for row in payload["tasks"]]) if payload["tasks"] else {}
     for row in payload["tasks"]:
         depends = row.get("depends", [])
         for dependency in depends.split(",") if isinstance(depends, str) else depends:
@@ -1106,21 +1201,28 @@ def import_handoff(db, text):
         else:
             receipt["conflicts"].append({"kind": row["kind"], "id": row["id"], "reason": "differs_from_local"})
     if new_tasks:
-        with tempfile.NamedTemporaryFile("w", suffix=".json") as batch:
-            json.dump(new_tasks, batch)
-            batch.flush()
-            task("import", batch.name)
+        import_tasks(new_tasks)
     import_intervals(db, payload["intervals"], receipt, count)
-    present = {row["uuid"] for row in export_tasks()}
-    receipt["verified"] = all(key in present for key in payload["manifest"]["ids"]["tasks"]) and all(
-        db.execute("SELECT 1 FROM records WHERE kind=? AND id=?", (row["kind"], row["id"])).fetchone()
-        for row in payload["records"])
+
+    stored_tasks = {row["uuid"]: row for row in export_tasks()}
     tracked = {row["id"] for row in measured_intervals()}
-    skipped = {row["id"] for row in receipt["conflicts"] if row["kind"] == "intervals"}
-    receipt["verified"] = receipt["verified"] and all(row["id"] in skipped or
-        interval_id(row["start"], row["end"], row.get("tags", [])) in tracked if trackable(row) else
-        db.execute("SELECT 1 FROM records WHERE kind='time-entry' AND id=?", (row["id"],)).fetchone()
-        for row in payload["intervals"])
+    mismatches = []
+    for row in payload["tasks"]:
+        key = row["uuid"]
+        stored = stored_tasks.get(key)
+        if stored is None or any(stored.get(k) != incoming[key].get(k) for k in strip(row)):
+            mismatches.append({"kind": "tasks", "id": key})
+    for row in payload["records"]:
+        stored = db.execute("SELECT data FROM records WHERE kind=? AND id=?", (row["kind"], row["id"])).fetchone()
+        if stored is None or not matching_record(row["kind"], json.loads(stored[0]), row["data"]):
+            mismatches.append({"kind": row["kind"], "id": row["id"]})
+    for row in payload["intervals"]:
+        matches = (interval_id(row["start"], row["end"], row.get("tags", [])) in tracked
+                   if trackable(row) else get(db, "time-entry", row["id"]) == row)
+        if not matches:
+            mismatches.append({"kind": "intervals", "id": row["id"]})
+    receipt["mismatches"] = mismatches
+    receipt["verified"] = not (mismatches or receipt["conflicts"] or receipt["unsupported"])
     return receipt
 
 
@@ -1483,12 +1585,13 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     mutations = {"task-upsert": lambda db, data: upsert_task(data), "task-meta": task_metadata,
                  "observe": observe, "observation": edit_observation, "activity": activity, "reminder": reminder,
-                 "work": work, "readiness": readiness, "stock": stock, "routine": routine, "environment": environment}
+                 "work": work, "readiness": readiness, "stock": stock, "routine": routine, "environment": environment,
+                 "measurement": measurement}
     for command in mutations:
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
     reports = commands.add_parser("report")
-    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment".split())
+    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment measurements".split())
     reports.add_argument("--release")
     reports.add_argument("--format", choices=["json", "text"], default="json")
     reports.add_argument("--day", help="UTC date for daily, chronicle or routines reports (YYYY-MM-DD)")
@@ -1549,7 +1652,8 @@ def main():
             result = import_handoff(db, text)
             db.commit()
             print(json.dumps(result))
-            if not result["verified"]:
+            classified = {(r["kind"], r["id"]) for r in result["conflicts"]}
+            if any((r["kind"], r["id"]) not in classified for r in result["mismatches"]):
                 sys.exit("Cronicle: import finished but could not verify every item; see the receipt.")
         else:
             handoff(db, args.release)

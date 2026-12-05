@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 @main
@@ -178,6 +179,16 @@ private struct PhoneHome: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { speech.stop() }
+            if phase == .active { speech.reconcile() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notice in
+            if let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+               type == AVAudioSession.InterruptionType.began.rawValue {
+                speech.stop()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereLostNotification)) { _ in
+            speech.stop()
         }
         .alert("Couldn’t save changes", isPresented: $saveFailed) {
             Button("OK", role: .cancel) {}
@@ -207,7 +218,7 @@ private struct PhoneHome: View {
         guard var updated = ledger else { return false }
         _ = change(&updated)
         do {
-            defaults.set(try JSONEncoder().encode(updated), forKey: key)
+            try updated.persist(to: defaults, key: key)
             ledger = updated
             return true
         } catch {
