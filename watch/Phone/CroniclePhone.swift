@@ -56,10 +56,13 @@ private struct PhoneHome: View {
                             speech.stop()
                             ambient = true
                         } label: {
-                            Label("Ambient helper", systemImage: "mic")
+                            Label("Ambient Listening", systemImage: "mic")
+                                .font(.headline)
                                 .frame(minHeight: 44)
                         }
                         .accessibilityIdentifier("ambient-helper")
+                    } footer: {
+                        Text("Record a session and review suggested task changes.")
                     }
 
                     if let timer = ledger.active,

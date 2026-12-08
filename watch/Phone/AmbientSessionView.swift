@@ -29,7 +29,7 @@ struct AmbientSessionView: View {
                             settings
                         }
                     }
-                    .navigationTitle("Ambient helper")
+                    .navigationTitle("Ambient Listening")
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
