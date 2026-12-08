@@ -1,17 +1,9 @@
 # Internal TestFlight releases
 
-The TestFlight workflow uploads signed watchOS builds to your internal
-tester group. It runs after a successful stable GitHub release that includes
-the TestFlight workflow, or manually for such a tag. GitHub simulator
-releases work independently of Apple credentials.
-
-## watch-beta-v1.7.0
-
-Ambient Helper on iPhone records up to five minutes after you start a session
-and stops when Cronicle goes into the background. Set your HTTPS processing
-gateway and access token in Ambient Helper. Cronicle sends the recording only
-when you tap **Send for review**. Select the suggested task additions or
-completions you want, then tap **Apply selected changes** to save them.
+The TestFlight workflow uploads signed Watch and standalone iPhone builds
+to internal tester groups. A successful stable release can trigger a Watch
+upload. Use the manual iPhone path below for the standalone app. GitHub
+simulator releases work independently of Apple credentials.
 
 ## One-time Apple setup
 
@@ -90,6 +82,67 @@ for this ID using the existing Apple Distribution certificate. Set the
 Create an internal tester group for the iPhone app and enable automatic
 distribution if desired.
 
-After the tagged release passes iPhone simulator QA, dispatch **TestFlight**
-with that tag and select **iphone**. The Watch upload keeps its existing bundle
-IDs and defaults. Each upload uses its own profile and app record.
+### Verify the iPhone candidate
+
+Open **Today → Ambient Listening** with no gateway configured. The microphone
+stays off until you tap **Start recording**. A session runs for up to five
+minutes and stops when Cronicle goes into the background. Set your private
+HTTPS processing gateway and access token in Ambient Listening before sending
+a recording. **Send for review** requests suggestions. Choose the changes you
+want, then tap **Apply selected changes** to save them to the iPhone’s local
+task list.
+
+From the candidate checkout on a Mac with Xcode 26.5, an iPhone simulator
+runtime, XcodeGen, and `jq`, run the simulator suite and build the device target
+in Release configuration with signing disabled. If needed, set `DEVELOPER_DIR`
+to the installed Xcode app’s `Contents/Developer` for this shell.
+
+```bash
+bash watch/phone-qa.sh
+(
+  cd watch
+  xcodegen generate --spec phone.yml
+  xcodebuild -project CronicleWatch.xcodeproj -scheme CroniclePhone \
+    -configuration Release -destination 'generic/platform=iOS' \
+    -derivedDataPath "$PWD/build/phone-release" CODE_SIGNING_ALLOWED=NO build
+  /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' \
+    build/phone-release/Build/Products/Release-iphoneos/CroniclePhone.app/Info.plist
+)
+```
+
+Expect `com.mconstant.cronicle.ios` from the unsigned build. The simulator
+suite writes `watch/build/phone-test.*/phone-results.xcresult` and uses
+synthetic audio bytes and mocked proposals to verify direct access, discard,
+and explicit approval. Physical acceptance requires the installed TestFlight
+build and checks microphone permission, visible start and stop, and
+backgrounding. On a separately authorized private gateway, verify a recording
+flows from the iPhone through the Mac mini and Hermes/Ollama back to iPhone
+review, with local task changes only after approval.
+
+### Dispatch and identify the build
+
+After iPhone QA passes, use a **new stable published tag** (`vX.Y.Z`) on the
+default branch history that contains the verified change. In **Actions →
+TestFlight → Run workflow**, choose the default branch and enter that tag
+with **product** set to **iphone**. Manual runs default to `watch`, and
+**Publish container** triggers select Watch. Watch candidate tags are
+restricted to manual Watch uploads.
+
+The iPhone workflow checks out the tag’s verified commit and runs its
+`watch/phone-qa.sh` before archiving `CroniclePhone` from `watch/phone.yml` in
+Release configuration. The Apple version comes from the tag without `v`, and
+the build number is `<workflow run number>.<run attempt>`. Record the tag SHA,
+run URL, version, and build number. After Apple finishes processing, confirm
+tester availability in the `com.mconstant.cronicle.ios` app record, then match
+that version and build number to the installed TestFlight app.
+
+### Prior iPhone release evidence
+
+- GitHub release `v1.12.0` points to `8c1e818`, which includes iPhone Ambient
+  support from `38bd46a`. The manual iPhone upload attempt passed both Ambient
+  tests, then failed iPhone simulator QA when the task-timer relaunch test
+  timed out terminating the app. The archive/upload step was skipped. [GitHub release](https://github.com/mconstant/cronicle/releases/tag/v1.12.0) · [iPhone TestFlight attempt](https://github.com/mconstant/cronicle/actions/runs/47183743014/attempts/1)
+- The latest successful iPhone upload found in GitHub Actions was `1.7.0`
+  build `65.1`, from tag `v1.7.0` at `52b878d`, before iPhone Ambient support.
+  Apple processing, tester availability, and the build installed on the
+  iPhone require separate confirmation. [Successful iPhone upload](https://github.com/mconstant/cronicle/actions/runs/46325130752/job/141542074431)

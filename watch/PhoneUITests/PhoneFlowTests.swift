@@ -70,6 +70,42 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["start-Check calendar"].waitForExistence(timeout: 5))
     }
 
+    func testAmbientListeningIsVisibleWithoutSetupAndRecordingCanBeDiscarded() {
+        let app = ambientApp()
+        let entry = app.buttons["ambient-helper"]
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(entry.isHittable)
+        XCTAssertEqual(entry.label, "Ambient Listening")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Ambient Listening on Today"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        entry.tap()
+        XCTAssertTrue(app.navigationBars["Ambient Listening"].waitForExistence(timeout: 5))
+        let microphoneOff = app.staticTexts["Microphone off"]
+        XCTAssertTrue(microphoneOff.exists)
+        let start = app.buttons["ambient-start"]
+        XCTAssertTrue(start.isEnabled)
+        XCTAssertFalse(app.buttons["ambient-stop"].exists)
+
+        start.tap()
+        let stop = app.buttons["ambient-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Listening…"].exists)
+        stop.tap()
+        let send = app.buttons["ambient-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        app.buttons["Discard recording"].tap()
+        XCTAssertTrue(microphoneOff.waitForExistence(timeout: 5))
+        XCTAssertFalse(send.exists)
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["start-Gather supplies"].exists)
+        XCTAssertFalse(app.buttons["start-Check calendar"].exists)
+    }
+
     func testAmbientAppliesOnlySelectedProposalAcrossRelaunch() {
         let app = ambientApp()
         openAmbientReview(in: app)
@@ -79,6 +115,8 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertTrue(first.label.contains("Gather supplies"))
         XCTAssertTrue(second.label.contains("Check calendar"))
+        XCTAssertEqual(first.value as? String, "0")
+        XCTAssertEqual(second.value as? String, "0")
         let apply = app.buttons["ambient-apply"]
         XCTAssertFalse(apply.isEnabled)
         selectAmbientProposal(first)
