@@ -26,7 +26,11 @@ exact, checkable copy with you.
 ## What Cronicle keeps
 
 Cronicle keeps a best-effort digital twin, saving every approved change
-without being asked:
+during the active chat. It reads the changed fields back from Basic Memory
+before reporting a save. Your project can also recover interrupted writes
+after the chat closes. [Automatic saves and recovery](docs/integrations/basic-memory.md#automatic-saves-and-recovery)
+
+Cronicle records:
 
 - **Your world:** each thing and where it is, down to the bag pocket, with
   its value and when it was last seen.
