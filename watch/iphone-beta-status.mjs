@@ -55,7 +55,7 @@ while (true) {
         }
         if (processingState === 'VALID') {
             if (buildAudienceType !== 'INTERNAL_ONLY') throw new Error('Cannot confirm internal-only audience');
-            const groups = await get('betaGroups', { 'filter[builds]': data[0].id, 'filter[app]': appId, limit: '200' });
+            const groups = await get('betaGroups', { 'filter[builds]': data[0].id, limit: '200' });
             for (const group of groups.data.filter(item => item.attributes.isInternalGroup)) {
                 const testers = await get('betaGroups/' + group.id + '/relationships/betaTesters', { limit: '1' });
                 const count = testers.meta?.paging?.total ?? testers.data.length;
