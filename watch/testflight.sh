@@ -102,6 +102,11 @@ app="$tmp/Cronicle.xcarchive/Products/Applications/$scheme.app"
 
 if [[ "$product" == watch ]]; then
     /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Watch/CronicleWatch.app/Info.plist" | grep -Fx "$watch_bundle_id"
+else
+    [[ ! -e "$app/Watch" ]]
+    /usr/bin/codesign --verify --deep --strict "$app"
+    /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist" | grep -Fx "$version"
+    /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist" | grep -Fx "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
 fi
 
 python3 - "$tmp/export.plist" "$APPLE_TEAM_ID" "${export_profiles[@]}" <<'PY'

@@ -4,14 +4,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Stable release (v1.6.0) or internal Watch candidate (watch-beta-v1.6.0)
+        description: Release tag, Watch candidate tag, or Apple version (vX.Y.Z) for iphone-beta
         required: true
         type: string
       product:
         description: App to upload
         type: choice
         default: watch
-        options: [watch, iphone]
+        options: [watch, iphone, iphone-beta]
+      run_simulator_tests:
+        description: Run iPhone simulator tests for the standalone beta
+        type: boolean
+        default: true
   workflow_run:
     workflows: [Publish container]
     types: [completed]
@@ -22,7 +26,7 @@ permissions:
 jobs:
   validate:
     if: >-
-      vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' &&
+      vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' && inputs.product != 'iphone-beta' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
@@ -127,3 +131,66 @@ jobs:
           PRODUCT: ${{ inputs.product || 'watch' }}
           RELEASE_TAG: ${{ needs.validate.outputs.tag }}
         run: bash release-workflow/watch/testflight.sh release-source/watch "$RELEASE_TAG" "$PRODUCT"
+
+
+  iphone-beta:
+    if: github.event_name == 'workflow_dispatch' && inputs.product == 'iphone-beta' && vars.CRONICLE_TESTFLIGHT_ENABLED == 'true'
+    runs-on: macos-26
+    timeout-minutes: 35
+    environment: testflight
+    concurrency:
+      group: cronicle-testflight
+      cancel-in-progress: false
+    outputs:
+      build: ${{ steps.candidate.outputs.build }}
+    steps:
+      - name: Check branch and Apple version
+        id: candidate
+        env:
+          VERSION: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/beta/iphone-* ]]
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "build=$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Select Xcode and install XcodeGen
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.5.app
+          brew install xcodegen
+      - name: Test the iPhone candidate on a simulator
+        if: inputs.run_simulator_tests
+        run: bash watch/phone-qa.sh
+      - name: Sign, validate and upload the standalone iPhone Release
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_DISTRIBUTION_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
+          APPLE_DISTRIBUTION_P12_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
+          APPLE_IPHONE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_IPHONE_PROVISIONING_PROFILE_BASE64 }}
+          VERSION: ${{ inputs.tag }}
+        run: bash watch/testflight.sh watch "$VERSION" iphone
+
+  iphone-beta-status:
+    needs: iphone-beta
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: testflight
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify Apple processing and internal tester availability
+        env:
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          VERSION: ${{ inputs.tag }}
+          BUILD: ${{ needs.iphone-beta.outputs.build }}
+        run: node watch/iphone-beta-status.mjs "${VERSION#v}" "$BUILD"

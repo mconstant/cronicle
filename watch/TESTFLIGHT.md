@@ -121,20 +121,25 @@ review, with local task changes only after approval.
 
 ### Dispatch and identify the build
 
-After iPhone QA passes, use a **new stable published tag** (`vX.Y.Z`) on the
-default branch history that contains the verified change. In **Actions →
-TestFlight → Run workflow**, choose the default branch and enter that tag
-with **product** set to **iphone**. Manual runs default to `watch`, and
-**Publish container** triggers select Watch. Watch candidate tags are
-restricted to manual Watch uploads.
+For a standalone internal build, push the candidate to a branch named
+`beta/iphone-*`. Dispatch **TestFlight** on that branch with **product**
+set to **iphone-beta**. Enter the Apple marketing version (`vX.Y.Z`) in
+the **tag** field. This mode archives the exact dispatch SHA and takes the
+version directly from that field. Example:
 
-The iPhone workflow checks out the tag’s verified commit and runs its
-`watch/phone-qa.sh` before archiving `CroniclePhone` from `watch/phone.yml` in
-Release configuration. The Apple version comes from the tag without `v`, and
-the build number is `<workflow run number>.<run attempt>`. Record the tag SHA,
-run URL, version, and build number. After Apple finishes processing, confirm
-tester availability in the `com.mconstant.cronicle.ios` app record, then match
-that version and build number to the installed TestFlight app.
+```bash
+gh workflow run testflight.yml --ref beta/iphone-internal-20261211 \
+  -f product=iphone-beta -f tag=v1.13.0 -f run_simulator_tests=true
+```
+
+Simulator tests default to enabled. For a personal beta, explicitly pass
+`-f run_simulator_tests=false` to bypass that step. The signed Release
+archive, bundle and build identity checks, and App Store Connect upload
+validation run in both cases. The build number is
+`<TestFlight workflow run number>.<run attempt>`. After delivery, the
+status job checks the exact build, internal-only audience and assigned
+internal tester group in App Store Connect. If that check fails after
+upload, re-run the failed status job to query the same build.
 
 ### Prior iPhone release evidence
 
