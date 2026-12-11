@@ -55,6 +55,9 @@ def tag_workflow(context):
     publishing = [step for step in steps if any(token in step.get("run", "")
                   for token in ("docker login", "--push"))]
     assert publishing and all(steps.index(preflight) < steps.index(step) for step in publishing)
+    assert all("always(" not in step.get("if", "") and "failure(" not in step.get("if", "")
+               for step in steps[steps.index(preflight) + 1:])
+    assert "publish" in workflow["jobs"]["release"]["needs"]
     prefix, patch = context.actual.rsplit(".", 1)
     context.tag = prefix + "." + str(int(patch) + 1)
     context.result = subprocess.run(
