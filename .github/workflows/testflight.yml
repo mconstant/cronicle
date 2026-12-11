@@ -12,6 +12,9 @@ on:
         type: choice
         default: watch
         options: [watch, iphone, iphone-beta]
+      verify_build:
+        description: For iphone-beta, check this existing build without uploading
+        type: string
       run_simulator_tests:
         description: Run iPhone simulator tests for the standalone beta
         type: boolean
@@ -134,7 +137,7 @@ jobs:
 
 
   iphone-beta:
-    if: github.event_name == 'workflow_dispatch' && inputs.product == 'iphone-beta' && vars.CRONICLE_TESTFLIGHT_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.product == 'iphone-beta' && !inputs.verify_build && vars.CRONICLE_TESTFLIGHT_ENABLED == 'true'
     runs-on: macos-26-intel
     timeout-minutes: 35
     environment: testflight
@@ -177,6 +180,11 @@ jobs:
         run: bash watch/testflight.sh watch "$VERSION" iphone
 
   iphone-beta-status:
+    if: >-
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      startsWith(github.ref, 'refs/heads/beta/iphone-') && inputs.product == 'iphone-beta' &&
+      vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' &&
+      (needs.iphone-beta.result == 'success' || (needs.iphone-beta.result == 'skipped' && inputs.verify_build != ''))
     needs: iphone-beta
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -192,5 +200,6 @@ jobs:
           ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           VERSION: ${{ inputs.tag }}
-          BUILD: ${{ needs.iphone-beta.outputs.build }}
+          BUILD: ${{ inputs.verify_build || needs.iphone-beta.outputs.build }}
+          VERIFY_ONLY: ${{ inputs.verify_build != '' }}
         run: node watch/iphone-beta-status.mjs "${VERSION#v}" "$BUILD"

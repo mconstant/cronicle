@@ -139,7 +139,8 @@ validation run in both cases. The build number is
 `<TestFlight workflow run number>.<run attempt>`. After delivery, the
 status job checks the exact build, internal-only audience and assigned
 internal tester group in App Store Connect. If that check fails after
-upload, re-run the failed status job to query the same build.
+upload, dispatch the same version with `-f verify_build=<build-number>`
+to query its current TestFlight state without creating another archive.
 
 ### Prior iPhone release evidence
 

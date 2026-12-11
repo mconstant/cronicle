@@ -2,6 +2,9 @@ import { sign } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const [version, buildNumber] = process.argv.slice(2);
+if (!/^\d+\.\d+\.\d+$/.test(version) || !/^\d+(?:\.\d+){0,2}$/.test(buildNumber)) {
+    throw new Error('Expected an Apple version and numeric build number');
+}
 const bundle = 'com.mconstant.cronicle.ios';
 
 function encode(value) {
@@ -33,20 +36,18 @@ const appId = apps.data[0].id;
 console.log('Checking %s %s (%s) in https://appstoreconnect.apple.com/apps/%s/testflight/ios', bundle, version, buildNumber, appId);
 
 const deadline = Date.now() + 20 * 60 * 1000;
-while (Date.now() < deadline) {
-    const { data, included = [] } = await get('builds', {
+while (true) {
+    const { data } = await get('builds', {
         'filter[app]': appId,
         'filter[preReleaseVersion.platform]': 'IOS',
         'filter[preReleaseVersion.version]': version,
-        'filter[version]': buildNumber,
-        include: 'buildBetaDetail,betaGroups',
-        'fields[betaGroups]': 'name,isInternalGroup'
+        'filter[version]': buildNumber
     });
     if (data.length > 1) throw new Error('Ambiguous build identity');
     if (data.length === 1) {
         const { processingState, expired, buildAudienceType } = data[0].attributes;
-        const detail = included.find(item => item.type === 'buildBetaDetails');
-        const state = detail?.attributes.internalBuildState;
+        const detail = await get('builds/' + data[0].id + '/buildBetaDetail');
+        const state = detail.data.attributes.internalBuildState;
         console.log('Build %s, processing %s, audience %s, internal state %s', data[0].id, processingState, buildAudienceType, state);
         if (expired || ['FAILED', 'INVALID'].includes(processingState) ||
             ['EXPIRED', 'PROCESSING_EXCEPTION', 'MISSING_EXPORT_COMPLIANCE'].includes(state)) {
@@ -54,16 +55,27 @@ while (Date.now() < deadline) {
         }
         if (processingState === 'VALID') {
             if (buildAudienceType !== 'INTERNAL_ONLY') throw new Error('Cannot confirm internal-only audience');
-            for (const group of included.filter(item => item.type === 'betaGroups' && item.attributes.isInternalGroup)) {
+            const groups = await get('betaGroups', { 'filter[builds]': data[0].id, 'filter[app]': appId, limit: '200' });
+            for (const group of groups.data.filter(item => item.attributes.isInternalGroup)) {
                 const testers = await get('betaGroups/' + group.id + '/relationships/betaTesters', { limit: '1' });
                 const count = testers.meta?.paging?.total ?? testers.data.length;
                 console.log('Assigned internal group %s, testers %d', group.attributes.name, count);
-                if (count > 0 && state === 'IN_BETA_TESTING') process.exit(0);
+            }
+            if (state === 'IN_BETA_TESTING') break;
+            if (state === 'READY_FOR_BETA_TESTING' && groups.data.length === 0) {
+                const available = await get('apps/' + appId + '/betaGroups', { limit: '200' });
+                for (const group of available.data.filter(item => item.attributes.isInternalGroup)) {
+                    const testers = await get('betaGroups/' + group.id + '/relationships/betaTesters', { limit: '1' });
+                    console.log('Unassigned internal group %s (%s), testers %d', group.attributes.name, group.id,
+                        testers.meta?.paging?.total ?? testers.data.length);
+                }
             }
         }
     } else {
         console.log('Waiting for the uploaded build to appear');
     }
+    if (process.env.VERIFY_ONLY === 'true' || Date.now() + 30000 >= deadline) {
+        throw new Error('Apple has not confirmed active internal testing for this build');
+    }
     await sleep(30000);
 }
-throw new Error('Internal tester availability has not been confirmed within 20 minutes');
