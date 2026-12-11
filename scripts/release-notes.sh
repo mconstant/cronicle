@@ -11,6 +11,14 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
 fi
 
 cat <<NOTES
+## Automatic Basic Memory saves
+
+Cronicle saves confirmed updates during the same chat turn, checks the
+stored fields and retries uncertain writes using the same record ID.
+For interrupted multi-note updates, a scheduled Basic Memory agent can
+finish eligible writes after the conversation closes.
+[Set up automatic recovery]($source_url/docs/integrations/basic-memory.md#automatic-saves-and-recovery) · [Recovery agent template]($source_url/prompts/basic-memory-recovery.md)
+
 ## Keep readiness between sessions
 
 Use opportunistic routines for things you can do when the moment is right,
@@ -96,6 +104,8 @@ docker_prompt() {
 Use Cronicle $version to manage my tasks and track time.
 Load the skill from $source_url/skills/cronicle/SKILL.md.
 Use the Docker image $image.
+With Basic Memory connected, follow the skill’s Basic Memory autosave rules.
+For the full write protocol load $source_url/skills/cronicle-chat/SKILL.md#writing.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.
 If Cronicle is already running, check its image and ask before replacing it.

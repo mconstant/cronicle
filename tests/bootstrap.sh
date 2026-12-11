@@ -44,3 +44,13 @@ for skill_file in skills/cronicle-chat/SKILL.md skills/cronicle/SKILL.md; do
     grep -Fq 'Optional work never gates readiness' "$skill_file"
     grep -Fq 'stable event ID before applying it' "$skill_file"
 done
+
+# Guard the copyable release prompts, which are the runtime in a chat host.
+grep -Fq 'Autosave on each completed user turn' <<< "$chat"
+grep -Fq 'bm_read' <<< "$chat"
+grep -Fq 'read before retrying with the same ID' <<< "$chat"
+grep -Fq 'approved_edits' <<< "$chat"
+for prompt in "$standard" "$developer"; do
+    grep -Fq "$skill/skills/cronicle-chat/SKILL.md#writing" <<< "$prompt"
+done
+grep -Fq 'approved_edits' prompts/basic-memory-recovery.md

@@ -166,8 +166,12 @@ A correction is a new dated line. Earlier lines are never edited.
 
 Before an update that touches several notes, append
 `- op-<id> pending <time> <what> (<notes>)` to `journal/operations.md`.
-After it, append `- op-<id> done <time>`. Any `pending` line without a
-`done` gets finished or rolled back at the next session start. This is a
+For a recoverable operation add an `approved_edits:` JSON array on the next
+line with each record's path, stable ID, and literal before and after text.
+See the [writing protocol](../skills/cronicle-chat/SKILL.md#writing) for
+eligibility. After reading back every destination, append
+`- op-<id> done <time>`. A session or the optional cloud recovery agent
+reconciles pending entries. A legacy description alone requires review. This is a
 recovery journal, not a transaction.
 
 ## What `notes check` reports

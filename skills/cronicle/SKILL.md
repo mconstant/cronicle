@@ -30,6 +30,18 @@ Pass task text as arguments with appropriate quoting. Check command results
 and report partial changes if a later step fails. Never claim a task or timer
 changed unless the corresponding command succeeded.
 
+## Basic Memory autosave
+
+When the host has Basic Memory, resolve the user's Cronicle project and
+load its storage policy. After every approved change in an active turn,
+verify the executable receipt and then save the approved change to its
+canonical note or ledger mirror. Follow the chat skill's Writing section
+for checksums, same-ID retries, journal recovery and destination read-back.
+Keep the executable authoritative. If the mirror fails, report the local
+receipt and pending cloud destination separately. Retry from the verified
+local state on the next active turn, including session startup. Upload
+only records covered by the project's storage policy.
+
 ## Getting started
 
 If the user opens Cronicle without a request, tell them directly:

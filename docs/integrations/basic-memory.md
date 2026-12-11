@@ -15,21 +15,41 @@ Everything goes in a `cronicle` folder:
 | --- | --- |
 | `cronicle/ledger` | Every task and commitment, word for word, in [handoff v1](../execution-contract.md#handoff-format-v1) format |
 | `cronicle/campaigns/<name>` | One page per campaign: purpose, dated decisions, plan, manifests, lessons |
-| `cronicle/inventory/<place>` | What is where: item, quantity, container, condition, date seen |
-| `cronicle/manifests/<name>` | Packing or shopping checklists |
+| `cronicle/inventory/{locations,assets,supplies}` | Where items are, quantities, condition and date seen |
+| `cronicle/inventory/manifests/<name>` | Packing or shopping checklists |
 | `cronicle/artifacts/<name>` | Generated images, diagrams and documents: what, prompt, where the file is |
-| `cronicle/index` | One line per campaign |
-| `cronicle/log` | One dated line per save |
+| `cronicle/journal/operations.md` | Pending changes and verified completion receipts |
 
 Campaign pages use the same headings everywhere: Purpose, Outcome,
 Status, Plan, Decisions, Manifests, Artifacts and Lessons. A task's
 project names its campaign. The full layout is in the
-[chat skill](../../skills/cronicle-chat/SKILL.md#note-layout).
+[chat skill](../../skills/cronicle-chat/SKILL.md#layout).
 
 Notes are ordinary Markdown with `[[wikilinks]]`. You can read and edit them
 in Basic Memory's web app, export them as a zip, or open them in Obsidian.
 If a ledger note is edited in two chats at once, Basic Memory's checksum
 check makes Cronicle re-read and merge rather than overwrite.
+
+## Automatic saves and recovery
+
+During an active Cronicle chat, a confirmed change triggers a write in the
+same turn. Cronicle reads back the destination and checks the changed
+fields. Ordinary updates need no save command. Ambient proposals are saved
+once you approve the batch. A turn with no changes makes no new record.
+If the connector goes offline, Cronicle identifies what is still in chat
+and retries at the next opportunity. A change that never reached the
+service can be recovered only while its original context remains available.
+
+For recovery after the chat closes, a Basic Memory Cloud project with
+agents can run the [Cronicle save recovery agent](../../prompts/basic-memory-recovery.md).
+To enable it, ask the connected assistant to save that template with its
+frontmatter at `cronicle/agents/save-recovery.md` in the same project and
+verify its schedule with `bm_agent_list`. It checks the operation journal
+hourly and completes eligible, approved edits. An incompatible change stays
+pending for review. It reads only project notes. It has no access to
+microphones, closed conversations, or the local phone and Watch ledgers.
+Cloud agent runs use workspace credits. Set `enabled: false` in the agent
+note to pause recovery.
 
 ## Connect ChatGPT
 
