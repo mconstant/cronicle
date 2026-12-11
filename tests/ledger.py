@@ -713,7 +713,8 @@ class LedgerTest(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("CRONICLE_SKILLS"), "Skills not mounted.")
     def test_chat_skill_states_persistence_invariants(self):
         text = (Path(os.environ["CRONICLE_SKILLS"]) / "cronicle-chat/SKILL.md").read_text()
-        for phrase in ("without being asked", "only after the tool reports success", "authoritative",
+        for phrase in ("without being asked", "After writing, call `bm_read` on the same project and path",
+                       "stable ID and every changed field before acknowledging a save", "authoritative",
                        "journal/operations.md", "inventory/assets", "inventory/locations", "inventory/manifests",
                        "Cronicle/<Campaign>/<Project>/", "✓", "withdrawn", "## Purpose", "(inferred)",
                        "telos", "style", "write `index` or `log` notes", "Migrate my Cronicle notes",
