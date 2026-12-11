@@ -40,3 +40,23 @@ def rejects(context):
 def accepts(context):
     assert context.result.returncode == 0, context.result.stderr
     assert context.tag in context.result.stdout
+
+
+@when("the tag workflow evaluates the following patch before registry login or push")
+def tag_workflow(context):
+    import os
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/container.yml").read_text())
+    steps = workflow["jobs"]["publish"]["steps"]
+    preflight = next(step for step in steps if step.get("name") == "Validate release tag")
+    assert preflight["if"] == "github.ref_type == 'tag'"
+    assert not preflight.get("continue-on-error", False)
+    publishing = [step for step in steps if any(token in step.get("run", "")
+                  for token in ("docker login", "--push"))]
+    assert publishing and all(steps.index(preflight) < steps.index(step) for step in publishing)
+    prefix, patch = context.actual.rsplit(".", 1)
+    context.tag = prefix + "." + str(int(patch) + 1)
+    context.result = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c", preflight["run"]], cwd=ROOT,
+        capture_output=True, text=True, env={**os.environ, "GITHUB_REF_NAME": context.tag})
