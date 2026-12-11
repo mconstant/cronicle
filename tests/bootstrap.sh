@@ -2,7 +2,13 @@
 set -euo pipefail
 skill='https://github.com/mconstant/cronicle/blob/test'
 image="ghcr.io/mconstant/cronicle-cli@sha256:$(printf '%064d' 0)"
-notes=$(bash scripts/release-notes.sh v1.0.0 "$skill" "$image")
+version=$(python3 ledger.py --version)
+next_patch="${version%.*}.$((${version##*.} + 1))"
+if bash scripts/release-notes.sh "$next_patch" "$skill" "$image" >/dev/null; then
+    echo "Release preflight accepted a mismatched tag" >&2
+    exit 1
+fi
+notes=$(bash scripts/release-notes.sh "$version" "$skill" "$image")
 chat=${notes%%'## Standard bootstrap'*}
 standard=${notes#*'## Standard bootstrap'}
 standard=${standard%%'## Developer Mode bootstrap'*}
@@ -29,7 +35,7 @@ for prompt in "$chat" "$developer"; do
     grep -Fq 'complete Markdown' <<< "$(tr '\n' ' ' <<< "$prompt")"
     grep -Fq 'publication authorization' <<< "$(tr '\n' ' ' <<< "$prompt")"
 done
-if bash scripts/release-notes.sh v1.0.0 "$skill" latest >/dev/null 2>&1; then exit 1; fi
+if bash scripts/release-notes.sh "$version" "$skill" latest >/dev/null 2>&1; then exit 1; fi
 
 grep -Fq 'Enter Helper Mode' <<< "$chat"
 grep -Fq 'Silent Assistant' <<< "$chat"

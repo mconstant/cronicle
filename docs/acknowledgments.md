@@ -26,7 +26,7 @@ and behavioral specifications use the Gherkin format.
   [Research journal](product-research/2026-11-29-mise-en-place-and-ambient-campaigns.md)
 - [Neo](https://github.com/skyarkitekten/neo) is an MIT-licensed project for
   agentic software development. Cronicle reviewed its handoffs and evidence
-  practices. This release incorporates no Neo code or plugin.
+  practices. The release-version pilot used the [personal Neo fork](https://github.com/mconstant/neo) for planning and independent review. The framework retains the upstream MIT notice, copyright 2026 Chad Thomas.
   [Prior-work assessment](product-research/neo-adlc-assessment.md)
 - The [assistant frontier review](product-research/2026-11-28-assistant-frontier.md)
   records adjacent products and verification limits.

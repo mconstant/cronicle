@@ -108,3 +108,15 @@ stock event contract. The [Mise en Place research entry](product-research/2026-1
 records the original qualitative evidence. The
 [Neo prior-work assessment](product-research/neo-adlc-assessment.md)
 suggests an opt-in development handoff integration.
+
+## Container release version preflight
+
+The v1.12.0 container reported v1.11.0. Release preparation accepted a valid-looking tag, and the published-image smoke test caught the mismatch after upload. The v1.13.0 source already reports its matching version. The tag workflow now compares the requested tag with the checked-out CLI in its existing release-notes preflight, before registry login or upload. Run this same command from the intended revision before creating a tag.
+
+```sh
+bash scripts/release-notes.sh "$intended_tag" unused "fixture@sha256:$(printf '%064d' 0)" >/dev/null
+```
+
+On failure, correct the source through review and prepare a fresh version. Previous image digests and tags keep their identities. No ledger migration or mobile version change is involved. A container rollback uses the last verified image digest and the existing data volume. Validate status and version after replacement. This change is awaiting release.
+
+The regression exercises matching and mismatching versions. Install behave 1.3.3 and run `behave tests/acceptance/release-version.feature` from the checkout. The existing container CI also exercises both cases in `tests/bootstrap.sh`. [Issue 57](https://github.com/mconstant/cronicle/issues/57) · [Historical failed run](https://github.com/mconstant/cronicle/actions/runs/47183739663) · [Regression scenario](../tests/acceptance/release-version.feature)
