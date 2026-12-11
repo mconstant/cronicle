@@ -135,11 +135,11 @@ jobs:
 
   iphone-beta:
     if: github.event_name == 'workflow_dispatch' && inputs.product == 'iphone-beta' && vars.CRONICLE_TESTFLIGHT_ENABLED == 'true'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 35
     environment: testflight
     concurrency:
-      group: cronicle-testflight
+      group: cronicle-testflight-iphone-beta
       cancel-in-progress: false
     outputs:
       build: ${{ steps.candidate.outputs.build }}
