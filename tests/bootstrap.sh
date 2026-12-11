@@ -54,3 +54,8 @@ for prompt in "$standard" "$developer"; do
     grep -Fq "$skill/skills/cronicle-chat/SKILL.md#writing" <<< "$prompt"
 done
 grep -Fq 'approved_edits' prompts/basic-memory-recovery.md
+
+# A single copy button must include the protocol below the nested handoff example.
+copied=$(sed -n '/^`````text$/,/^`````$/p' <<< "$chat")
+grep -Fq 'Autosave on each completed user turn' <<< "$copied"
+grep -Fq 'Independent Human Work' <<< "$copied"

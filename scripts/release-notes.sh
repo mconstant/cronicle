@@ -88,12 +88,12 @@ the [Hermes guide]($source_url/docs/integrations/hermes-agent.md) and paste the
 
 Paste this block into your AI chat or voice-capable agent. It is self-contained.
 
-\`\`\`text
+\`\`\`\`\`text
 Use Cronicle $version.
 NOTES
 awk 'BEGIN { markers = 0 } /^---$/ && markers < 2 { markers++; next } markers == 2 { print }' skills/cronicle-chat/SKILL.md
 cat <<NOTES
-\`\`\`
+\`\`\`\`\`
 NOTES
 
 docker_prompt() {
