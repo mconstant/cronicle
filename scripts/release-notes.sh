@@ -10,6 +10,14 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
     exit 1
 fi
 
+# The tag workflow calls this before building or logging in to the registry.
+source_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+actual=$(python3 "$source_dir/ledger.py" --version)
+if [[ "$version" != "$actual" ]]; then
+    printf 'Requested release %s but the checkout reports %s.\n' "$version" "$actual" >&2
+    exit 1
+fi
+
 cat <<NOTES
 ## Automatic Basic Memory saves
 
