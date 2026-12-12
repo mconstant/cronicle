@@ -21,8 +21,8 @@ on:
       beta_action:
         description: Prepare, upload, or verify an off-main internal beta
         type: choice
-        options: [prepare, upload, status]
-        default: prepare
+        options: [legacy, prepare, upload, status]
+        default: legacy
   workflow_run:
     workflows: [Publish container]
     types: [completed]
@@ -69,6 +69,7 @@ jobs:
           set -euo pipefail
           if [[ -n "$EXPECTED" || "$TAG" == *-beta-*-b* ]]; then
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            [[ "$BETA_ACTION" == prepare || "$BETA_ACTION" == upload || "$BETA_ACTION" == status ]]
             [[ "$DISABLED" != true ]]
             if [[ "$BETA_ACTION" != prepare ]]; then
               [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" || ( "$GITHUB_REF" == refs/heads/release-control && "$REF_PROTECTED" == true ) ]]
@@ -76,7 +77,7 @@ jobs:
             python3 -I watch/beta_source.py resolve . "$TAG" "$PRODUCT" "$EXPECTED" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          [[ -z "$BETA_ACTION" || "$BETA_ACTION" == prepare ]]
+          [[ -z "$BETA_ACTION" || "$BETA_ACTION" == legacy ]]
           version="$TAG"
           candidate=false
           if [[ "$TAG" == watch-beta-* ]]; then
