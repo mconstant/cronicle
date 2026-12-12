@@ -1,6 +1,6 @@
 # Cronicle capability matrix
 
-This matrix describes the v1.11 release scope. A verified skill artifact
+This matrix records evidence by feature and host. A verified skill artifact
 means its generated prompt passed checks. Host execution requires separate
 evidence.
 
@@ -11,6 +11,7 @@ evidence.
 | Continuous readiness and environmental experiments | CLI tests cover recurrence, change triggers, safe retries, conflicting measurements and verified handoff restore | Routine definitions and events, review reports, manual sensor readings with provenance | No automatic scheduling, device management, corporate system access or sensor feed. Conversational handling is specified in the skill. |
 | ChatGPT Voice | Used daily by the maintainer on v1.9 with Basic Memory and Drive (Nov 29–30, 2026); the issues found shaped v1.10. Live v1.10 behavior untested | Conversational workflow instructions, handoff v1, durable notes | Host supplies audio, turn-taking and optional notifications. Silence and persistence beyond the conversation are unverified. |
 | ChatGPT or Claude with Basic Memory Cloud | Note format tested by importing a Basic Memory-style ledger; live plugin behavior untested | Ledger and campaign pages in hosted Markdown notes, checksum-guarded writes | Depends on plugin availability by plan and region. Live voice tool calls and long-note rewrites are unverified. Not end-to-end encrypted. |
+| Basic Memory save recovery | Live cloud-agent run on a project record verified in Codex | Applied a pending edit, read back its ID and value, and closed the journal entry. Cloud confirmed the hourly schedule. | Automatic recovery requires an enabled project agent and journaled, eligible edits. Voice host invocation is a separate check. |
 | Notes checker and migration (`cronicle notes`) | Fixture vaults in the executable suite; read-only preview against the maintainer's real export | Checks identity, one row per asset, nested places, readiness, stale checkpoints, pending operations and uploads; non-destructive migration with rollback | The interpretive part of migration (prose to registers) is done by the chat skill and is untested live |
 | Google Drive, Google Calendar and Apple Health plugins (via ChatGPT) | Drive: the maintainer saved a generated image to Drive in a live test. Calendar and Health: prompt checked, live Cronicle behavior untested | Artifacts by campaign and version; `✓` chronicle events; health and sleep as private aggregates | Which Health metrics are exposed, and reads, notes redaction and reminders during a live session, await acceptance. See [Health evidence](health-evidence.md). |
 | Claude and other conversational hosts | Prompt checked, host execution untested | Chat-only workflow and snapshot instructions | Tool access, microphone, barge-in and reminders vary. |
