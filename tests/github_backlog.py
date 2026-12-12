@@ -56,6 +56,11 @@ class GitHubBacklogTest(unittest.TestCase):
         self.assertEqual(backlog["project"]["status"], "not_requested")
         self.assertEqual(len(self.calls.read_text().splitlines()), 1)
 
+    def test_invalid_repository_is_rejected_before_launching_gh(self):
+        result = self.run_adapter("--repo=--help")
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(self.calls.exists())
+
     def test_preserves_project_fields_and_shared_issue_url(self):
         result = self.run_adapter("--project", "2", "--project-owner", "mconstant")
         self.assertEqual(result.returncode, 0, result.stderr)
