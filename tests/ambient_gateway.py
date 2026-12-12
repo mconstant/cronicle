@@ -24,7 +24,8 @@ class GatewayTest(unittest.TestCase):
         self.result = {"schema_version": 1, "proposals": [
             {"action": "add", "title": "Gather supplies"},
         ]}
-        server = gateway.HTTPServer(("127.0.0.1", 0), gateway.handler("local-test-code", self.process))
+        self.invitation = gateway.WatchInvitation()
+        server = gateway.HTTPServer(("127.0.0.1", 0), gateway.handler("local-test-code", self.process, self.invitation))
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         self.addCleanup(server.server_close)
@@ -60,6 +61,35 @@ class GatewayTest(unittest.TestCase):
             self.assertIsNone(error.exception.headers["X-Cronicle-Ambient"])
             self.assertEqual(error.exception.read(), b"")
         self.assertFalse(self.received)
+
+    def test_invitation_pairs_once_without_processing_audio(self):
+        content_type = "application/vnd.cronicle.watch-pair"
+        with self.post(token=self.invitation.pin, audio=b"", content_type=content_type) as response:
+            self.assertEqual(json.load(response), {"access_code": "local-test-code"})
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+        with self.assertRaises(HTTPError) as replay:
+            self.post(token=self.invitation.pin, audio=b"", content_type=content_type)
+        self.assertEqual(replay.exception.code, 403)
+        self.assertEqual(self.received, [])
+
+    def test_invitation_stops_after_five_wrong_attempts_or_expiry(self):
+        for _ in range(5):
+            self.assertFalse(self.invitation.redeem("Bearer wrong"))
+        self.assertFalse(self.invitation.redeem("Bearer " + self.invitation.pin))
+        fresh = gateway.WatchInvitation()
+        with patch.object(gateway.time, "monotonic", return_value=fresh.deadline):
+            self.assertFalse(fresh.redeem("Bearer " + fresh.pin))
+
+    def test_generated_watch_access_survives_restart_and_is_private(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(gateway.Path, "home", return_value=Path(home)):
+            token = gateway.local_watch_token()
+            self.assertGreaterEqual(len(token), 32)
+            self.assertEqual(gateway.local_watch_token(), token)
+            path = Path(home) / ".config/cronicle/ambient-access-code"
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):
+                gateway.local_watch_token()
 
     def test_authenticated_clip_returns_proposals(self):
         with self.post() as response:

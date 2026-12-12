@@ -34,15 +34,17 @@ Open **Voice**. Turn the Digital Crown or tap the mode name to choose
 - **Voice settings** offers double-pinch mode switching on supported
   watches. The option is off by default.
 
-Before recording, open **Voice → Connect OpenAI**. Enter your Cronicle
-gateway URL and access code, then tap **Verify and save**. The Watch checks
-gateway access without recording or uploading audio. The code is saved in
-Watch Keychain only after verification. ChatGPT account sign-in requires
-the separate [companion integration](https://github.com/mconstant/cronicle/issues/23).
+Open **Voice → Connect voice**. If you use Hermes, copy the one-time invitation
+from your gateway terminal and tap **Pair Watch**. The paired iPhone keyboard
+can enter the invitation for you. The Watch checks gateway access before saving
+the credential in Keychain. For an existing gateway, use **Manual gateway setup**.
+If your installed build shows **Connect OpenAI**, the host can display its URL
+and access code for that screen. Follow the [Hermes Watch setup](../docs/integrations/hermes-agent.md#connect-a-watch).
+ChatGPT account sign-in is tracked in the [companion integration](https://github.com/mconstant/cronicle/issues/23).
 
-After recording, tap **Send for review**. You can still enter gateway details
-from a recorded clip, including with a gateway that predates the verification
-button. Turn the Digital Crown or tap the arrows to browse
+After recording, tap **Send for review**. You can also pair from the recorded
+clip, or use **Enter details manually** with gateways that predate connection
+verification. Turn the Digital Crown or tap the arrows to browse
 the resulting proposals. Approve or skip each one. Closing review leaves
 unreviewed items unapplied. Approval can add or complete a Watch task.
 Completion uses the time of approval and does not backfill spoken times.

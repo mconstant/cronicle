@@ -73,11 +73,11 @@ Feature: Cronicle on Apple Watch
     Then the review proposes gathering supplies and excludes the unrelated offer
 
   @xctest:testOpenAIConnectionIsAvailableBeforeRecording
-  Scenario: Open OpenAI gateway setup before starting the microphone
+  Scenario: Open voice pairing before starting the microphone
     Given the user has opened the Watch voice screen
     Then the microphone is off
-    When the user selects Connect OpenAI
-    Then the user can enter a gateway URL
+    When the user selects Connect voice
+    Then the user can enter a Hermes invitation or choose manual gateway setup
     And the Watch requires connection details before it can verify the gateway
 
   @xctest:testOpenAIGatewaySavesOnlyAVerifiedReceiptAndCanForgetIt
@@ -88,3 +88,10 @@ Feature: Cronicle on Apple Watch
     When the gateway confirms verification
     Then the Watch saves the code
     And the user can forget it while the microphone is off
+
+  @xctest:testWatchPairsWithOneInvitationBeforeRecording
+  Scenario: Pair the Watch with one host invitation
+    Given the host displays a Watch pairing invitation
+    When the user enters the invitation in Connect voice and chooses Pair Watch
+    Then the Watch verifies and remembers the connection without sending a clip
+    And the user can forget the saved credential

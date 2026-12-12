@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Loopback reference gateway for a single Cronicle Watch owner."""
 import argparse
+import errno
+import getpass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import secrets
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unicodedata
@@ -203,7 +207,43 @@ class HermesBackend:
             raise ValueError("Hermes processing failed.") from None
 
 
-def handler(token, process):
+class WatchInvitation:
+    """Used by the single-threaded reference server for one local pairing window."""
+
+    def __init__(self):
+        self.pin = f"{secrets.randbelow(100_000_000):08d}"
+        self.deadline = time.monotonic() + 300
+        self.remaining = 5
+
+    def redeem(self, authorization):
+        if self.remaining <= 0 or time.monotonic() >= self.deadline:
+            return False
+        self.remaining -= 1
+        if not secrets.compare_digest(authorization.encode(), ("Bearer " + self.pin).encode()):
+            return False
+        self.remaining = 0
+        return True
+
+
+def local_watch_token():
+    directory = Path.home() / ".config/cronicle"
+    directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+    path = directory / "ambient-access-code"
+    if not path.exists():
+        # Publish a complete, owner-only file even when two setup commands race.
+        with tempfile.NamedTemporaryFile(dir=directory, mode="w") as pending:
+            pending.write(secrets.token_urlsafe(32))
+            pending.flush()
+            try:
+                os.link(pending.name, path)
+            except FileExistsError:
+                pass
+    if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
+        raise ValueError("The Cronicle access code file must be private to your account.")
+    return path.read_text().strip()
+
+
+def handler(token, process, invitation=None):
     authorization = ("Bearer " + token).encode("utf-8")
 
     class AmbientHandler(BaseHTTPRequestHandler):
@@ -241,6 +281,12 @@ def handler(token, process):
             if self.path != "/ambient":
                 self.send_json(404, b'{"error":"Unknown endpoint"}')
                 return
+            if self.headers.get_content_type() == "application/vnd.cronicle.watch-pair":
+                if invitation is None or not invitation.redeem(self.headers.get("Authorization", "")):
+                    self.send_json(403, b'{"error":"Invitation unavailable"}')
+                else:
+                    self.send_json(200, json.dumps({"access_code": token}).encode())
+                return
             if not self.authorized():
                 self.send_json(401, b'{"error":"Invalid access code"}')
                 return
@@ -275,10 +321,39 @@ def main():
                         default=os.environ.get("CRONICLE_AMBIENT_BACKEND", "openai"))
     parser.add_argument("--whisper-model", default=os.environ.get("CRONICLE_AMBIENT_WHISPER_MODEL", "base"))
     parser.add_argument("--hermes-model", default=os.environ.get("CRONICLE_AMBIENT_HERMES_MODEL", "kimi-k3.1-pro"))
+    setup = parser.add_mutually_exclusive_group()
+    setup.add_argument("--pair-watch", metavar="HOST", help="Show a one-use Watch invitation in this terminal.")
+    setup.add_argument("--watch-settings", metavar="HOST", help="Show connection details for an older Watch build.")
     args = parser.parse_args()
     if args.backend not in ("openai", "hermes"):
         parser.error("Set CRONICLE_AMBIENT_BACKEND to openai or hermes.")
     token = os.environ.get("CRONICLE_AMBIENT_ACCESS_CODE", "")
+    host = args.pair_watch or args.watch_settings
+    if host is not None:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]{1,5})?", host):
+            parser.error("Use the HTTPS gateway hostname, optionally with a port.")
+        _, separator, port = host.partition(":")
+        if separator and not 1 <= int(port) <= 65535:
+            parser.error("Use an HTTPS gateway port between 1 and 65535.")
+        if not sys.stdout.isatty() or not sys.stdin.isatty():
+            parser.error("Open a private interactive terminal to display Watch setup details.")
+        if not token:
+            try:
+                token = local_watch_token()
+            except (ValueError, OSError) as exc:
+                parser.error(str(exc))
+        if args.backend == "hermes":
+            runtime = Path(os.environ.get("CRONICLE_HERMES_AGENT_HOME", "~/.hermes/hermes-agent")).expanduser()
+            if not os.access(runtime / "venv/bin/python", os.X_OK):
+                parser.error("Set CRONICLE_HERMES_AGENT_HOME to the installed Hermes source with venv/bin/python.")
+            from importlib.util import find_spec
+            if find_spec("faster_whisper") is None:
+                parser.error("Install faster-whisper in the Python environment running this command.")
+            if not os.environ.get("OLLAMA_API_KEY"):
+                key = getpass.getpass("Ollama Cloud API key for Hermes (hidden): ")
+                if not key.strip():
+                    parser.error("Hermes needs an Ollama Cloud API key for task suggestions.")
+                os.environ["OLLAMA_API_KEY"] = key.strip()
     if len(token) < 16 or len(token) > 256 or not token.isascii() or not token.isprintable() or " " in token:
         parser.error("Set CRONICLE_AMBIENT_ACCESS_CODE to a randomly generated access code of 16–256 ASCII characters.")
     if args.backend == "hermes":
@@ -292,7 +367,20 @@ def main():
         def process(audio):
             return process_openai(audio, key, model)
 
-    with HTTPServer(("127.0.0.1", args.port), handler(token, process)) as server:
+    invitation = WatchInvitation() if args.pair_watch else None
+    try:
+        listener = HTTPServer(("127.0.0.1", args.port), handler(token, process, invitation))
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE:
+            parser.error(f"Port {args.port} is in use. Use the running gateway's settings, "
+                         "or use this setup command when you next start that gateway.")
+        raise
+    with listener as server:
+        if invitation:
+            print("In Watch Voice → Connect voice, enter this invitation within five minutes:")
+            print(f"{host} {invitation.pin}")
+        elif args.watch_settings:
+            print(f"Watch gateway URL: https://{host}/ambient\nWatch gateway access code: {token}")
         print(f"Local Ambient gateway listening at 127.0.0.1:{server.server_port}/ambient", flush=True)
         server.serve_forever()
 

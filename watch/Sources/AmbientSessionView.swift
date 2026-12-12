@@ -14,6 +14,7 @@ struct AmbientSessionView: View {
     @GestureState private var holdingMic = false
     @State private var code = ""
     @State private var storedCode: String?
+    @State private var manualClipSetup = false
     @State private var rememberCode = true
     @State private var batch: [AmbientProposal]?
     @State private var sending: Task<Void, Never>?
@@ -67,16 +68,8 @@ struct AmbientSessionView: View {
                             Text(isAmbient ? "Up to 5 minutes" : "Release to stop · up to 30 seconds")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                            NavigationLink {
-                                AmbientConnectionView(endpoint: endpoint) { url in
-                                    if let url { endpoint = url.absoluteString }
-                                    code = ""
-                                    loadSavedCode()
-                                }
-                            } label: {
-                                Label("Connect OpenAI", systemImage: "link")
-                            }
-                            .accessibilityIdentifier("ambient-connect-openai")
+                            connectionLink
+                                .accessibilityIdentifier("ambient-connect-openai")
                             NavigationLink {
                                 Form {
                                     Toggle("Double-pinch switches mode", isOn: $modeGesture)
@@ -128,6 +121,18 @@ struct AmbientSessionView: View {
             if capture.phase == .listening { WKInterfaceDevice.current().play(.stop) }
             cancelProcessing()
             capture.discard()
+        }
+    }
+
+    private var connectionLink: some View {
+        NavigationLink {
+            AmbientConnectionView(endpoint: endpoint) { url in
+                if let url { endpoint = url.absoluteString }
+                code = ""
+                loadSavedCode()
+            }
+        } label: {
+            Label(storedCode == nil ? "Connect voice" : "Manage connection", systemImage: "link")
         }
     }
 
@@ -223,17 +228,16 @@ struct AmbientSessionView: View {
     private var clipControls: some View {
         Label("Clip ready · mic off", systemImage: "mic.slash")
         Section("Process recording") {
-            TextField("HTTPS service URL", text: $endpoint)
-            if storedCode != nil {
-                Button("Forget saved code", role: .destructive) {
-                    if let address = AmbientProcessor.destination(endpoint) {
-                        AmbientCredentials.remove(for: address)
-                        loadSavedCode()
-                    }
+            connectionLink
+            Button(manualClipSetup ? "Hide manual setup" : "Enter details manually") {
+                manualClipSetup.toggle()
+            }
+            if manualClipSetup {
+                TextField("HTTPS service URL", text: $endpoint)
+                if storedCode == nil {
+                    SecureField("Access code", text: $code)
+                    Toggle("Remember code", isOn: $rememberCode)
                 }
-            } else {
-                SecureField("Access code", text: $code)
-                Toggle("Remember code", isOn: $rememberCode)
             }
             if let host = AmbientProcessor.destination(endpoint)?.host {
                 Text("Send this clip to \(host) for task suggestions.")
