@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { generateMessages } from "@cucumber/gherkin";
 import { IdGenerator, SourceMediaType } from "@cucumber/messages";
 
-const [resultFile] = process.argv.slice(2);
-const feature = new URL("./watch.feature", import.meta.url);
+const [resultFile, suite = "watch"] = process.argv.slice(2);
+if (!["watch", "phone-background"].includes(suite)) throw new Error("Unknown acceptance suite");
+const filename = suite + ".feature";
+const feature = new URL(filename, import.meta.url);
 const events = generateMessages(
-  readFileSync(feature, "utf8"), "watch.feature", SourceMediaType.TEXT_X_CUCUMBER_GHERKIN_PLAIN,
+  readFileSync(feature, "utf8"), filename, SourceMediaType.TEXT_X_CUCUMBER_GHERKIN_PLAIN,
   { includeSource: false, includeGherkinDocument: false, includePickles: true, newId: IdGenerator.incrementing() },
 );
 
@@ -43,6 +45,6 @@ for (const event of events) {
   }
   console.log(`${resultFile ? "Passed" : "Mapped"}: ${scenario.name}`);
 }
-if (!mapped.size || (resultFile && [...results.keys()].some(method => !mapped.has(method)))) {
+if (!mapped.size || (suite === "watch" && resultFile && [...results.keys()].some(method => !mapped.has(method)))) {
   throw new Error("The Gherkin scenarios and XCUITest results must cover the same automated cases.");
 }

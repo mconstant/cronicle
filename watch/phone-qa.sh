@@ -11,3 +11,6 @@ xcodebuild -project CronicleWatch.xcodeproj -scheme CroniclePhone \
     -destination "platform=iOS Simulator,id=$device" \
     -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 90 \
     -resultBundlePath "$result_dir/phone-results.xcresult" -derivedDataPath build/phone-derived CODE_SIGNING_ALLOWED=NO test
+xcrun xcresulttool get test-results tests --path "$result_dir/phone-results.xcresult" > "$result_dir/tests.json"
+npm ci --prefix acceptance --no-audit --no-fund
+node acceptance/verify.mjs "$result_dir/tests.json" phone-background
