@@ -5,6 +5,28 @@ to internal tester groups. A successful stable release can trigger a Watch
 upload. Use the manual iPhone path below for the standalone app. GitHub
 simulator releases work independently of Apple credentials.
 
+## Ship from a beta branch
+
+Push to `beta/<topic>` to run the CLI, security, iPhone and Watch checks and build a downloadable CLI image. The native checks exercise unsigned archive layouts. For internal Apple distribution, choose the reviewed source SHA, product, marketing version and an unused Apple build number. Tag the exact commit, even if it has never appeared on main.
+
+```bash
+product=iphone            # or watch
+version=1.8.0             # choose the intended Apple version
+build=12                  # choose an unused positive build number (1–9999)
+sha=$(git rev-parse HEAD)
+tag="$product-beta-v$version-b$build"
+git push origin HEAD:refs/heads/beta/my-change
+git tag "$tag" "$sha"
+git push origin "refs/tags/$tag"
+gh workflow run testflight.yml --ref main -f product="$product" -f tag="$tag" -f candidate_sha="$sha" -f candidate_branch=beta/my-change -f beta_action=prepare
+```
+
+Here `--ref main` selects the installed signing workflow. The tag selects the application source. After preparation succeeds, repeat the dispatch with `beta_action=upload` for internal testers. Use `beta_action=status` to recheck the same build after interrupted processing. A protected `release-control` branch with the reviewed workflow installed can also be used. Limit signing environment deployment branches to trusted controllers, preserving currently authorized delivery branches during migration. Read-only preparation also works from a candidate workflow branch.
+
+The signing job stages Swift and assets using the controller's project definitions. Changes to signing specifications need independent enrollment. A used build number blocks a second upload. Availability requires the exact Apple build, completed processing and an internal group with assigned testers. Device installation is a separate check. Each TestFlight build lasts up to 90 days. Keep a long-running beta available by issuing fresh builds. [Apple TestFlight overview](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/)
+
+Set `BETA_BUILDS_DISABLED=true` to stop new beta builds and off-main TestFlight requests. Stable candidates still run on `release/**`. Use `CRONICLE_TESTFLIGHT_ENABLED` to control signing independently.
+
 ## One-time Apple setup
 
 1. Activate your Apple Developer Program membership and accept current
@@ -49,7 +71,7 @@ After setting up the environment, add the **repository Actions variable**
 `CRONICLE_TESTFLIGHT_ENABLED` with the value `true`. Leave it unset to
 skip uploads. For the first run, either publish the next stable tag or run
 the **TestFlight** workflow manually with a compatible published tag.
-The workflow verifies that the tag points to a released commit on main.
+The legacy stable path verifies that the tag points to a released commit on main.
 
 After Apple processes the build, open TestFlight on the paired iPhone and
 install the available Watch beta. A successful GitHub upload only confirms
@@ -59,7 +81,7 @@ If the upload result is ambiguous, check App Store Connect for the build
 before retrying. The workflow uses a build number derived from the GitHub
 workflow run and attempt.
 
-## Internal Watch candidates
+## Legacy Watch candidates from main
 
 After the candidate is reviewed, tested in CI, and merged to the default
 branch, tag that reviewed commit as `watch-beta-vX.Y.Z`. Then dispatch

@@ -5,6 +5,8 @@ script_dir=$(cd "$(dirname "$0")" && pwd)
 cd "${1:-$script_dir}"
 version=${2#v}
 product=${3:-watch}
+build=${APPLE_BETA_BUILD:-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT}
+[[ "$build" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 
 required=(APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_DISTRIBUTION_P12_BASE64
@@ -95,11 +97,14 @@ xcodebuild -project CronicleWatch.xcodeproj -scheme "$scheme" -configuration Rel
     DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' \
     "${signing[@]}" \
     MARKETING_VERSION="$version" \
-    CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" archive
+    CURRENT_PROJECT_VERSION="$build" archive
 
 app="$tmp/Cronicle.xcarchive/Products/Applications/$scheme.app"
 /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist" | grep -Fx "$bundle_id"
 
+/usr/bin/codesign --verify --deep --strict "$app"
+/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist" | grep -Fx "$version"
+/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist" | grep -Fx "$build"
 if [[ "$product" == watch ]]; then
     /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Watch/CronicleWatch.app/Info.plist" | grep -Fx "$watch_bundle_id"
 fi
