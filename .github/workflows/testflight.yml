@@ -1,129 +1,30 @@
 name: TestFlight
-
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Stable release (v1.6.0) or internal Watch candidate (watch-beta-v1.6.0)
+        description: Apple Watch version prefixed with v
         required: true
-        type: string
-      product:
-        description: App to upload
-        type: choice
-        default: watch
-        options: [watch, iphone]
-  workflow_run:
-    workflows: [Publish container]
-    types: [completed]
-
+      build:
+        description: Uploaded Apple build number
+        required: true
 permissions:
   contents: read
-
 jobs:
-  validate:
-    if: >-
-      vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        startsWith(github.event.workflow_run.head_branch, 'v')))
+  watch-beta-status:
+    if: github.ref == 'refs/heads/release/watch-pairing-status'
     runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.release.outputs.tag }}
-      sha: ${{ steps.release.outputs.sha }}
-      candidate: ${{ steps.release.outputs.candidate }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-      - name: Verify the release or internal candidate and its commit
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
-          PRODUCT: ${{ inputs.product || 'watch' }}
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          version="$TAG"
-          candidate=false
-          if [[ "$TAG" == watch-beta-* ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PRODUCT" == watch ]]
-            [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
-            version=${TAG#watch-beta-}
-            candidate=true
-          fi
-          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          sha=$(git rev-parse "refs/tags/$TAG^{commit}")
-          git merge-base --is-ancestor "$sha" HEAD
-          [[ -z "$RUN_SHA" || "$sha" == "$RUN_SHA" ]]
-          if [[ "$candidate" == false ]]; then
-            gh release view "$TAG" --json isDraft,isPrerelease --jq 'if .isDraft or .isPrerelease then error("Expected a stable published release") else . end'
-          fi
-          git cat-file -e "$sha:watch/testflight.sh"
-          if [[ "$PRODUCT" == iphone ]]; then git cat-file -e "$sha:watch/phone.yml"; fi
-          printf 'sha=%s\ntag=%s\ncandidate=%s\n' "$sha" "$version" "$candidate" >> "$GITHUB_OUTPUT"
-
-  quality:
-    if: needs.validate.outputs.candidate == 'true'
-    needs: validate
-    uses: ./.github/workflows/quality.yml
-    with:
-      ref: ${{ needs.validate.outputs.sha }}
-
-  upload:
-    if: always() && needs.validate.result == 'success' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    needs: [validate, quality]
-    runs-on: macos-26
-    timeout-minutes: 25
     environment: testflight
-    concurrency:
-      group: cronicle-testflight
-      cancel-in-progress: false
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: ${{ needs.validate.outputs.sha }}
-          path: release-source
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: release-workflow
-          persist-credentials: false
-      - name: Select Xcode and install XcodeGen
-        run: |
-          sudo xcode-select -s /Applications/Xcode_26.5.app
-          brew install xcodegen
-      - name: Test the exact iPhone release source on a simulator
-        if: inputs.product == 'iphone'
-        run: bash release-source/watch/phone-qa.sh
-      - name: Test the exact Watch candidate on a simulator
-        if: needs.validate.outputs.candidate == 'true'
-        run: bash release-source/watch/qa.sh all
-      - name: Upload candidate Watch XCUITest results
-        if: always() && needs.validate.outputs.candidate == 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: cronicle-watch-candidate-xcuitest-attempt-${{ github.run_attempt }}
-          path: release-source/watch/build/watch-test.*/
-          retention-days: 14
-          if-no-files-found: warn
-      - name: Archive and upload to internal TestFlight
+      - name: Check Apple processing and internal group availability
         env:
-          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          APPLE_DISTRIBUTION_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
-          APPLE_DISTRIBUTION_P12_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
-          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
-          APPLE_WATCH_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_WATCH_PROVISIONING_PROFILE_BASE64 }}
-          APPLE_IPHONE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_IPHONE_PROVISIONING_PROFILE_BASE64 }}
-          PRODUCT: ${{ inputs.product || 'watch' }}
-          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
-        run: bash release-workflow/watch/testflight.sh release-source/watch "$RELEASE_TAG" "$PRODUCT"
+          VERSION: ${{ inputs.tag }}
+          BUILD: ${{ inputs.build }}
+        run: node watch/watch-beta-status.mjs "${VERSION#v}" "$BUILD"
