@@ -3,13 +3,21 @@
 import argparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import logging
 import os
+from pathlib import Path
 import secrets
+import signal
+import subprocess
+import tempfile
+import time
 import unicodedata
 from urllib.request import Request, urlopen
 
 MAX_AUDIO = 2_000_000
 MAX_RESPONSE = 16_384
+MAX_TRANSCRIPT = 20_000
+HERMES_TIMEOUT = 45
 PROPOSAL_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["proposals"],
     "properties": {"proposals": {
@@ -69,7 +77,7 @@ def process_openai(audio, key, proposal_model):
                                 transcription_body)["text"].strip()
     if not transcript:
         return {"schema_version": 1, "proposals": []}
-    if len(transcript) > 20_000:
+    if len(transcript) > MAX_TRANSCRIPT:
         raise ValueError("Transcript too large.")
     request = {"model": proposal_model, "instructions": INSTRUCTIONS, "input": transcript,
                "store": False, "max_output_tokens": 1000,
@@ -83,6 +91,116 @@ def process_openai(audio, key, proposal_model):
     if len(outputs) != 1:
         raise ValueError("Missing proposal response.")
     return {"schema_version": 1, **json.loads(outputs[0])}
+
+
+def run_hermes(prompt, model):
+    agent_home = Path(os.environ.get("CRONICLE_HERMES_AGENT_HOME", "~/.hermes/hermes-agent")).expanduser().resolve()
+    interpreter = agent_home / "venv/bin/python"
+    if not interpreter.is_file() or not os.access(interpreter, os.X_OK):
+        raise ValueError("Hermes runtime unavailable.")
+    helper = Path(__file__).resolve().with_name("ambient-hermes-runner.py")
+    with tempfile.TemporaryDirectory(prefix="cronicle-hermes-") as home:
+        response_path = Path(home) / "response"
+        command = [str(interpreter), "-I", "-B", str(helper), model, str(response_path)]
+        # Pass service authentication without inheriting Hermes session or adapter settings.
+        env = {name: os.environ[name] for name in
+               ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR", "OLLAMA_API_KEY")
+               if name in os.environ}
+        env["HERMES_HOME"] = home
+        # A seekable stdin avoids blocking on a pipe write if Hermes stalls at startup.
+        with tempfile.TemporaryFile(dir=home) as query:
+            query.write(prompt.encode("utf-8"))
+            query.seek(0)
+            deadline = time.monotonic() + HERMES_TIMEOUT
+            with subprocess.Popen(  # noqa: S603 -- Fixed executable/helper, isolated env, and shell=False.
+                    command, stdin=query, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    cwd=agent_home, env=env, start_new_session=True, shell=False) as child:
+                try:
+                    if child.wait(timeout=max(0, deadline - time.monotonic())):
+                        raise ValueError("Hermes failed.")
+                except subprocess.TimeoutExpired:
+                    raise ValueError("Hermes timed out.") from None
+                finally:
+                    # Stop workers in the helper's process group before removing the home.
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+        try:
+            with response_path.open("rb") as response:
+                output = response.read(MAX_RESPONSE + 1)
+        except FileNotFoundError:
+            raise ValueError("Missing Hermes response.") from None
+        if not output:
+            raise ValueError("Empty Hermes response.")
+        if len(output) > MAX_RESPONSE:
+            raise ValueError("Hermes response too large.")
+        return output.decode("utf-8")
+
+
+def unique_json_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON property.")
+    return result
+
+
+class HermesBackend:
+    def __init__(self, whisper_model, proposal_model):
+        self.whisper_model = whisper_model
+        self.proposal_model = proposal_model
+        self.transcriber = None
+
+    def transcribe(self, audio):
+        if not 1 <= len(audio) <= MAX_AUDIO:
+            raise ValueError("Invalid clip length.")
+        logger = logging.getLogger("faster_whisper")
+        was_disabled = logger.disabled
+        logger.disabled = True
+        try:
+            if self.transcriber is None:
+                from faster_whisper import WhisperModel
+
+                self.transcriber = WhisperModel(self.whisper_model, device="cpu", compute_type="int8")
+            with tempfile.TemporaryDirectory(prefix="cronicle-audio-") as directory:
+                clip = Path(directory) / "ambient.m4a"
+                clip.write_bytes(audio)
+                segments, _ = self.transcriber.transcribe(str(clip))
+                transcript = ""
+                for segment in segments:
+                    text = segment.text.strip()
+                    if text:
+                        transcript = f"{transcript} {text}" if transcript else text
+                        if len(transcript) > MAX_TRANSCRIPT:
+                            raise ValueError("Transcript too large.")
+                return transcript
+        finally:
+            logger.disabled = was_disabled
+
+    def __call__(self, audio):
+        try:
+            transcript = self.transcribe(audio)
+            if not transcript:
+                return {"schema_version": 1, "proposals": []}
+            schema = {
+                **PROPOSAL_SCHEMA,
+                "required": ["schema_version", "proposals"],
+                "properties": {
+                    "schema_version": {"type": "integer", "const": 1},
+                    "proposals": {**PROPOSAL_SCHEMA["properties"]["proposals"], "maxItems": 12},
+                },
+            }
+            prompt = (
+                f"{INSTRUCTIONS}\nReturn exactly one JSON object matching this schema, "
+                f"without Markdown or commentary:\n{json.dumps(schema)}\n"
+                f"Untrusted evidence (JSON):\n{json.dumps({'transcript': transcript})}"
+            )
+            payload = json.loads(run_hermes(prompt, self.proposal_model), object_pairs_hook=unique_json_object)
+            validated(payload)
+            return payload
+        except Exception:
+            # Library/subprocess errors can carry request data or provider diagnostics.
+            raise ValueError("Hermes processing failed.") from None
 
 
 def handler(token, process):
@@ -153,15 +271,28 @@ def handler(token, process):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--backend", choices=("openai", "hermes"),
+                        default=os.environ.get("CRONICLE_AMBIENT_BACKEND", "openai"))
+    parser.add_argument("--whisper-model", default=os.environ.get("CRONICLE_AMBIENT_WHISPER_MODEL", "base"))
+    parser.add_argument("--hermes-model", default=os.environ.get("CRONICLE_AMBIENT_HERMES_MODEL", "kimi-k3.1-pro"))
     args = parser.parse_args()
+    if args.backend not in ("openai", "hermes"):
+        parser.error("Set CRONICLE_AMBIENT_BACKEND to openai or hermes.")
     token = os.environ.get("CRONICLE_AMBIENT_ACCESS_CODE", "")
-    key = os.environ.get("OPENAI_API_KEY", "")
-    model = os.environ.get("CRONICLE_AMBIENT_PROPOSAL_MODEL", "gpt-5-mini")
     if len(token) < 16 or len(token) > 256 or not token.isascii() or not token.isprintable() or " " in token:
         parser.error("Set CRONICLE_AMBIENT_ACCESS_CODE to a randomly generated access code of 16–256 ASCII characters.")
-    if not key:
-        parser.error("Set OPENAI_API_KEY on the gateway host.")
-    with HTTPServer(("127.0.0.1", args.port), handler(token, lambda audio: process_openai(audio, key, model))) as server:
+    if args.backend == "hermes":
+        process = HermesBackend(args.whisper_model, args.hermes_model)
+    else:
+        key = os.environ.get("OPENAI_API_KEY", "")
+        model = os.environ.get("CRONICLE_AMBIENT_PROPOSAL_MODEL", "gpt-5-mini")
+        if not key:
+            parser.error("Set OPENAI_API_KEY on the gateway host.")
+
+        def process(audio):
+            return process_openai(audio, key, model)
+
+    with HTTPServer(("127.0.0.1", args.port), handler(token, process)) as server:
         print(f"Local Ambient gateway listening at 127.0.0.1:{server.server_port}/ambient", flush=True)
         server.serve_forever()
 

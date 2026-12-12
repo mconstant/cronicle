@@ -1,18 +1,21 @@
 """Cronicle coordination metadata. Taskwarrior and Timewarrior retain their own data."""
 import argparse
+from calendar import monthrange
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import tempfile
 import sys
 from uuid import UUID, uuid4
 
-VERSION = "v1.7.0"
+VERSION = "v1.13.0"
 REPOSITORY = "https://github.com/mconstant/cronicle"
 
 
@@ -70,11 +73,39 @@ def export_tasks(*filters):
     return json.loads(task(*filters, "export") or "[]")
 
 
+def commitment(current, update, status):
+    require(isinstance(update, dict), "Expected a commitment object.")
+    fields(update, "state counterparty scope compensation estimated_minutes restrictions")
+    row = {"state": "tentative"} | current | update
+    choice(row["state"], "tentative accepted declined withdrawn fulfilled")
+    require(row.get("state") != "fulfilled" or status == "completed", "Complete the task before fulfilling it.")
+    for name in ("counterparty", "scope"):
+        require(name not in row or (isinstance(row[name], str) and row[name].strip()), f"Supply a nonempty {name}.")
+    if "compensation" in row:
+        money = row["compensation"]
+        require(isinstance(money, dict) and money.keys() == {"amount_minor", "currency"}
+                and type(money["amount_minor"]) is int and money["amount_minor"] >= 0
+                and isinstance(money["currency"], str) and re.fullmatch(r"[A-Z]{3}", money["currency"]),
+                "Compensation needs nonnegative amount_minor and a three-letter currency.")
+    if "estimated_minutes" in row:
+        minutes = row["estimated_minutes"]
+        require(isinstance(minutes, list) and len(minutes) == 2 and all(type(m) is int for m in minutes)
+                and 0 < minutes[0] <= minutes[1], "Estimated minutes must be an ordered pair of positive integers.")
+    if "restrictions" in row:
+        require(isinstance(row["restrictions"], list) and all(
+            isinstance(r, str) and r.strip() and "\n" not in r for r in row["restrictions"]),
+            "Restrictions are nonempty single-line strings.")
+    return row
+
+
 def task_metadata(db, data):
-    fields(data, "id owner ownership delegation condition condition_state")
+    fields(data, "id owner ownership delegation condition condition_state commitment")
     key = str(UUID(data["id"]))
-    require(export_tasks(key), "Task UUID not found.")
+    found = export_tasks(key)
+    require(found, "Task UUID not found.")
     row = get(db, "task", key)
+    if "commitment" in data:
+        data = data | {"commitment": commitment(row.get("commitment", {}), data["commitment"], found[0]["status"])}
     if "condition" in data and data["condition"] != row.get("condition"):
         require(data["condition"].strip(), "Supply the condition or mark it declined.")
         row["condition_state"] = "unresolved"
@@ -323,6 +354,20 @@ def time_intervals():
     return json.loads(subprocess.check_output(["timew", "export", ":all"], text=True))
 
 
+def open_commitments(db, start, end):
+    rows = []
+    for row in export_tasks():
+        meta = get(db, "task", row["uuid"])
+        if row["status"] not in {"pending", "waiting"} or \
+                meta.get("commitment", {}).get("state") not in {"tentative", "accepted"}:
+            continue
+        due = datetime.strptime(row["due"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc) if row.get("due") else None
+        timing = ("unscheduled" if due is None else "overdue" if due < start
+                  else "due_today" if due < end else "upcoming")
+        rows.append(row | {"coordination": meta, "timing": timing})
+    return sorted(rows, key=lambda row: (row.get("due") is None, row.get("due", ""), row["uuid"]))
+
+
 def daily_report(db, day):
     now = datetime.now(timezone.utc)
     selected = date.fromisoformat(day) if day is not None else now.date()
@@ -365,6 +410,8 @@ def daily_report(db, day):
                 tasks["deferred"].append(row)
             elif row["uuid"] in blocked:
                 tasks["blocked"].append(row)
+            elif meta.get("commitment", {}).get("state") in {"withdrawn", "declined"}:
+                tasks["deferred"].append(row)
             elif (row["uuid"] in ready and meta.get("ownership") != "other"
                   and meta.get("delegation") not in {"pending", "accepted", "completed"}):
                 tasks["ready"].append(row)
@@ -383,6 +430,7 @@ def daily_report(db, day):
         "window": {"start": start.isoformat(), "end_exclusive": end.isoformat(), "timezone": "UTC"},
         "current_activity": {"tasks": active,
                              "open_intervals": [item for item in intervals if item["end"] is None]},
+        "commitments": open_commitments(db, start, end),
         "tasks": tasks, "passive_activities": passive, "independent_work": records(db, "work"),
         "personal_time": {"closed_seconds": int(seconds), "intervals": intervals,
                           "calculation": "union_of_closed_timewarrior_intervals_clipped_to_window"},
@@ -397,6 +445,13 @@ def daily_report(db, day):
 def render_daily(report):
     print(f"Cronicle {report['window']['start'][:10]} UTC · executable")
     titles = lambda rows: ", ".join(" ".join(row["description"].split()) for row in rows) or "none"
+    commitments = []
+    for row in report["commitments"]:
+        c = row["coordination"]["commitment"]
+        commitments.append(" · ".join([" ".join(row["description"].split()), c.get("counterparty", "counterparty unknown"),
+                                       row.get("due", "no date")[:8], row["timing"], c["state"],
+                                       "; ".join(c.get("restrictions", [])) or "no restrictions"]))
+    print("Commitments:", " | ".join(commitments) or "none")
     print("Current:", titles(report["current_activity"]["tasks"]))
     for kind, rows in report["tasks"].items():
         print(f"{kind.capitalize()}:", titles(rows))
@@ -474,6 +529,145 @@ def readiness(db, data):
     return readiness_status(save(db, "readiness", key, plan))
 
 
+def routine_definition(data):
+    fields(data, "id title cadence starts_on interval_days interval_months")
+    cadence = choice(data["cadence"], "opportunistic recurring event-driven")
+    row = {"id": nonempty(data["id"], "a routine ID"),
+           "title": nonempty(data["title"], "a routine title"), "cadence": cadence}
+    intervals = [name for name in ("interval_days", "interval_months") if name in data]
+    require(len(intervals) <= 1, "Supply one interval in days or calendar months.")
+    if intervals:
+        name = intervals[0]
+        require(cadence != "opportunistic", "An opportunistic routine has no schedule.")
+        limit = 36600 if name == "interval_days" else 1200
+        require(type(data[name]) is int and 1 <= data[name] <= limit, "Invalid routine interval.")
+        starts = date.fromisoformat(data["starts_on"])
+        row.update({name: data[name], "starts_on": starts.isoformat()})
+        routine_review(row, starts)
+    else:
+        require(cadence != "recurring" and "starts_on" not in data,
+                "A scheduled routine needs an interval and a start date.")
+    return row
+
+
+def routine_review(row, completed):
+    if "interval_days" in row:
+        try:
+            return completed + timedelta(days=row["interval_days"])
+        except OverflowError as exc:
+            raise ValueError("Routine interval extends beyond supported dates.") from exc
+    year, month = divmod(completed.year * 12 + completed.month - 1 + row["interval_months"], 12)
+    require(year <= date.max.year, "Routine interval extends beyond supported dates.")
+    return date(year, month + 1, min(completed.day, monthrange(year, month + 1)[1]))
+
+
+def routine_event(data):
+    fields(data, "id event_id kind occurred_at")
+    return {"id": nonempty(data["id"], "a routine ID"),
+            "event_id": nonempty(data["event_id"], "an event ID"),
+            "kind": choice(data["kind"], "triggered completed"),
+            "occurred_at": moment(data["occurred_at"]).astimezone(timezone.utc).isoformat()}
+
+
+def check_routine_event(row, definition):
+    require(definition, "Unknown routine.")
+    require(row["kind"] != "triggered" or definition["cadence"] == "event-driven",
+            "Only event-driven routines accept change triggers.")
+    if row["kind"] == "completed" and "starts_on" in definition:
+        routine_review(definition, moment(row["occurred_at"]).date())
+
+
+def recorded_content(row):
+    return {name: value for name, value in row.items() if name != "recorded_at"}
+
+
+def matching_record(kind, existing, incoming):
+    if kind in {"routine-event", "environment"}:
+        return recorded_content(existing) == recorded_content(incoming)
+    return existing == incoming
+
+
+def save_once(db, kind, key, row, *, recorded=False):
+    existing = get(db, kind, key)
+    if existing:
+        require(matching_record(kind, existing, row), f"This {kind} ID has different data.")
+        return existing
+    return save(db, kind, key, row | ({"recorded_at": timestamp()} if recorded else {}))
+
+
+def routine(db, data):
+    action = choice(data["action"], "define record")
+    data = {name: value for name, value in data.items() if name != "action"}
+    if action == "define":
+        row = routine_definition(data)
+        return save_once(db, "routine", row["id"], row)
+    row = routine_event(data)
+    check_routine_event(row, get(db, "routine", row["id"]))
+    return save_once(db, "routine-event", json.dumps([row["id"], row["event_id"]]), row, recorded=True)
+
+
+def report_routines(db, day):
+    day = date.fromisoformat(day) if day else datetime.now(timezone.utc).date()
+    latest = {}
+    for event in records(db, "routine-event"):
+        when = moment(event["occurred_at"])
+        if when.date() <= day:
+            key = (event["id"], event["kind"])
+            latest[key] = max(when, latest.get(key, when))
+    result = []
+    for row in records(db, "routine"):
+        completed = latest.get((row["id"], "completed"))
+        trigger = latest.get((row["id"], "triggered"))
+        change_pending = row["cadence"] == "event-driven" and trigger is not None and (
+            completed is None or trigger > completed)
+        next_review = None
+        if "starts_on" in row:
+            next_review = routine_review(row, completed.date()) if completed else date.fromisoformat(row["starts_on"])
+        if change_pending or (next_review is not None and next_review <= day):
+            state = "due"
+        elif next_review is not None:
+            state = "current" if completed else "upcoming"
+        else:
+            state = "on-demand"
+        result.append(row | {"state": state, "change_pending": change_pending,
+                             "next_review": next_review.isoformat() if next_review else None,
+                             "last_completed_at": completed.isoformat() if completed else None})
+    return result
+
+
+ENVIRONMENT_UNITS = {"temperature": {"C", "F"}, "humidity": {"%"}, "co2": {"ppm"},
+                     "pm2.5": {"ug/m3"}, "voc": {"ppb", "ug/m3"}}
+
+
+def environment_reading(data):
+    fields(data, "id experiment phase metric value unit source location observed_at provenance settings")
+    row = {name: nonempty(data[name], name) for name in
+           ("id", "experiment", "phase", "source", "location", "observed_at", "provenance")}
+    choice(row["phase"], "baseline intervention follow-up")
+    choice(row["provenance"], "observed reported estimated")
+    row["observed_at"] = moment(row["observed_at"]).isoformat()
+    if "settings" in data:
+        row["settings"] = nonempty(data["settings"], "equipment settings")
+    if row["phase"] == "intervention" and not ({"metric", "value", "unit"} & data.keys()):
+        require("settings" in row, "Describe the intervention in settings.")
+        return row
+    metric, unit = data["metric"], data["unit"]
+    require(metric in ENVIRONMENT_UNITS and unit in ENVIRONMENT_UNITS[metric], "Invalid metric or unit.")
+    value = data["value"]
+    require(type(value) in {str, int} and re.fullmatch(r"-?[0-9]{1,12}(?:\.[0-9]{1,9})?", str(value)),
+            "Use an integer or decimal string for the reading.")
+    amount = Decimal(value)
+    require(metric == "temperature" or amount >= 0, "Only temperatures can be negative.")
+    require(metric != "humidity" or amount <= 100, "Humidity must be between 0 and 100%.")
+    row.update(metric=metric, unit=unit, value=format(amount.normalize(), "f") if amount else "0")
+    return row
+
+
+def environment(db, data):
+    row = environment_reading(data)
+    return save_once(db, "environment", row["id"], row, recorded=True)
+
+
 def stock_quantity(value):
     require(type(value) in {str, int} and re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,9})?", str(value)),
             "Use a nonnegative decimal string or integer with at most 12 whole and 9 fractional digits.")
@@ -536,8 +730,39 @@ def stock(db, data):
     return save(db, "stock", key, resource)
 
 
+def chronicle(db, day):
+    """Calendar-ready entries for work done on a UTC day; plans and estimates never appear."""
+    start = datetime.combine(date.fromisoformat(day), datetime.min.time(), tzinfo=timezone.utc)
+    end = start + timedelta(days=1)
+    entries = []
+    for row in measured_intervals():
+        begin, finish = (datetime.strptime(row[k], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc) for k in ("start", "end"))
+        if begin < end and finish > start:
+            title = " · ".join(row["tags"]) or "Recorded time"
+            entries.append({"id": row["id"], "title": f"✓ {title}", "all_day": False, "start": row["start"],
+                            "end": row["end"], "date": day, "source": "measured",
+                            "description": f"Recorded by Timewarrior.\ncronicle:{row['id']}"})
+    for row in records(db, "time-entry"):
+        if row.get("date") != day or "estimated" in (row["start_source"], row["end_source"]):
+            continue
+        title = row.get("note") or "Work"
+        known = trackable(row)
+        minutes = f" · {row['minutes']} min ({row['end_source']})" if row.get("minutes") is not None else ""
+        entries.append({"id": row["id"], "title": f"✓ {title}" + ("" if known else " (time unknown)"), "all_day": not known,
+                        "start": row.get("start") if known else None, "end": row.get("end") if known else None,
+                        "date": day, "source": row["end_source"],
+                        "description": f"{title}{minutes}.\ncronicle:{row['id']}"})
+    return sorted(entries, key=lambda entry: (entry["all_day"], entry["start"] or "", entry["id"]))
+
+
 def report(db, args):
     kind = args.kind
+    if kind == "routines":
+        return report_routines(db, args.day)
+    if kind == "environment":
+        return sorted((row for row in records(db, kind)
+                       if not args.experiment or row["experiment"] == args.experiment),
+                      key=lambda row: (moment(row["observed_at"]), row["id"]))
     if kind == "readiness":
         return [readiness_status(plan) for plan in records(db, kind)]
     if kind == "stock":
@@ -547,8 +772,13 @@ def report(db, args):
                        for row in records(db, "stock-event")), key=lambda row: row["recorded_at"])
     if kind == "daily":
         return daily_report(db, args.day)
+    if kind == "chronicle":
+        return chronicle(db, args.day or datetime.now(timezone.utc).date().isoformat())
     if kind == "work":
         return records(db, "work")
+    if kind == "commitments":
+        start = datetime.combine(datetime.now(timezone.utc).date(), datetime.min.time(), tzinfo=timezone.utc)
+        return open_commitments(db, start, start + timedelta(days=1))
     if kind in {"improvements", "unresolved"}:
         return [r for r in records(db, "observation") if
                 (kind != "unresolved" or r["status"] == "open")
@@ -579,8 +809,10 @@ def report(db, args):
         ownership = meta.get("ownership", "unassigned")
         delegated = meta.get("delegation") in {"pending", "accepted", "completed"}
         held = meta.get("condition_state") in {"unresolved", "declined"}
+        closed = meta.get("commitment", {}).get("state") in {"withdrawn", "declined"}
         if kind == "personal":
-            return ownership in {"personal", "shared"} and not delegated and not held and row["uuid"] in ready
+            return (ownership in {"personal", "shared"} and not delegated and not held and not closed
+                    and row["uuid"] in ready)
         if kind == "delegated":
             return delegated
         if kind == "unassigned":
@@ -628,28 +860,664 @@ def handoff(db, release):
               "Publish and verify GitHub and GHCR artifacts. Reconcile resolved observations with the shipped version.")
 
 
+HANDOFF_FENCE = "```json cronicle-handoff"
+KNOWN_KINDS = set("task observation activity reminder work readiness stock stock-event time-entry routine routine-event environment".split())
+TIME_SOURCES = {"measured", "reported", "estimated", "unknown"}
+VOLATILE_TASK_FIELDS = ("id", "urgency", "modified")
+
+
+def manifest(tasks, rows, intervals=()):
+    ids = {"tasks": [row["uuid"] for row in tasks]}
+    for row in rows:
+        ids.setdefault(row["kind"], []).append(row["id"])
+    if intervals:
+        ids["intervals"] = [row["id"] for row in intervals]
+    return {"counts": {kind: len(values) for kind, values in ids.items()}, "ids": ids}
+
+
+def tw_time(value):
+    """Normalize ISO or Timewarrior timestamps to Timewarrior's UTC form."""
+    if re.fullmatch(r"\d{8}T\d{6}Z", value):
+        datetime.strptime(value, "%Y%m%dT%H%M%SZ")
+        return value
+    return moment(value.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def interval_id(start, end, tags):
+    key = "|".join([tw_time(start), tw_time(end), "\x1f".join(sorted(set(tags)))])
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def measured_intervals():
+    return [{"id": interval_id(row["start"], row["end"], row.get("tags", [])), "start": row["start"],
+             "end": row["end"], "tags": row.get("tags", []), "start_source": "measured", "end_source": "measured"}
+            for row in time_intervals() if row.get("end")]
+
+
+def export_handoff(db, host):
+    tasks = export_tasks()
+    rows = [{"kind": kind, "id": key, "data": json.loads(data)} for kind, key, data in
+            db.execute("SELECT kind, id, data FROM records ORDER BY kind, id")]
+    now = datetime.now(timezone.utc)
+    start = datetime.combine(now.date(), datetime.min.time(), tzinfo=timezone.utc)
+    host = " ".join(host.split())
+    intervals = measured_intervals()
+    payload = {"format": "cronicle-handoff", "schema_version": 1, "exported_at": now.isoformat(),
+               "source": {"tier": "executable", "host": host, "version": VERSION},
+               "tasks": tasks, "records": rows, "intervals": intervals,
+               "manifest": manifest(tasks, rows, intervals), "not_included": ["open_timewarrior_interval"]}
+    print(f"# Cronicle handoff\n\n- Exported: {payload['exported_at']} from {host} (executable {VERSION})")
+    commitments = open_commitments(db, start, start + timedelta(days=1))
+    print(f"- Open commitments: {len(commitments)}")
+    for row in commitments:
+        c = row["coordination"]["commitment"]
+        money = c.get("compensation")
+        details = [" ".join(row["description"].split()), c.get("counterparty", "counterparty unknown"),
+                   "due " + row.get("due", "none")[:8], c["state"], c.get("scope", "scope unknown"),
+                   f"{Decimal(money['amount_minor']) / 100} {money['currency']}" if money else "compensation unknown",
+                   "–".join(map(str, c["estimated_minutes"])) + " min" if "estimated_minutes" in c else "estimate unknown",
+                   "restrictions: " + ("; ".join(c.get("restrictions", [])) or "none")]
+        print("  - " + " · ".join(" ".join(part.split()) for part in details))
+    active = [" ".join(row["description"].split()) for row in tasks if row.get("start") and row["status"] == "pending"]
+    print(f"- Active: {', '.join(active) or 'none'}")
+    print("- Counts: " + ", ".join(f"{k} {v}" for k, v in payload["manifest"]["counts"].items()))
+    print("- Not included: a running timer (stop it to include it)\n\nThe JSON block below is authoritative.\n")
+    print(f"{HANDOFF_FENCE}\n{json.dumps(payload, indent=1, ensure_ascii=False)}\n```")
+
+
+def check_record(row, tasks):
+    """Reject records that reports and export could not read back."""
+    kind, data = row["kind"], row["data"]
+    if kind == "task":
+        fields(data, "id owner ownership delegation condition condition_state commitment")
+        require(data.get("id") == row["id"] == str(UUID(row["id"])), "A task record needs its task UUID as id.")
+        if "commitment" in data:
+            commitment({}, data["commitment"], tasks.get(row["id"], {}).get("status", "pending"))
+    elif kind == "work":
+        require(data.keys() >= set("title total completed milestones".split())
+                and type(data["total"]) is int and type(data["completed"]) is int, f"Work record {row['id']} is incomplete.")
+    elif kind == "readiness":
+        readiness_status(data)
+    elif kind == "routine":
+        require(routine_definition(data) == data and data["id"] == row["id"], "Invalid routine record.")
+    elif kind in {"routine-event", "environment"}:
+        content = recorded_content(data)
+        moment(data["recorded_at"])
+        if kind == "routine-event":
+            require(routine_event(content) == content and row["id"] == json.dumps([data["id"], data["event_id"]]),
+                    "Invalid routine event.")
+        else:
+            require(environment_reading(content) == content and data["id"] == row["id"], "Invalid environmental reading.")
+    elif kind == "time-entry":
+        check_interval(data)
+    elif kind == "observation":
+        require(data.keys() >= set("id title status priority frequency source category verification version".split())
+                and data["priority"] in {"high", "medium", "low"}, f"Observation {row['id']} is incomplete.")
+
+
+def check_interval(row):
+    require(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"].strip(), "Each interval needs an id.")
+    require(row.get("start_source") in TIME_SOURCES and row.get("end_source") in TIME_SOURCES,
+            f"Interval {row['id']} needs start_source and end_source: measured, reported, estimated or unknown.")
+    for name in ("start", "end"):
+        if row.get(name) is not None:
+            tw_time(row[name])
+    require(row.get("minutes") is None or (type(row["minutes"]) is int and row["minutes"] >= 0),
+            f"Interval {row['id']} minutes must be a nonnegative integer.")
+    require(row.get("date") is None or re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["date"]), f"Interval {row['id']} date must be YYYY-MM-DD.")
+    tags = row.get("tags", [])
+    require(isinstance(tags, list) and all(isinstance(tag, str) and tag.strip() and not tag.startswith(":")
+                                           and not any(ord(ch) < 32 for ch in tag) for tag in tags),
+            f"Interval {row['id']} tags must be plain text, without a leading ':' or control characters.")
+    if row.get("start") and row.get("end"):
+        require(tw_time(row["start"]) < tw_time(row["end"]), f"Interval {row['id']} ends before it starts.")
+
+
+def trackable(row):
+    return bool(row.get("start") and row.get("end")) and not {row["start_source"], row["end_source"]} & {"estimated", "unknown"}
+
+
+def parse_handoff(text):
+    lines = [line.strip() for line in text.splitlines()]
+    require(lines.count(HANDOFF_FENCE) == 1, "Expected exactly one cronicle-handoff block.")
+    start = lines.index(HANDOFF_FENCE) + 1
+    require("```" in lines[start:], "The cronicle-handoff block is not closed.")
+    try:
+        payload = json.loads("\n".join(text.splitlines()[start:lines.index("```", start)]))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"The handoff JSON is invalid: {exc}") from exc
+    require(isinstance(payload, dict) and payload.get("format") == "cronicle-handoff"
+            and payload.get("schema_version") == 1, "Expected cronicle-handoff schema_version 1.")
+    tasks, rows = payload.get("tasks"), payload.get("records")
+    require(isinstance(tasks, list) and isinstance(rows, list), "Expected tasks and records arrays.")
+    for row in tasks:
+        require(isinstance(row, dict) and isinstance(row.get("uuid"), str)
+                and isinstance(row.get("description"), str), "Each task needs a uuid and description.")
+        row["uuid"] = str(UUID(row["uuid"]))
+    for row in rows:
+        require(isinstance(row, dict) and isinstance(row.get("kind"), str) and isinstance(row.get("id"), str)
+                and isinstance(row.get("data"), dict), "Each record needs kind, id and data.")
+        if row["kind"] == "task":
+            row["id"] = str(UUID(row["id"]))
+            row["data"]["id"] = str(UUID(str(row["data"].get("id"))))
+        check_record(row, {task["uuid"]: task for task in tasks})
+    intervals = payload.setdefault("intervals", [])
+    require(isinstance(intervals, list), "Expected an intervals array.")
+    for row in intervals:
+        check_interval(row)
+    given = payload.get("manifest")
+    require(isinstance(given, dict) and isinstance(given.get("ids"), dict) and isinstance(given.get("counts"), dict),
+            "The handoff needs a manifest with counts and ids.")
+    expected = manifest(tasks, rows, intervals)
+    normalize = lambda kind, key: str(UUID(key)) if kind in {"tasks", "task"} else key
+    ids = {kind: [normalize(kind, key) for key in keys] for kind, keys in given["ids"].items() if keys}
+    counts = {kind: n for kind, n in given["counts"].items() if n}
+    expected_ids = {kind: keys for kind, keys in expected["ids"].items() if keys}
+    expected_counts = {kind: n for kind, n in expected["counts"].items() if n}
+    for kind in sorted(set(ids) | set(expected_ids)):
+        require(sorted(ids.get(kind, [])) == sorted(expected_ids.get(kind, [])),
+                f"Manifest ids for {kind} do not match the handoff contents.")
+    require(counts == expected_counts, f"Manifest counts {counts} do not match the contents {expected_counts}.")
+    payload["manifest"] = expected
+    return payload
+
+
+def canonical_tasks(rows):
+    """Return rows as Taskwarrior would store them, without touching the ledger."""
+    with tempfile.TemporaryDirectory() as scratch:
+        rc = Path(scratch) / "taskrc"
+        rc.write_text(f"data.location={scratch}\n")
+        env = dict(os.environ, TASKRC=str(rc), TASKDATA=scratch)
+        batch = Path(scratch) / "batch.json"
+        batch.write_text(json.dumps(rows))
+        run = lambda *args: subprocess.run(["task", "rc.hooks=off", "rc.confirmation=no", *args], env=env,
+                                           text=True, capture_output=True, check=True).stdout
+        run("import", str(batch))
+        return {row["uuid"]: row for row in json.loads(run("export") or "[]")}
+
+
+def import_intervals(db, intervals, receipt, count):
+    known = measured_intervals()
+    span = lambda row: (tw_time(row["start"]), tw_time(row["end"]))
+    for row in intervals:
+        if trackable(row):
+            # Key tracked time by its content so a chat-assigned id never duplicates it.
+            key = interval_id(row["start"], row["end"], row.get("tags", []))
+            if key in {item["id"] for item in known}:
+                count("unchanged", "intervals")
+                continue
+            start, end = span(row)
+            if any(start < span(item)[1] and span(item)[0] < end for item in known):
+                receipt["conflicts"].append({"kind": "intervals", "id": row["id"], "reason": "overlaps_local_time"})
+                continue
+            subprocess.run(["timew", "track", start, "to", end, *row.get("tags", [])],
+                           check=True, capture_output=True, text=True)
+            known.append({"id": key, "start": start, "end": end})
+            count("inserted", "intervals")
+            continue
+        existing = db.execute("SELECT data FROM records WHERE kind='time-entry' AND id=?", (row["id"],)).fetchone()
+        if existing is None:
+            save(db, "time-entry", row["id"], row)
+            count("inserted", "intervals")
+        elif json.loads(existing[0]) == row:
+            count("unchanged", "intervals")
+        else:
+            receipt["conflicts"].append({"kind": "intervals", "id": row["id"], "reason": "differs_from_local"})
+
+
+def import_handoff(db, text):
+    payload = parse_handoff(text)
+    definitions = {row["id"]: row for row in records(db, "routine")}
+    for row in payload["records"]:
+        if row["kind"] == "routine":
+            definitions.setdefault(row["id"], row["data"])
+    for row in payload["records"]:
+        if row["kind"] == "routine-event":
+            event = row["data"]
+            check_routine_event(event, definitions.get(event["id"]))
+    receipt = {"inserted": {}, "unchanged": {}, "conflicts": [], "unsupported": []}
+    count = lambda bucket, kind: receipt[bucket].__setitem__(kind, receipt[bucket].get(kind, 0) + 1)
+    strip = lambda row: {k: v for k, v in row.items() if k not in VOLATILE_TASK_FIELDS}
+    local = {row["uuid"]: row for row in export_tasks()}
+    known = set(local) | {row["uuid"] for row in payload["tasks"]}
+    new_tasks = []
+    incoming = canonical_tasks([strip(row) for row in payload["tasks"] if row["uuid"] in local])
+    for row in payload["tasks"]:
+        depends = row.get("depends", [])
+        for dependency in depends.split(",") if isinstance(depends, str) else depends:
+            if dependency not in known:
+                receipt["unsupported"].append({"kind": "tasks", "id": row["uuid"], "reason": "dangling_dependency"})
+        if row["uuid"] not in local:
+            new_tasks.append(strip(row))
+            count("inserted", "tasks")
+        elif all(local[row["uuid"]].get(key) == incoming[row["uuid"]].get(key) for key in strip(row)):
+            count("unchanged", "tasks")
+        else:
+            receipt["conflicts"].append({"kind": "tasks", "id": row["uuid"], "reason": "differs_from_local"})
+    for row in payload["records"]:
+        existing = db.execute("SELECT data FROM records WHERE kind=? AND id=?", (row["kind"], row["id"])).fetchone()
+        if row["kind"] not in KNOWN_KINDS:
+            receipt["unsupported"].append({"kind": row["kind"], "id": row["id"], "reason": "unknown_kind"})
+        if existing is None:
+            save(db, row["kind"], row["id"], row["data"])
+            count("inserted", row["kind"])
+        elif matching_record(row["kind"], json.loads(existing[0]), row["data"]):
+            count("unchanged", row["kind"])
+        else:
+            receipt["conflicts"].append({"kind": row["kind"], "id": row["id"], "reason": "differs_from_local"})
+    if new_tasks:
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as batch:
+            json.dump(new_tasks, batch)
+            batch.flush()
+            task("import", batch.name)
+    import_intervals(db, payload["intervals"], receipt, count)
+    present = {row["uuid"] for row in export_tasks()}
+    receipt["verified"] = all(key in present for key in payload["manifest"]["ids"]["tasks"]) and all(
+        db.execute("SELECT 1 FROM records WHERE kind=? AND id=?", (row["kind"], row["id"])).fetchone()
+        for row in payload["records"])
+    tracked = {row["id"] for row in measured_intervals()}
+    skipped = {row["id"] for row in receipt["conflicts"] if row["kind"] == "intervals"}
+    receipt["verified"] = receipt["verified"] and all(row["id"] in skipped or
+        interval_id(row["start"], row["end"], row.get("tags", [])) in tracked if trackable(row) else
+        db.execute("SELECT 1 FROM records WHERE kind='time-entry' AND id=?", (row["id"],)).fetchone()
+        for row in payload["intervals"])
+    return receipt
+
+
+CANONICAL_FOLDERS = ("campaigns/", "projects/", "inventory/manifests/", "mise-en-place/", "artifacts/", "policies/")
+HISTORY_FOLDERS = ("journal/", "archive/", "migrations/")
+
+
+def scalar(value):
+    value = value.strip()
+    return value[1:-1] if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"" else value
+
+
+def front_matter(text):
+    """Parse the YAML subset Basic Memory and Cronicle write: scalars, lists and nested maps."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---" or "---" not in [l.strip() for l in lines[1:]]:
+        return {}, text
+    end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    root, stack = {}, [(-1, None)]
+    for raw in lines[1:end]:
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip())
+        line = raw.strip()
+        while len(stack) > 1 and indent <= stack[-1][0] and not (line.startswith("- ") and indent == stack[-1][0]):
+            stack.pop()
+        parent = stack[-1][1] if stack[-1][1] is not None else root
+        if line.startswith("- "):
+            if isinstance(parent, list):
+                parent.append(scalar(line[2:]))
+            continue
+        key, _, value = line.partition(":")
+        target = parent if isinstance(parent, dict) else root
+        if value.strip():
+            target[key.strip()] = scalar(value)
+        else:
+            following = next((l for l in lines[lines.index(raw) + 1:end] if l.strip()), "")
+            child = [] if following.strip().startswith("- ") else {}
+            target[key.strip()] = child
+            stack.append((indent, child))
+    return root, "\n".join(lines[end + 1:])
+
+
+def tables(body, offset=0):
+    found, current = [], None
+    for number, line in enumerate(body.splitlines(), 1 + offset):
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            current = None
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if current is None:
+            current = {"headers": cells, "rows": [], "line": number, "bad": []}
+            found.append(current)
+        elif all(set(cell) <= set("-: ") and cell for cell in cells):
+            continue
+        elif len(cells) != len(current["headers"]):
+            current["bad"].append(number)
+        else:
+            current["rows"].append(dict(zip(current["headers"], cells)) | {"_line": number})
+    return found
+
+
+def load_notes(directory):
+    notes = {}
+    base = Path(directory)
+    for path in sorted(base.rglob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        meta, body = front_matter(text)
+        offset = len(text.splitlines()) - len(body.splitlines())
+        notes[path.relative_to(base).as_posix()] = {"meta": meta, "body": body, "text": text,
+                                                    "tables": tables(body, offset)}
+    return notes
+
+
+def register(notes, name):
+    note = next((n for path, n in notes.items() if path.endswith(f"cronicle/inventory/{name}.md")), None)
+    return [row for table in note["tables"] for row in table["rows"] if row.get("ID")] if note else []
+
+
+def check_notes(directory, today):
+    require(Path(directory).is_dir(), f"{directory} is not a directory.")
+    notes = load_notes(directory)
+    problems = []
+    problem = lambda code, note, detail, severity="error": problems.append(
+        {"code": code, "note": note, "detail": detail, "severity": severity})
+    relative = lambda path: path.split("cronicle/", 1)[1] if "cronicle/" in path else path
+    ledger_path = next((path for path in notes if path.endswith("cronicle/ledger.md")), None)
+    ledger = None
+    if ledger_path:
+        try:
+            ledger = parse_handoff(notes[ledger_path]["text"])
+        except (ValueError, KeyError, TypeError) as exc:
+            problem("ledger_invalid", ledger_path, str(exc))
+    task_ids = {row["uuid"] for row in ledger["tasks"]} if ledger else set()
+    interval_ids = {row["id"] for row in ledger["intervals"]} if ledger else set()
+    closed = {row["id"] for row in (ledger["records"] if ledger else []) if row["kind"] == "task"
+              and row["data"].get("commitment", {}).get("state") in {"withdrawn", "declined", "fulfilled"}}
+
+    seen = {}
+    for path, note in notes.items():
+        meta, rel = note["meta"], relative(path)
+        if "generated" in meta and meta.get("type") in {"Index", "Log"}:
+            continue
+        for table in note["tables"]:
+            for line in table["bad"]:
+                problem("bad_row", path, f"line {line} has a different number of cells than its header")
+        if rel.startswith("campaigns/") and not re.search(r"^## Purpose\s*\n\s*\S", note["body"], re.M):
+            problem("campaign_without_why", path, "campaign has no ## Purpose saying why it matters")
+        if rel.startswith(CANONICAL_FOLDERS) and not meta.get("cronicle_id"):
+            problem("missing_id", path, "canonical note has no cronicle_id")
+        if meta.get("cronicle_id"):
+            if meta["cronicle_id"] in seen:
+                problem("duplicate_id", path, f"cronicle_id also used by {seen[meta['cronicle_id']]}")
+            seen.setdefault(meta["cronicle_id"], path)
+        if path != ledger_path:
+            for found in re.findall(r"\[task\]\s+([0-9a-fA-F-]{36})", note["body"]):
+                if found.lower() not in task_ids:
+                    problem("task_outside_ledger", path, f"task {found} is not in the ledger")
+        if rel.startswith(HISTORY_FOLDERS) and str(meta.get("authoritative", "")).lower() != "false":
+            for line in note["body"].splitlines():
+                if any(key in line.lower() for key in closed) and re.search(r"\b(accepted|tentative)\b", line, re.I):
+                    problem("stale_checkpoint", path, "names a closed commitment as open; mark it authoritative: false")
+        if rel.startswith("artifacts/"):
+            if meta.get("status") == "uploaded" and not meta.get("uri"):
+                problem("artifact_without_uri", path, "uploaded artifact has no uri")
+            if meta.get("status") in {"pending", "failed"}:
+                problem("artifact_pending", path, f"upload {meta['status']}", "info")
+        if rel.startswith("time/reports/"):
+            for key in meta.get("intervals", []) or []:
+                if key not in interval_ids:
+                    problem("report_missing_interval", path, f"interval {key} is not in the ledger")
+        if rel == "journal/operations.md":
+            states = {}
+            for op, state in re.findall(r"^- (\S+) (pending|done)\b", note["body"], re.M):
+                states[op] = state
+            for op, state in states.items():
+                if state == "pending":
+                    problem("pending_operation", path, f"{op} started but never finished; finish or roll it back")
+
+    slugs = {note["meta"].get("slug") or Path(path).stem for path, note in notes.items()
+             if relative(path).startswith("campaigns/") and not "generated" in note["meta"]}
+    for row in ledger["tasks"] if ledger else []:
+        if row.get("project") and row["project"].split(".")[0] not in slugs:
+            problem("unknown_campaign", ledger_path, f"task {row['uuid']} has project {row['project']} with no campaign note")
+
+    locations = {row["ID"]: row for row in register(notes, "locations")}
+    location_ids = [row["ID"] for row in register(notes, "locations")]
+    for key in {k for k in location_ids if location_ids.count(k) > 1}:
+        problem("duplicate_id", "cronicle/inventory/locations.md", f"location {key} is listed twice")
+    for key, row in locations.items():
+        chain, current = [], key
+        while current:
+            if current in chain:
+                problem("location_cycle", "cronicle/inventory/locations.md", f"{key} is inside itself via {' › '.join(chain)}")
+                break
+            chain.append(current)
+            current = locations.get(current, {}).get("Parent", "")
+            if current and current not in locations:
+                problem("unknown_location", "cronicle/inventory/locations.md", f"{key} has unknown parent {current}")
+                break
+
+    def inside(place, container):
+        chain = set()
+        while place and place not in chain:
+            if place == container:
+                return True
+            chain.add(place)
+            place = locations.get(place, {}).get("Parent", "")
+        return False
+
+    def where(place):
+        names, chain = [], set()
+        while place and place in locations and place not in chain:
+            chain.add(place)
+            names.append(locations[place].get("Name") or place)
+            place = locations[place].get("Parent", "")
+        return " › ".join(names) or "unknown"
+
+    assets, supplies = register(notes, "assets"), register(notes, "supplies")
+    asset_ids = [row["ID"] for row in assets]
+    for key in {k for k in asset_ids if asset_ids.count(k) > 1}:
+        problem("duplicate_asset", "cronicle/inventory/assets.md", f"{key} is listed {asset_ids.count(key)} times")
+    values = {}
+    for row in assets:
+        if row.get("Location") not in ("", "unknown") and row["Location"] not in locations:
+            problem("unknown_location", "cronicle/inventory/assets.md", f"{row['ID']} is at unknown {row['Location']}")
+        if row.get("Value"):
+            match = re.fullmatch(r"(\d+(?:\.\d{1,2})?) ([A-Z]{3})", row["Value"])
+            if not match:
+                problem("bad_value", "cronicle/inventory/assets.md", f"{row['ID']} value {row['Value']!r} is not '<amount> <CUR>'")
+            else:
+                values[match[2]] = values.get(match[2], 0) + int(Decimal(match[1]) * 100)
+    items = {row["ID"]: row for row in assets + supplies}
+
+    readiness = {}
+    for path, note in notes.items():
+        rel = relative(path)
+        if not rel.startswith(("inventory/manifests/", "mise-en-place/")):
+            continue
+        try:
+            stale_after = int(note["meta"].get("stale_after_days", 30))
+        except (TypeError, ValueError):
+            problem("bad_stale_after", path, "stale_after_days must be a whole number")
+            stale_after = 30
+        blocked = unknown = unmet = False
+        oldest = None
+        for table in note["tables"]:
+            for need in table["rows"]:
+                item = items.get(need.get("Need"))
+                if item is None:
+                    problem("unknown_reference", path, f"needs unknown item {need.get('Need')}")
+                    unknown = True
+                    continue
+                if not item.get("Observed") or item.get("Location") in ("", "unknown"):
+                    unknown = True
+                    continue
+                try:
+                    observed = date.fromisoformat(item["Observed"])
+                except ValueError:
+                    problem("bad_date", path, f"{item['ID']} Observed {item['Observed']!r} is not YYYY-MM-DD")
+                    unknown = True
+                    continue
+                oldest = observed if oldest is None or observed < oldest else oldest
+                try:
+                    enough = "Qty" not in item or Decimal(item["Qty"] or 0) >= Decimal(need.get("Qty") or 1)
+                except ArithmeticError:
+                    problem("bad_qty", path, f"{item['ID']} or its need has a quantity that isn't a number")
+                    unknown = True
+                    continue
+                met = enough and (not need.get("At") or inside(item["Location"], need["At"]))
+                if not met:
+                    unmet = True
+                    blocked = blocked or need.get("Blocking", "").lower() == "yes"
+        state = ("blocked" if blocked else "unknown" if unknown else "partial" if unmet
+                 else "stale" if oldest and (today - oldest).days > stale_after else "ready")
+        readiness[path] = state
+    errors = [p for p in problems if p["severity"] == "error"]
+    return {"ok": not errors, "problems": problems, "readiness": readiness,
+            "where": {row["ID"]: where(row.get("Location")) for row in assets}, "values": values}
+
+
+RESERVED_NAMES = {"index.md", "log.md"}
+DATED = re.compile(r"\d{4}-\d{2}-\d{2}")
+FOLDER_TYPES = {"campaigns/": "campaign", "projects/": "project", "inventory/manifests/": "manifest",
+                "mise-en-place/": "readiness", "artifacts/": "artifact", "policies/": "policy"}
+
+
+def front_matter_block(text):
+    lines = text.splitlines(keepends=True)
+    if lines and lines[0].strip() == "---":
+        for end in range(1, len(lines)):
+            if lines[end].strip() == "---":
+                return "".join(lines[:end + 1]), "".join(lines[end + 1:])
+    return "", text
+
+
+def set_front_matter(text, changes):
+    """Set top-level scalar keys, leaving every other byte as it was."""
+    block, body = front_matter_block(text)
+    lines = block.splitlines(keepends=True) or ["---\n", "---\n"]
+    for key, value in changes.items():
+        line = f"{key}: '{value}'\n" if value in {"true", "false"} else f"{key}: {value}\n"
+        index = next((i for i, l in enumerate(lines[1:-1], 1) if re.match(rf"{re.escape(key)}:", l)), None)
+        if index is None:
+            lines.insert(len(lines) - 1, line)
+        else:
+            lines[index] = line
+    return "".join(lines) + ("" if block else "\n") + body
+
+
+def migration_plan(directory):
+    notes = load_notes(directory)
+    relative = lambda path: path.split("cronicle/", 1)[1] if "cronicle/" in path else path
+    plan, conflicts = [], []
+    for path, note in notes.items():
+        meta, rel = note["meta"], relative(path)
+        changes = {}
+        if "generated" in meta and meta.get("type") in {"Index", "Log"}:
+            kind = "derived"
+        elif rel.startswith(("journal/", "archive/")) and rel not in {"journal/operations.md", "journal/movements.md"}:
+            kind = "checkpoint"
+            if str(meta.get("authoritative", "")).lower() != "false":
+                changes["authoritative"] = "false"
+        elif rel.startswith("time/reports/"):
+            kind = "derived"
+        elif path.startswith("cronicle/") and (rel.startswith(tuple(FOLDER_TYPES)) or rel.startswith("inventory/")
+                                               or rel == "ledger.md" or rel.startswith("manifests/")):
+            kind = "canonical"
+            if not meta.get("cronicle_id") and not rel.startswith("inventory/") or (
+                    rel.startswith("inventory/manifests/") and not meta.get("cronicle_id")):
+                changes["cronicle_id"] = str(uuid4())
+        else:
+            kind = "unknown"
+        if kind != "derived" and Path(path).name in RESERVED_NAMES:
+            conflicts.append({"code": "reserved_name", "note": path,
+                              "detail": "Basic Memory generates index.md and log.md; move this content to its own notes"})
+        if rel.startswith("manifests/") and kind != "derived":
+            conflicts.append({"code": "legacy_path", "note": path, "detail": "manifests belong in inventory/manifests/"})
+        if kind == "canonical" and rel.startswith(("inventory/", "manifests/")) and not note["tables"]:
+            conflicts.append({"code": "needs_interpretation", "note": path,
+                              "detail": "prose inventory; convert to registers with the chat skill"})
+        if kind == "canonical" and DATED.search(str(meta.get("title", ""))):
+            conflicts.append({"code": "dated_canonical", "note": path,
+                              "detail": "a checkpoint is standing in for a canonical record; rewrite it as one"})
+        plan.append({"note": path, "class": kind, "changes": changes})
+    if not any(path.endswith("cronicle/ledger.md") for path in notes):
+        conflicts.append({"code": "no_ledger", "note": "cronicle/ledger.md",
+                          "detail": "tasks and commitments have no authoritative ledger yet"})
+    for row in check_notes(directory, datetime.now(timezone.utc).date())["problems"]:
+        if row["code"] in {"task_outside_ledger", "stale_checkpoint", "ledger_invalid", "duplicate_asset", "duplicate_id"}:
+            conflicts.append({"code": row["code"], "note": row["note"], "detail": row["detail"]})
+    return {"notes": plan, "conflicts": conflicts}
+
+
+def migrate_notes(directory, apply=False, rollback=None):
+    base = Path(directory)
+    if rollback:
+        saved = json.loads(Path(rollback).read_text())
+        root = base.resolve()
+        targets = {}
+        for path in saved["front_matter"]:
+            target = (base / path).resolve()
+            require(not Path(path).is_absolute() and target.is_relative_to(root) and target.suffix == ".md",
+                    f"Rollback path {path!r} is outside the notes folder.")
+            targets[path] = target
+        missing = [path for path, target in targets.items() if not target.exists()]
+        for path, original in saved["front_matter"].items():
+            if path in missing:
+                continue
+            target = targets[path]
+            _, body = front_matter_block(target.read_text(encoding="utf-8"))
+            if not original:
+                body = body.removeprefix("\n")
+            target.write_text(original + body, encoding="utf-8")
+        return {"restored": sorted(set(saved["front_matter"]) - set(missing)), "missing": sorted(missing)}
+    plan = migration_plan(directory)
+    plan["rollback"] = None
+    changed = [row for row in plan["notes"] if row["changes"]]
+    if apply and changed:
+        originals = {}
+        for row in changed:
+            target = base / row["note"]
+            text = target.read_text(encoding="utf-8")
+            originals[row["note"]] = front_matter_block(text)[0]
+            target.write_text(set_front_matter(text, row["changes"]), encoding="utf-8")
+        folder = base / "cronicle" / "migrations"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        record = folder / f"{stamp}-rollback.json"
+        record.write_text(json.dumps({"front_matter": originals}, indent=1, ensure_ascii=False), encoding="utf-8")
+        plan["rollback"] = record.relative_to(base).as_posix()
+    plan["applied"] = bool(apply and changed)
+    return plan
+
+
 def main():
     parser = argparse.ArgumentParser(prog="cronicle")
     parser.add_argument("--version", action="version", version=VERSION)
     commands = parser.add_subparsers(dest="command", required=True)
     mutations = {"task-upsert": lambda db, data: upsert_task(data), "task-meta": task_metadata,
                  "observe": observe, "observation": edit_observation, "activity": activity, "reminder": reminder,
-                 "work": work, "readiness": readiness, "stock": stock}
+                 "work": work, "readiness": readiness, "stock": stock, "routine": routine, "environment": environment}
     for command in mutations:
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
     reports = commands.add_parser("report")
-    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily work readiness stock stock-events".split())
+    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment".split())
     reports.add_argument("--release")
     reports.add_argument("--format", choices=["json", "text"], default="json")
-    reports.add_argument("--day", help="UTC date for report daily (YYYY-MM-DD)")
+    reports.add_argument("--day", help="UTC date for daily, chronicle or routines reports (YYYY-MM-DD)")
+    reports.add_argument("--experiment", help="Limit the environment report to this experiment ID")
     reports.add_argument("--task")
     reports.add_argument("--active", action="store_true")
     reports.add_argument("--reconcile", action="store_true")
     output = commands.add_parser("handoff")
     output.add_argument("--format", choices=["markdown"], default="markdown")
     output.add_argument("--release")
+    commands.add_parser("export").add_argument("--host", default="cronicle")
+    commands.add_parser("import").add_argument("path", help="Handoff Markdown file, or - for stdin")
+    notes = commands.add_parser("notes").add_subparsers(dest="notes_command", required=True)
+    check = notes.add_parser("check")
+    check.add_argument("directory")
+    check.add_argument("--today", help="Date for staleness checks (YYYY-MM-DD)")
+    migrate = notes.add_parser("migrate")
+    migrate.add_argument("directory")
+    migrate.add_argument("--apply", action="store_true", help="Write front matter changes and a rollback file")
+    migrate.add_argument("--rollback", help="Restore front matter from a rollback file")
     args = parser.parse_args()
+    if args.command == "notes" and args.notes_command == "migrate":
+        print(json.dumps(migrate_notes(args.directory, args.apply, args.rollback), ensure_ascii=False))
+        return
+    if args.command == "notes":
+        today = date.fromisoformat(args.today) if args.today else datetime.now(timezone.utc).date()
+        result = check_notes(args.directory, today)
+        print(json.dumps(result, ensure_ascii=False))
+        sys.exit(0 if result["ok"] else 1)
     path = Path(os.environ.get("CRONICLE_DATA", Path.home())) / ".cronicle.sqlite3"
     if args.command == "status":
         print(json.dumps(executable_status(path)))
@@ -665,13 +1533,24 @@ def main():
             db.commit()
             print(json.dumps(result))
         elif args.command == "report":
-            require(args.kind == "daily" or (args.day is None and args.format == "json"),
-                    "--day and text rendering are available for report daily.")
+            require(args.kind == "daily" or (args.format == "json" and (args.day is None or args.kind in {"chronicle", "routines"})),
+                    "--day works with daily, chronicle and routines; text rendering with daily.")
+            require(args.experiment is None or args.kind == "environment", "--experiment works with report environment.")
             result = report(db, args)
             if args.format == "text":
                 render_daily(result)
             else:
                 print(json.dumps(result))
+        elif args.command == "export":
+            export_handoff(db, args.host)
+        elif args.command == "import":
+            text = sys.stdin.read() if args.path == "-" else Path(args.path).read_text(encoding="utf-8")
+            db.execute("BEGIN IMMEDIATE")
+            result = import_handoff(db, text)
+            db.commit()
+            print(json.dumps(result))
+            if not result["verified"]:
+                sys.exit("Cronicle: import finished but could not verify every item; see the receipt.")
         else:
             handoff(db, args.release)
 

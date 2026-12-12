@@ -20,9 +20,27 @@ const pages = [
   ["docs/development-handoff.md", "guides/development.html", "Developer handoff"],
   ["docs/product-research/README.md", "guides/research.html", "Product research"],
   ["docs/readiness.md", "guides/readiness.html", "Mise en Place and stockkeeping"],
+  ["docs/health-evidence.md", "guides/health-evidence.html", "Health evidence and sleep acceptance"],
   ["docs/acknowledgments.md", "guides/acknowledgments.html", "Acknowledgments and prior work"],
   ["docs/product-research/2026-11-29-mise-en-place-and-ambient-campaigns.md", "guides/mise-en-place-research.html", "Mise en Place research journal"],
+  ["docs/product-research/2026-11-30-continuous-readiness.md", "guides/continuous-readiness.html", "Continuous readiness research journal"],
   ["docs/product-research/neo-adlc-assessment.md", "guides/neo.html", "Neo prior-work assessment"],
+  ["docs/integrations/basic-memory.md", "guides/basic-memory.html", "Durable chat memory with Basic Memory"],
+  ["docs/notes-format.md", "guides/notes-format.html", "Notes format: your world, will and history"],
+  ["docs/integrations/hermes-agent.md", "guides/hermes.html", "Cronicle in Hermes Agent"],
+  ["prompts/hermes-cronicle-activation.md", "guides/hermes-activation.html", "Hermes activation prompt"],
+  ["docs/execution-contract.md", "guides/contract.html", "Execution contract and handoff format"],
+  ["docs/development-backlog.md", "guides/backlog.html", "Development backlog"],
+  ["watch/TESTFLIGHT.md", "guides/testflight.html", "TestFlight releases"],
+  ["docs/product-research/lifetime-memory-prior-art.md", "guides/memory-prior-art.html", "Lifetime memory prior art"],
+  ["docs/product-research/2026-11-29-longitudinal-continuity.md", "guides/continuity-research.html", "Longitudinal continuity research journal"],
+  ["docs/product-research/2026-11-28-assistant-frontier.md", "guides/assistant-frontier.html", "Assistant frontier research journal"],
+  ["docs/product-research/2026-11-28-engineer-first-portable-companion.md", "guides/portable-companion.html", "Engineer-first portable companion research journal"],
+  ["docs/superpowers/specs/2026-11-29-durable-continuity-design.md", "guides/design-durable-continuity.html", "Design: durable continuity"],
+  ["docs/superpowers/plans/2026-11-29-durable-continuity.md", "guides/plan-durable-continuity.html", "Plan: durable continuity"],
+  ["docs/superpowers/plans/2026-11-29-readiness-foundation.md", "guides/plan-readiness.html", "Plan: readiness foundation"],
+  ["docs/superpowers/plans/portable-execution.md", "guides/plan-portable-execution.html", "Plan: portable execution"],
+  ["docs/superpowers/plans/watch-ambient-assistant.md", "guides/plan-watch-ambient.html", "Plan: Watch ambient acceptance"],
 ].filter(([source]) => existsSync(join(root, source)));
 const features = ["watch/acceptance", "tests/acceptance"].flatMap(directory =>
   (existsSync(join(root, directory)) ? readdirSync(join(root, directory)) : []).filter(name => name.endsWith(".feature"))
@@ -70,14 +88,73 @@ function write(page, title, content) {
 }
 
 write("index.html", "A record of what you did", `<section class="hero"><div><h1>A record of<br>what you did.</h1>
-<p>Cronicle takes its name from a chronicle. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
-<a class="cta" href="${repo}/releases/latest">Try Cronicle in chat</a>
+<p class="lead">Other task managers get in the way by making recording tasks one more source of cognitive overhead. Cronicle listens ambiently, gets out of the way and keeps track of everything you need to kick ass.</p>
+<p>Cronicle’s name blends <em>chronicle</em>, a record of what happened, with <em>cron</em>, the Unix scheduler that reliably runs recurring jobs, year after year. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
+<section aria-labelledby="start-in-chat">
+<h2 id="start-in-chat">Start in chat</h2>
+<p>Copy the prompt below and paste it into a new chat.</p>
+<pre class="chat-prompt"><code>Follow the “Start in chat” instructions at ${repo}/releases/latest and use Mise en Place Mode. Make sure I know this works best left to ambiently listen in voice mode. I'll give you more context on what I'm working on.</code></pre>
+</section>
+<p>Want campaigns that last past today? <a href="guides/basic-memory.html">Connect Basic Memory in ChatGPT or Claude</a>. Cronicle then keeps a best-effort digital twin of your world, will and history in your own notes, saving as you go, with backups you control. <a href="guides/notes-format.html">See what it keeps</a>.</p>
 <a class="secondary" href="guides/watch.html">Explore the Watch app</a></div>
-<aside class="brief" aria-label="Example Focus Brief"><p class="caption">Example Focus Brief</p>
-<span class="caption">Now</span><strong>Prep dinner</strong><small>Timer running</small>
-<span class="caption">Next</span><strong>Set the table</strong>
-<div class="metrics"><div><b>7</b> Complete</div><div><b>3</b> Open</div></div>
-<progress value="7" max="10" aria-label="Seven of ten tasks complete"></progress></aside></section>
+<aside class="brief" aria-labelledby="example-report">
+  <header class="report-header">
+    <div><p class="report-label">Fictional example</p><h2 id="example-report">Galactic Repair Café</h2></div>
+    <p class="report-time">Saturday<br><time datetime="10:12">10:12 AM</time></p>
+  </header>
+  <dl class="report-metrics">
+    <div><dt>Active time</dt><dd>38m</dd></div>
+    <div><dt>Completed</dt><dd>7</dd></div>
+    <div><dt>Running</dt><dd>2</dd></div>
+  </dl>
+  <section class="report-section" aria-labelledby="example-timeline">
+    <h3 id="example-timeline">Activity timeline</h3>
+    <div class="report-chart" role="img" aria-label="9:30 to 10:12 AM. Bench setup for 10 minutes, packing props for 16 minutes, a 4-minute intermission, then testing gear for 12 minutes. Cape wash started at 9:38 and the prop droid started charging at 9:52. Both are still running.">
+      <div class="report-scale"><span>9:30</span><span>9:44</span><span>9:58</span><span>10:12</span></div>
+      <div class="report-lanes">
+        <div class="report-activity"><span class="bench"></span><span class="props"></span><span class="break"></span><span class="test"></span></div>
+        <div class="report-passive wash"></div>
+        <div class="report-passive charge"></div>
+      </div>
+      <ul class="report-legend">
+        <li><span class="bench"></span>Bench setup</li><li><span class="props"></span>Pack props</li>
+        <li><span class="break"></span>Intermission</li><li><span class="test"></span>Test gear</li>
+      </ul>
+    </div>
+  </section>
+  <section class="report-section" aria-labelledby="example-background">
+    <h3 id="example-background">Running in the background</h3>
+    <ul class="report-running">
+      <li><span><span class="report-dot wash" aria-hidden="true"></span>Cape wash</span><span><time datetime="10:25">10:25 AM</time> est.</span></li>
+      <li><span><span class="report-dot charge" aria-hidden="true"></span>Prop droid charging</span><span><time datetime="10:35">10:35 AM</time> est.</span></li>
+    </ul>
+  </section>
+  <section class="report-next" aria-labelledby="example-next">
+    <p class="report-label">Next up · Ready to start</p>
+    <h3 id="example-next">Open the portal booth</h3>
+    <p>The cardboard time machine passed its sound check.</p>
+  </section>
+  <details class="report-details">
+    <summary>Completed <span>7 tasks</span></summary>
+    <ul>
+      <li>Clear the bridge consoles</li><li>Start the cape wash</li>
+      <li>Pack the lightsaber-shaped flashlight</li><li>Label the snacks “Second breakfast”</li>
+      <li>Plug in the prop droid</li><li>Set sound levels on the time machine</li>
+      <li>Rehearse the dramatic countdown</li>
+    </ul>
+  </details>
+  <details class="report-details">
+    <summary>Packing list <span>2 bags</span></summary>
+    <dl>
+      <dt>Prop case</dt><dd>Main compartment · Lightsaber-shaped flashlight</dd><dd>Front pocket · Spare gaffer tape</dd>
+      <dt>Repair tote</dt><dd>Zip pouch · The Fellowship’s missing hex key</dd><dd>Side sleeve · Cape rack clamps</dd>
+    </dl>
+  </details>
+  <details class="report-details">
+    <summary>Remaining <span>2 follow-ups</span></summary>
+    <ul><li>Hang the capes after the wash</li><li>Collect the prop droid when it’s charged</li></ul>
+  </details>
+</aside></section>
 <section class="strip"><h2>Keep the thread of your day</h2><p>Start with “Catch me up” in a chat. In a real-time voice session, let Ambient Mode gather updates to review when you’re ready. Export a copy of your records when you want to move them.</p></section>
 <section class="cards"><a href="guides/index.html"><h2>Get started</h2><p>Chat, Watch, voice, and self-hosted setup.</p></a>
 <a href="acceptance/index.html"><h2>See how it’s tested</h2><p>Behavior examples and what needs a real device.</p></a>
@@ -86,7 +163,7 @@ write("guides/index.html", "Guides", `<h1>Guides</h1><ul class="links">${pages.m
 for (const [source, page, title] of pages) {
   write(page, title, `<article>${md.render(readFileSync(join(root, source), "utf8"), { page, source })}</article>`);
 }
-write("acceptance/index.html", "Acceptance", `<h1>Acceptance scenarios</h1><p>Browse behavioral scenarios for Watch and the executable ledger. Watch tags distinguish simulator coverage from checks that need hardware or a live service. The ledger suite exercises the readiness scenarios.</p><ul class="links">${features.map(([, path, title]) => `<li><a href="${rel("acceptance/index.html", path)}">${esc(title)}</a></li>`).join("")}</ul><p><a href="../quality.html">See test runtimes and outcomes</a></p>`);
+write("acceptance/index.html", "Acceptance", `<h1>Acceptance scenarios</h1><p>Browse behavioral scenarios for Watch and the executable ledger. Watch tags distinguish simulator coverage from checks that need hardware or a live service. Each ledger scenario carries a @unittest tag, and the ledger suite fails if a tagged test is missing.</p><ul class="links">${features.map(([, path, title]) => `<li><a href="${rel("acceptance/index.html", path)}">${esc(title)}</a></li>`).join("")}</ul><p><a href="../quality.html">See test runtimes and outcomes</a></p>`);
 for (const [source, page, title] of features) {
   write(page, title, `<h1>${esc(title)}</h1><p><a href="${repo}/blob/main/${source}">View source</a></p><pre><code>${esc(readFileSync(join(root, source), "utf8"))}</code></pre>`);
 }

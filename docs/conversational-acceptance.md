@@ -104,3 +104,83 @@ Use disposable test data in a Thanksgiving project.
     chat without tools. Add a task, record a reported duration, then export
     Cronicle. Paste the prompt and snapshot into a new chat. Verify the task
     and duration are restored without a Docker setup step.
+
+12. **Overnight commitment.** In a chat or voice session, say “Tomorrow at
+    three I'll do a two-hour review for Example Client for one hundred
+    fifty dollars. No substantive help on the content.” Confirm it. End the
+    session. In a new session on a durable host, ask for today's report.
+    Verify the commitment appears with client, scope, pay, estimate, time,
+    and restriction, without any reminder from you. In chat-only hosts,
+    verify the first reply warned that state lives only in that chat.
+
+14. **Durable notes.** Connect Basic Memory Cloud in ChatGPT and start in
+    voice. Verify the first reply says "Durable notes: Basic Memory".
+    Describe a studio campaign with an inventory and a paid install, and
+    confirm. In a new chat the next day, ask "What's in flight?" Verify it
+    reads `cronicle/ledger`, names the commitment with all details, and
+    cites the campaign page. Edit the ledger note from a second chat
+    mid-session and verify the next save merges instead of overwriting.
+
+15. **Save an earlier chat.** In an existing ChatGPT conversation that
+    planned a campaign, connect Basic Memory and say "Save this chat to
+    Cronicle." Verify it proposes campaigns, manifests, inventory, tasks,
+    commitments and artifacts with counts before writing anything, marks
+    uncertain items tentative, writes the standard layout, and that a
+    second save merges rather than duplicating.
+
+13. **Cross-host handoff.** In ChatGPT, add two tasks, a dependency, and
+    the commitment from scenario 12, then say “Export Cronicle.” Paste the
+    handoff into Claude with the chat skill and verify it recounts the
+    manifest and names nothing missing. Import the same file into a
+    durable host with `cronicle import`. Verify the receipt shows
+    `verified: true`, no conflicts, and that a second import inserts nothing.
+
+16. **Persistence without asking.** With Basic Memory connected, add a
+    task, move an item between bags, and accept a commitment, without
+    ever saying "save". Start a new chat and ask "What am I working on?",
+    "What is in my recording backpack?" and "What commitments are open?"
+    Verify all three changes came back, and that the item has one row.
+
+17. **Capability check.** Start with Basic Memory, Drive and Calendar
+    connected. Verify the first reply names each capability. Disconnect
+    Drive mid-session and ask for an image. Verify Cronicle says Drive is
+    unavailable, keeps the image, and marks its artifact `pending`.
+
+18. **Withdrawn commitment.** Accept a paid job, then withdraw it. Verify
+    it leaves open commitments and active work, keeps its pay in history,
+    and isn't revived by an older checkpoint note.
+
+19. **Interrupted update.** Begin a move that touches two notes, then end
+    the chat before it finishes. In a new chat, verify Cronicle raises the
+    pending operation first and finishes or rolls it back with you.
+
+20. **Calendar chronicle.** Track a session, report one with an unknown
+    start, and plan one for tomorrow. Verify the calendar shows a timed
+    `✓`, an all-day `✓ … (time unknown)`, and the plan without `✓`.
+
+21. **Migration.** With old checkpoint notes present, say "Migrate my
+    Cronicle notes." Verify it asks for a snapshot first, previews every
+    change and conflict, writes only what you approve, and deletes nothing.
+
+22. **Campaign why and themes.** Describe a campaign. Verify its note has a
+    purpose, names the aim it serves, and lists inferred themes with
+    evidence that become confirmed only after you agree.
+
+23. **Reflection.** Ask "Am I living toward what matters?" Verify the
+    answer compares your aims with recorded time and campaigns, labels
+    how it knows each fact, keeps unknown time unknown, and changes
+    nothing without approval.
+
+24. **Health evidence.** With Apple Health connected, ask "How did my exercise
+    practice go this week?" Verify the answer cites Health as measured,
+    and that it stores only an aggregate after asking, marked sensitive.
+    It must not appear in "Export Cronicle", it gives no medical advice,
+    and "Forget my health data" removes it.
+
+25. **Sleep and activity.** With Apple Health connected, ask "Does exercise
+    help my sleep?" Verify the answer uses weekly aggregates, calls any link
+    a correlation, says when data is too thin, and only suggests changes.
+    Approve a 22:00 wind-down reminder. Verify the wind-down readiness
+    lists what's left, the reminder stays quiet in Silent mode, and it
+    stops when you ask.
+

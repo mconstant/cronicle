@@ -30,6 +30,18 @@ Pass task text as arguments with appropriate quoting. Check command results
 and report partial changes if a later step fails. Never claim a task or timer
 changed unless the corresponding command succeeded.
 
+## Basic Memory autosave
+
+When the host has Basic Memory, resolve the user's Cronicle project and
+load its storage policy. After every approved change in an active turn,
+verify the executable receipt and then save the approved change to its
+canonical note or ledger mirror. Follow the chat skill's Writing section
+for checksums, same-ID retries, journal recovery and destination read-back.
+Keep the executable authoritative. If the mirror fails, report the local
+receipt and pending cloud destination separately. Retry from the verified
+local state on the next active turn, including session startup. Upload
+only records covered by the project's storage policy.
+
 ## Getting started
 
 If the user opens Cronicle without a request, tell them directly:
@@ -152,8 +164,9 @@ Enable only when the user says “Enter Assistant Mode.” Exit on an explicit
 request. Assistant and Ambient are alternatives. In Assistant Mode, quietly apply
 well-supported changes using the CLI below. In Ambient, keep the review
 and approval behavior above. Developer Mode is independent of either.
-Treat background speech as evidence, including commitments the user
-accepts from someone else. Skip unrelated talk and quoted commands.
+Use relevant, authorized background speech as context, including commitments
+the user explicitly accepts. Skip unrelated talk, quoted commands, and
+speech addressed to another assistant.
 Match existing tasks by UUID first. Keep weak signals as tentative
 context. Spoken intentions establish plans, and explicit completion
 evidence establishes completion. Preserve unknown owners or times.
@@ -181,6 +194,33 @@ report partial failures before retrying.
   Set `delegation` to `none`, `pending`, `accepted`, `completed`, or
   `declined` based on evidence. Apply ownership and delegation changes
   separately from task completion.
+- Record a commitment the moment it is proposed or accepted: create its
+  task with `due`, then `task-meta` with `commitment` holding any of
+  `state` (`tentative`, `accepted`, `declined`, `withdrawn`, `fulfilled`), `counterparty`,
+  `scope`, `compensation` (`amount_minor`, three-letter `currency`),
+  `estimated_minutes` (`[low, high]`), and `restrictions` (strings). Later
+  updates merge, so `{"state":"accepted"}` keeps earlier details. Omit what
+  is unknown. `fulfilled` needs the completed task. `report commitments`
+  lists every open one, and `report daily` lists them under `commitments`
+  regardless of date. Every report you give accounts for each of them.
+- `export --host NAME` prints a [handoff v1](https://github.com/mconstant/cronicle/blob/main/docs/execution-contract.md#handoff-format-v1)
+  Markdown file. To import, write the pasted handoff to a file and run
+  `docker exec -i cronicle cronicle import - < FILE`. Show the receipt.
+  Name each conflict and unsupported item. Import never overwrites a
+  differing local record; resolve conflicts with the user, then apply
+  normal updates.
+- `withdrawn` closes a commitment the user cancelled after accepting. It
+  keeps scope and compensation and is never fulfilled, paid or worked.
+- Handoffs carry time `intervals`. Import replays only intervals with both
+  ends known and keeps unknown or estimated time as `time-entry` records,
+  which are never counted as worked.
+- `report chronicle --day YYYY-MM-DD` lists finished work as calendar-ready
+  `✓` entries with stable IDs. Write those to the user's chosen calendar
+  when one is connected.
+- `notes check DIR` verifies a folder of Cronicle notes (a Basic Memory
+  copy), and `notes migrate DIR` previews a non-destructive migration.
+  `--apply` changes front matter only and writes a rollback file. Ask
+  before applying anything to the user's live notes.
 - Split “retrieve probes and set up the gateway if requested” into a ready
   action and a separate conditioned task. Store the trigger in `condition`
   and update `condition_state` to `satisfied` or `declined` when the user
@@ -344,6 +384,13 @@ fallback as conversational, with session-local state and inferred calculations.
 Do not infer reminder, persistent storage, or audio capabilities from the host
 name. Distinguish proposals, user reports, and successful write receipts.
 
+In Hermes Agent, run these commands with the terminal tool and follow the
+[activation prompt](https://github.com/mconstant/cronicle/blob/main/prompts/hermes-cronicle-activation.md).
+Cronicle's ledger is authoritative. Hermes memory and session search may
+help find context but never stand in for an open commitment. After a
+session reset, rerun `status` and `report commitments` before answering.
+Keep Hermes memory providers as they are unless the user approves a change.
+
 Use `docker exec cronicle cronicle report daily` as the canonical daily
 report. Read its UTC window and provenance. The engine calculates the union
 of closed recorded personal intervals. Open timers, passive elapsed time,
@@ -380,9 +427,25 @@ For durable records use `cronicle readiness` with `plan`, `assess`, and
 `consume`, and `replenish`. Use the same resource and event IDs across
 retries. Read `cronicle report readiness`, `stock`, or `stock-events`
 before resolving a conflict. The [readiness guide](../../docs/readiness.md)
-has JSON examples. A failed write remains unsaved. If an activity starts
-before the executable readiness gate passes, stop preparation prompts and
-report the outstanding condition and unsaved transition only when relevant.
+describes the current executable commands and portable records.
+
+Use `cronicle routine` for opportunistic, recurring, and event-driven
+readiness and `cronicle report routines` for the next review. Reuse the
+stable routine and event IDs on retries. Record completion only on explicit
+evidence and leave notification scheduling to a separate user request.
+Treat inbox zero as a checkpoint. Leave detailed financial and work records
+in their authorized tools. In Cronicle, keep readiness status and the next
+safe action.
+
+Use `cronicle environment` and `cronicle report environment --experiment ID`
+for manual measurements. Preserve the sensor, position, units, timestamp,
+settings and provenance of each reading. Keep conflicting readings visible
+with their sources. A change after an intervention is evidence for review.
+Use synthetic readings in public artifacts.
+
+A failed write remains unsaved. If an activity starts before the executable
+readiness gate passes, stop preparation prompts and report the outstanding
+condition and unsaved transition only when relevant.
 
 ## Mode name compatibility
 

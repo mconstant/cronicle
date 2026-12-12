@@ -30,3 +30,20 @@ and behavioral specifications use the Gherkin format.
   [Prior-work assessment](product-research/neo-adlc-assessment.md)
 - The [assistant frontier review](product-research/2026-11-28-assistant-frontier.md)
   records adjacent products and verification limits.
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT) is the
+  first durable host for Cronicle. Cronicle uses its terminal tool, skill
+  installer and built-in memory and ships no Hermes code.
+- Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)
+  pattern shapes the planned knowledge layer. Also informing the design:
+  MemGPT and [Letta](https://github.com/letta-ai/letta),
+  [Hindsight](https://github.com/vectorize-io/hindsight), Vannevar Bush's
+  *As We May Think*, and Ink & Switch's
+  [local-first software](https://www.inkandswitch.com/essay/local-first/).
+  None of these projects or authors has reviewed or endorsed Cronicle.
+  [Prior-art review](product-research/lifetime-memory-prior-art.md)
+- [Basic Memory](https://github.com/basicmachines-co/basic-memory) (AGPL-3.0)
+  and its hosted Basic Memory Cloud are the reference durable notes store
+  for chat hosts. Cronicle uses it only through its published plugin and
+  tools and ships none of its code.
+- Google Drive, Google Calendar and Apple Health are used only through the
+  host's own plugins, with the user's consent.

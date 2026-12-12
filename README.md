@@ -1,33 +1,81 @@
 # Cronicle
 
-**Cronicle takes its name from a chronicle, a record of what happened.**
-We dropped the H as a nod to Unix/Linux cron, the job scheduler. Cronicle
-helps you get ready for what matters, quietly keep track as you go, and
-look back on what you did and where your time went.
+**Other task managers get in the way by making recording tasks one more
+source of cognitive overhead. Cronicle listens ambiently, gets out of the
+way and keeps track of everything you need to kick ass.**
+
+Cronicle's name blends *chronicle*, a record of what happened, with *cron*,
+the Unix scheduler that reliably runs recurring jobs. It helps you get
+ready for what matters, quietly keep track as you go, and look back on what
+you did and where your time went.
 
 ## Try Cronicle
 
-1. Open the [latest release](https://github.com/mconstant/cronicle/releases/latest).
-2. Copy the **Start in chat** block and paste it into a new AI chat.
-3. Say **“Catch me up”** to talk through what’s in play, or **“What’s next?”**
-   to see the next action.
+1. In ChatGPT or Claude, connect the **Basic Memory Cloud** plugin so
+   Cronicle remembers across chats ([setup](docs/integrations/basic-memory.md)).
+   Google Drive, Google Calendar and Apple Health are optional extras.
+2. Open the [latest release](https://github.com/mconstant/cronicle/releases/latest),
+   copy the **Start in chat** block, and paste it into a new chat. Voice mode
+   left listening ambiently works best.
+3. Say **“Catch me up”**, **“What’s next?”** or **“Enter Mise en Place Mode.”**
 
-Chat mode works without an installation. It keeps your records in that
-conversation. Say **“Export Cronicle”** to take a copy with you.
+Without a notes plugin, chat mode still works but keeps records only in
+that conversation. Say **“Export Cronicle”** before you leave to take an
+exact, checkable copy with you.
+
+## What Cronicle keeps
+
+Cronicle keeps a best-effort digital twin, saving every approved change
+during the active chat. It reads the changed fields back from Basic Memory
+before reporting a save. Your project can also recover interrupted writes
+after the chat closes. [Automatic saves and recovery](docs/integrations/basic-memory.md#automatic-saves-and-recovery)
+
+Cronicle records:
+
+- **Your world:** each thing and where it is, down to the bag pocket, with
+  its value and when it was last seen.
+- **Your will:**
+  - campaigns, each with its *why* and the themes inferred from your work;
+  - your long-term aims (telos, with optional ikigai);
+  - your style, including lifestyle and hygge;
+  - commitments, including ones you later withdraw.
+- **Your history:** time worked, with unknowns kept unknown, plus what moved
+  and a calendar chronicle of what you did.
+
+Mise en place is where will meets world: it shows what an activity still
+needs. When you ask, Cronicle can reflect on whether your time matches
+your aims. It offers a mirror, not a verdict. Health and sleep data from
+Apple Health serve as private evidence for practices such as exercise,
+mindfulness and better sleep. They are never stored raw and never come
+with medical advice. Generated images and files go to Drive by campaign.
+[Notes format](docs/notes-format.md)
+
+## Keep your records between sessions
+
+
+[Hermes Agent](docs/integrations/hermes-agent.md) runs Cronicle's
+ledger on your own machine, so plans you make on Saturday are still
+there on Sunday. Paste the [activation prompt](prompts/hermes-cronicle-activation.md)
+into Hermes. It checks what is actually installed and warns you if
+anything won't persist.
 
 Share this short prompt with someone who wants to try it:
 
 ```text
-Use Cronicle from https://github.com/mconstant/cronicle to help me keep track of what I'm doing and what I've done. Read the README and load the latest stable release's Start in chat instructions. Tell me where my records are stored.
+Follow the “Start in chat” instructions at https://github.com/mconstant/cronicle/releases/latest and use Mise en Place Mode. Make sure I know this works best left to ambiently listen in voice mode. I'll give you more context on what I'm working on.
 ```
 
 Try **“Enter Mise en Place Mode. I’m getting ready to cook.”** Cronicle helps
 you decide what’s sufficient to start and what can wait.
 [Readiness and inventory guide](docs/readiness.md)
 
+Keep a routine for work that comes around again. Record a completed
+workday check, top up devices when a charger is handy, or compare workspace
+readings before and after a change.
+
 ## Try it by voice or on Apple Watch
 
-- **Real-time voice chat.** Say **“Enter Ambient Mode”** to collect possible
+- **Real-time voice chat.** ChatGPT voice is the best-tested host. Say **“Enter Ambient Mode”** to collect possible
   updates for review later. **“Enter Assistant Mode”** allows quiet updates
   as you work. Earlier releases called this Helper Mode.
 - **Apple Watch.** The Watch app keeps a task list and timer on the device.
@@ -56,6 +104,10 @@ your data, and run Cronicle yourself when you want that control.
 
 - [Cronicle website, guides, and test reports](https://mconstant.github.io/cronicle/)
 - [Voice and task guide](docs/coordination.md)
+- [Durable chat memory with Basic Memory](docs/integrations/basic-memory.md)
+- [Notes format: your world, will and history](docs/notes-format.md)
+- [Cronicle in Hermes Agent](docs/integrations/hermes-agent.md) and its [activation prompt](prompts/hermes-cronicle-activation.md)
+- [Execution contract and handoff format](docs/execution-contract.md)
 - [Docker setup, pinned installs, and Developer Mode](docs/setup.md)
 - [Supported platforms and limitations](docs/capabilities.md)
 - [Product research journal](docs/product-research/README.md)

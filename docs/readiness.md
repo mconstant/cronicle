@@ -20,11 +20,15 @@ cleaning pad as used. You can start while optional refinements remain.
 
 ## Where your records live
 
-In chat, plans and stock records live in the conversation. **“Export
-Cronicle”** includes them in the Markdown snapshot. A running executable
-stores them locally in the Cronicle SQLite ledger. The two tiers share
-command meanings. Import into SQLite and cross-device synchronization are
-future work. The Watch beta has its own local task ledger.
+With a notes plugin such as Basic Memory, readiness lives in
+`cronicle/mise-en-place/` notes and packing lists in
+`cronicle/inventory/manifests/`. Both point at the one inventory of things
+and places ([notes format](notes-format.md)), so moving something updates
+every list that needs it. Without notes, plans live in the conversation
+until you say “Export Cronicle”. A running executable keeps them in its
+SQLite ledger, and `cronicle import` brings a chat handoff into it.
+Cross-device sync is future work. The Watch beta has its own local task
+ledger.
 
 ## Executable commands
 
@@ -75,3 +79,75 @@ or replenishment is triggered by these commands.
 
 The [acceptance scenarios](../tests/acceptance/readiness.feature) describe
 the workflows exercised by the executable ledger suite.
+
+## Keep readiness over time
+
+A campaign gives ongoing work a purpose. A project describes a finite
+outcome. A task is one action. A routine keeps something ready through
+repeated checks or maintenance. Inventory describes the resources you have.
+An experiment groups observations so you can see what changed.
+
+- **Opportunistic** routines have no due date. Top up equipment when a
+  compatible charger is handy, or restore a workspace when you have a
+  moment. Follow the device's battery settings and manufacturer guidance.
+- **Recurring** routines become due after a chosen interval. Finish the
+  workday startup check or the daily review of upcoming obligations, and
+  record an explicit completion. A clear inbox is a checkpoint.
+- **Event-driven** routines become due after a documented change. A refresh
+  can also have a calendar fallback. For example, review a professional
+  profile after a material change or within six calendar months of the
+  last review, whichever comes first.
+
+Give each routine a stable ID. The first scheduled review is due on
+`starts_on`. After completion, `interval_days` adds days and
+`interval_months` adds calendar months, clipping to the last day of short
+months. The executable uses UTC report dates. A change after the last
+completion keeps an event-driven review due until a completion is recorded.
+Give each occurrence its own `event_id` and reuse it when retrying the
+same event. These commands create no tasks, timers, or notifications.
+
+```sh
+cronicle routine '{"action":"define","id":"top-up","title":"Charge devices when convenient","cadence":"opportunistic"}'
+cronicle routine '{"action":"define","id":"startup","title":"Workday startup check","cadence":"recurring","starts_on":"2026-12-01","interval_days":1}'
+cronicle routine '{"action":"define","id":"portfolio","title":"Refresh portfolio","cadence":"event-driven","starts_on":"2026-12-01","interval_months":6}'
+cronicle routine '{"action":"record","id":"portfolio","event_id":"new-credential","kind":"triggered","occurred_at":"2026-12-02T10:00:00Z"}'
+cronicle routine '{"action":"record","id":"portfolio","event_id":"refreshed","kind":"completed","occurred_at":"2026-12-02T11:30:00Z"}'
+cronicle report routines --day 2026-12-02
+```
+
+Use the authorized financial or workplace tool for the detailed workflow.
+For Cronicle, record that a readiness check happened, its relevant blocker,
+and the next step in terms safe to retain in your chosen store.
+
+## Record changes in a room or workspace
+
+Give each observation its own ID and group comparable readings under one
+experiment ID. Use `baseline`, `intervention`, or `follow-up` for the
+phase. Capture source, location and an offset-bearing timestamp. Keep
+outdoor readings separate from indoor readings. A follow-up can describe
+the changed equipment settings without attributing the outcome to them.
+For an intervention by itself, supply `settings` and omit the metric,
+value, and unit.
+
+```sh
+cronicle environment '{"id":"door-baseline","experiment":"workroom-warmup","phase":"baseline","metric":"temperature","value":"17.2","unit":"C","source":"wall display","location":"by the door","observed_at":"2026-12-01T09:00:00-05:00","provenance":"observed"}'
+cronicle report environment --experiment workroom-warmup
+```
+
+Supported metrics are temperature (`C` or `F`), humidity (`%`), CO₂
+(`ppm`), PM2.5 (`ug/m3`), and VOCs (`ppb` or `ug/m3`). Use
+`observed`, `reported` or `estimated` for provenance. Reports retain
+separate readings and their units even when they disagree. These are
+manual observations. Automatic sensor ingest and cross-device sync
+remain future work.
+
+Routine definitions, occurrences, and environment readings are part of the
+same [versioned handoff](execution-contract.md#handoff-format-v1). Executable
+exports include the readings you entered. Keep the export private or review
+it before sharing.
+
+When both stores contain the same occurrence or reading under the same ID,
+import preserves the local receipt timestamp. A change to the reported
+content under an existing ID is a conflict.
+Older versions preserve these records in handoffs and identify the new
+kinds as unsupported. Upgrade the receiving instance to use their reports.

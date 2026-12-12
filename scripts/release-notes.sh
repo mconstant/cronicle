@@ -11,28 +11,89 @@ if [[ ! $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
 fi
 
 cat <<NOTES
-## Readiness and stockkeeping
+## Automatic Basic Memory saves
 
-Mise en Place Mode helps you identify what is sufficient to start, record
-waived preparation, and transition into participation. The executable
-ledger also keeps physical and digital stock with replay-safe event IDs.
+Cronicle saves confirmed updates during the same chat turn, checks the
+stored fields and retries uncertain writes using the same record ID.
+For interrupted multi-note updates, a scheduled Basic Memory agent can
+finish eligible writes after the conversation closes.
+[Set up automatic recovery]($source_url/docs/integrations/basic-memory.md#automatic-saves-and-recovery) · [Recovery agent template]($source_url/prompts/basic-memory-recovery.md)
 
-[Readiness guide]($source_url/docs/readiness.md) · [Platform capabilities]($source_url/docs/capabilities.md)
+## Keep readiness between sessions
 
-The release adds records to the existing SQLite ledger. Preserve and back
-up the cronicle-data volume. Taskwarrior and Timewarrior keep their
-existing data and formats.
+Use opportunistic routines for things you can do when the moment is right,
+recurring routines for checks such as a workday startup, or an event-driven
+routine with a calendar fallback for a periodic review. Record confirmed
+completion with a stable occurrence ID. Routines do not create tasks or
+schedule notifications.
+
+Record baseline and follow-up room measurements with their source,
+location, units and settings. Differences stay visible. Routine records
+and measurements move with your existing handoff.
+[Continuous readiness guide]($source_url/docs/readiness.md)
+
+The [Health evidence guide]($source_url/docs/health-evidence.md) explains
+the optional host connector and how to test sleep and health reporting with
+synthetic data. Native HealthKit ingestion is not included.
+
+## Durable state by default
+
+Cronicle now saves every approved change without being asked. It keeps a
+best-effort digital twin of your world (things, places, values), your will
+(campaigns with their why and themes, telos, commitments) and your history
+(time and a calendar chronicle of what you did). Equipment has one record
+and one place, so bags and pockets nest without duplicates. Withdrawn
+commitments stay closed, and unknown time stays unknown. \`cronicle notes
+check\` and \`cronicle notes migrate\` verify and safely migrate existing notes.
+[Notes format]($source_url/docs/notes-format.md)
+
+## Campaigns that last, in ChatGPT and Claude
+
+Connect the Basic Memory Cloud plugin and Cronicle's chat mode keeps its
+ledger and campaign pages in your Markdown notes. Commitments, plans and
+manifests carry over to the next day and the next chat, with no
+installation or server. Notes follow one standard layout for campaigns,
+inventories, manifests and artifacts. Say "Save this chat to Cronicle" in
+an earlier conversation to bring its work in, and approve it first.
+[Set up durable notes and backups]($source_url/docs/integrations/basic-memory.md)
+
+## Runs natively on Apple Silicon
+
+The container image is published for linux/amd64 and linux/arm64, so
+Cronicle runs natively on Apple Silicon Macs, including Hermes hosts.
+If you started an earlier image with --platform linux/amd64, back up the
+volume, then recreate the container from this image without that flag.
+
+## Commitments that survive the night
+
+Commitments now keep their counterparty, scope, pay, estimate, date and
+restrictions, and every daily report lists each open one. Handoff format
+v1 moves state between ChatGPT, Claude and Cronicle without silent loss:
+import is idempotent and reports conflicts instead of overwriting. Chat
+sessions now warn that their state lives only in that chat.
+
+[Execution contract and handoff format]($source_url/docs/execution-contract.md) · [Platform capabilities]($source_url/docs/capabilities.md) · [Prior-art review]($source_url/docs/product-research/lifetime-memory-prior-art.md)
+
+The release adds record types to the existing SQLite ledger without a
+schema migration. Back up the cronicle-data volume before upgrading.
+Taskwarrior and Timewarrior keep their data and formats.
+
+## Activate in Hermes Agent
+
+Hermes keeps Cronicle's ledger between sessions on your own machine. See
+the [Hermes guide]($source_url/docs/integrations/hermes-agent.md) and paste the
+[activation prompt]($source_url/prompts/hermes-cronicle-activation.md).
 
 ## Start in chat
 
 Paste this block into your AI chat or voice-capable agent. It is self-contained.
 
-\`\`\`text
+\`\`\`\`\`text
 Use Cronicle $version.
 NOTES
 awk 'BEGIN { markers = 0 } /^---$/ && markers < 2 { markers++; next } markers == 2 { print }' skills/cronicle-chat/SKILL.md
 cat <<NOTES
-\`\`\`
+\`\`\`\`\`
 NOTES
 
 docker_prompt() {
@@ -43,6 +104,8 @@ docker_prompt() {
 Use Cronicle $version to manage my tasks and track time.
 Load the skill from $source_url/skills/cronicle/SKILL.md.
 Use the Docker image $image.
+With Basic Memory connected, follow the skill’s Basic Memory autosave rules.
+For the full write protocol load $source_url/skills/cronicle-chat/SKILL.md#writing.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.
 If Cronicle is already running, check its image and ask before replacing it.
@@ -60,11 +123,13 @@ unavailable, offer the Start in chat prompt or give me the command for a
 persistent Docker host. Show native reports in chat and summarize them in
 voice. Confirm changes and reminders only after successful execution.
 If I haven't given you a task, offer a ready action or ask what I want to
-accomplish today. Tell me directly in the opening message: “Assistant Mode and
-Ambient Mode are for real-time voice chats.” In text chat, offer task work
+accomplish today. Tell me directly in the opening message: "Assistant Mode and
+Ambient Mode are for real-time voice chats." In text chat, offer task work
 or catch-up. In real-time voice, also offer both modes and Silent Assistant.
-For preparation, I can say “Enter Mise en Place Mode” and name the activity.
+For preparation, I can say "Enter Mise en Place Mode" and name the activity.
 Show me the remaining requirements and get quiet when I begin.
+Use routines for repeatable readiness. Record explicit completion and
+keep reminders off unless I request them.
 NOTES
     if [[ $variant == 'Developer Mode bootstrap' ]]; then
         cat <<NOTES
