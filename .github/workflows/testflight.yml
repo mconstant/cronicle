@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Stable release (v1.6.0) or internal Watch candidate (watch-beta-v1.6.0)
+        description: Stable release or product-beta-vX.Y.Z-bN candidate tag
         required: true
         type: string
       product:
@@ -12,6 +12,14 @@ on:
         type: choice
         default: watch
         options: [watch, iphone]
+      candidate_sha:
+        description: Exact tagged source SHA for an off-main beta
+        type: string
+      beta_action:
+        description: Prepare, upload, or verify an off-main internal beta
+        type: choice
+        options: [prepare, upload, status]
+        default: prepare
   workflow_run:
     workflows: [Publish container]
     types: [completed]
@@ -22,7 +30,7 @@ permissions:
 jobs:
   validate:
     if: >-
-      vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' &&
+      (vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' || (inputs.candidate_sha != '' && inputs.beta_action == 'prepare')) &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
@@ -33,11 +41,13 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       sha: ${{ steps.release.outputs.sha }}
       candidate: ${{ steps.release.outputs.candidate }}
+      off_main: ${{ steps.release.outputs.off_main }}
+      build: ${{ steps.release.outputs.build }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Verify the release or internal candidate and its commit
         id: release
@@ -46,9 +56,18 @@ jobs:
           TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
           PRODUCT: ${{ inputs.product || 'watch' }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          EXPECTED: ${{ inputs.candidate_sha }}
+          BETA_ACTION: ${{ inputs.beta_action }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
+          if [[ -n "$EXPECTED" || "$TAG" == *-beta-*-b* ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" || "$GITHUB_REF" == refs/heads/release-control ]]
+            python3 -I watch/beta_source.py resolve . "$TAG" "$PRODUCT" "$EXPECTED" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ -z "$BETA_ACTION" || "$BETA_ACTION" == prepare ]]
           version="$TAG"
           candidate=false
           if [[ "$TAG" == watch-beta-* ]]; then
@@ -59,7 +78,7 @@ jobs:
           fi
           [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           sha=$(git rev-parse "refs/tags/$TAG^{commit}")
-          git merge-base --is-ancestor "$sha" HEAD
+          git merge-base --is-ancestor "$sha" "refs/remotes/origin/$DEFAULT_BRANCH"
           [[ -z "$RUN_SHA" || "$sha" == "$RUN_SHA" ]]
           if [[ "$candidate" == false ]]; then
             gh release view "$TAG" --json isDraft,isPrerelease --jq 'if .isDraft or .isPrerelease then error("Expected a stable published release") else . end'
@@ -75,9 +94,42 @@ jobs:
     with:
       ref: ${{ needs.validate.outputs.sha }}
 
-  upload:
-    if: always() && needs.validate.result == 'success' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+  beta-preflight:
+    if: needs.validate.outputs.off_main == 'true' && inputs.beta_action != 'status'
     needs: [validate, quality]
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: controller
+      - name: Validate signing inputs and exercise the selected product without credentials
+        env:
+          SOURCE: ${{ needs.validate.outputs.sha }}
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          set -euo pipefail
+          python3 -I controller/watch/beta_source.py stage candidate "$SOURCE" "$RUNNER_TEMP/signing-preflight"
+          sudo xcode-select -s /Applications/Xcode_26.5.app
+          brew install xcodegen
+          if [[ "$PRODUCT" == iphone ]]; then bash candidate/watch/phone-qa.sh; else bash candidate/watch/qa.sh all; fi
+
+  upload:
+    if: >-
+      always() && !cancelled() && needs.validate.result == 'success' &&
+      ((needs.validate.outputs.off_main == 'true' && inputs.beta_action == 'upload' &&
+        vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' && needs.quality.result == 'success' && needs.beta-preflight.result == 'success') ||
+       (needs.validate.outputs.off_main != 'true' &&
+        ((needs.validate.outputs.candidate == 'true' && needs.quality.result == 'success') ||
+         (needs.validate.outputs.candidate != 'true' && needs.quality.result == 'skipped'))))
+    needs: [validate, quality, beta-preflight]
     runs-on: macos-26
     timeout-minutes: 25
     environment: testflight
@@ -100,19 +152,33 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.5.app
           brew install xcodegen
       - name: Test the exact iPhone release source on a simulator
-        if: inputs.product == 'iphone'
+        if: inputs.product == 'iphone' && needs.validate.outputs.off_main != 'true'
         run: bash release-source/watch/phone-qa.sh
       - name: Test the exact Watch candidate on a simulator
-        if: needs.validate.outputs.candidate == 'true'
+        if: needs.validate.outputs.candidate == 'true' && needs.validate.outputs.off_main != 'true'
         run: bash release-source/watch/qa.sh all
       - name: Upload candidate Watch XCUITest results
-        if: always() && needs.validate.outputs.candidate == 'true'
+        if: always() && needs.validate.outputs.candidate == 'true' && needs.validate.outputs.off_main != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cronicle-watch-candidate-xcuitest-attempt-${{ github.run_attempt }}
           path: release-source/watch/build/watch-test.*/
           retention-days: 14
           if-no-files-found: warn
+      - name: Stage trusted signing inputs and reject an already allocated Apple build
+        if: needs.validate.outputs.off_main == 'true'
+        env:
+          SOURCE: ${{ needs.validate.outputs.sha }}
+          PRODUCT: ${{ inputs.product }}
+          VERSION: ${{ needs.validate.outputs.tag }}
+          BUILD: ${{ needs.validate.outputs.build }}
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -I release-workflow/watch/beta_source.py stage release-source "$SOURCE" "$RUNNER_TEMP/signing-source"
+          node release-workflow/watch/beta-status.mjs "$PRODUCT" "${VERSION#v}" "$BUILD" unused
       - name: Archive and upload to internal TestFlight
         env:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -126,4 +192,33 @@ jobs:
           APPLE_IPHONE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_IPHONE_PROVISIONING_PROFILE_BASE64 }}
           PRODUCT: ${{ inputs.product || 'watch' }}
           RELEASE_TAG: ${{ needs.validate.outputs.tag }}
-        run: bash release-workflow/watch/testflight.sh release-source/watch "$RELEASE_TAG" "$PRODUCT"
+          APPLE_BETA_BUILD: ${{ needs.validate.outputs.build }}
+          OFF_MAIN: ${{ needs.validate.outputs.off_main }}
+        run: |
+          source_dir=release-source/watch
+          if [[ "$OFF_MAIN" == true ]]; then source_dir="$RUNNER_TEMP/signing-source"; fi
+          bash release-workflow/watch/testflight.sh "$source_dir" "$RELEASE_TAG" "$PRODUCT"
+
+  beta-availability:
+    if: >-
+      always() && !cancelled() && needs.validate.result == 'success' &&
+      needs.validate.outputs.off_main == 'true' && vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' &&
+      (inputs.beta_action == 'status' || needs.upload.result == 'success')
+    needs: [validate, upload]
+    runs-on: ubuntu-24.04
+    environment: testflight
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Verify processing, internal group and assigned testers
+        env:
+          PRODUCT: ${{ inputs.product }}
+          VERSION: ${{ needs.validate.outputs.tag }}
+          BUILD: ${{ needs.validate.outputs.build }}
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: node watch/beta-status.mjs "$PRODUCT" "${VERSION#v}" "$BUILD" available
