@@ -20,3 +20,7 @@ python3 -m venv /tmp/cronicle-security-acceptance
 ```
 
 The secret scenarios exercise the actual binary against isolated temporary Git history. A deterministic digest of public fixture text exercises its built-in generic-api-key rule with a value that has no issuer, account or permissions. The Pages scenarios exercise error classification with synthetic npm responses. The actual advisory query runs separately in the Pages dependency job. Network availability and audit results can change over time. Binary archives, system packages, native app dependencies and container layers require their own controls. [npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/)
+
+## Dependency report validation
+
+Review of the initial proposed gate found that incomplete npm metadata could be accepted as a clean result. The corrected gate requires an npm v2 report with typed package findings and nonnegative integer counts. It independently counts the findings for each severity and compares the totals. Five malformed synthetic report scenarios failed before the fix at `d6c4e54` and pass in the revised [acceptance suite](../tests/security/pages-audit.feature). If npm changes its report format, the gate reports an execution error until the parser and tests are updated. The remediation is tracked in the private coordination evidence for [PR #62](https://github.com/mconstant/cronicle/pull/62).
