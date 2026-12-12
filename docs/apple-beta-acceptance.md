@@ -48,7 +48,8 @@ ready to review on return. The regression now opens Settings, verifies that it
 has the foreground, and returns to Cronicle. It then verifies that the microphone
 stayed stopped, the recording can be discarded, and starting again requires a
 user action. CI binds the scenario to the recorded XCTest result. The test uses
-synthetic audio and leaves Settings untouched.
+synthetic audio and leaves Settings untouched. The iPhone runner waits for the
+selected simulator to finish booting before Xcode launches the tests.
 
 [Issue 64](https://github.com/mconstant/cronicle/issues/64) · [Regression scenario](../watch/acceptance/phone-background.feature) · [PR 58 and integration status](https://github.com/mconstant/cronicle/pull/58)
 
