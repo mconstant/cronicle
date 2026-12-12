@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -30,8 +31,9 @@ def cli(c, digest, *args):
 
 def observation(c, digest):
     items = json.loads(cli(c, digest, "report", "unresolved"))
-    assert any(item["id"] == c.record["id"] and item["title"] == "Immutable image rehearsal"
-               for item in items), items
+    row = next((item for item in items if item["id"] == c.record["id"]), None)
+    assert row is not None and row["title"] == "Immutable image rehearsal"
+    return hashlib.sha256(json.dumps(row, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 @given("the tested Cronicle candidate in the disposable registry")
@@ -58,7 +60,7 @@ def previous(c):
     assign(c, c.previous, "rehearsal")
     data = json.dumps({"source":"user", "category":"testing", "title":"Immutable image rehearsal"})
     c.record = json.loads(cli(c, c.previous, "observe", data))
-    observation(c, c.previous)
+    c.original_record_digest = observation(c, c.previous)
 
 
 @when("the tested candidate replaces the old image and is rolled back")
@@ -66,7 +68,8 @@ def rollback(c):
     assign(c, c.digest, "rehearsal")
     digest = identity(c, "rehearsal")
     assert digest == c.digest
-    observation(c, digest)
+    assert observation(c, digest) == c.original_record_digest
+    c.promoted = digest
     assign(c, c.previous, "rehearsal")
 
 
@@ -74,7 +77,26 @@ def rollback(c):
 def recovered(c):
     digest = identity(c, "rehearsal")
     assert digest == c.previous
-    observation(c, digest)
+    restored = observation(c, digest)
+    assert restored == c.original_record_digest
+    if receipt := os.environ.get("IMAGE_RECEIPT"):
+        data = {
+            "scope": "disposable loopback registry on the CI runner",
+            "source": out("git", "rev-parse", "HEAD"),
+            "pr_head": os.environ.get("PR_HEAD_SHA") or None,
+            "run_id": os.environ["GITHUB_RUN_ID"],
+            "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+            "index": c.digest,
+            "tested_platforms": {arch: os.environ[arch.upper() + "_IMAGE"].split("@")[1]
+                                 for arch in ["amd64", "arm64"]},
+            "promoted_alias_digest": c.promoted,
+            "previous_digest": c.previous,
+            "restored_alias_digest": digest,
+            "synthetic_observation_id": c.record["id"],
+            "original_observation_sha256": c.original_record_digest,
+            "restored_observation_sha256": restored,
+        }
+        Path(receipt).write_text(json.dumps(data, indent=2) + "\n")
     print(f"Verified registry promotion {c.digest} and rollback {digest} with shared synthetic data")
 
 
