@@ -4,14 +4,20 @@ import argparse
 from datetime import datetime, timezone
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 
 
 def source(command, limit, select):
     try:
-        result = subprocess.run(
-            ["gh", *command], text=True, capture_output=True, check=True,
+        gh = shutil.which("gh")
+        if not gh or not os.path.isabs(gh):
+            raise OSError("GitHub CLI must be available on an absolute PATH entry.")
+        # Fixed read-only gh subcommands, validated identifiers, and no shell.
+        result = subprocess.run(  # noqa: S603
+            [gh, *command], text=True, capture_output=True, check=True,
             timeout=45, env={**os.environ, "GH_PROMPT_DISABLED": "1"},
         )
         rows = select(json.loads(result.stdout))
@@ -41,6 +47,11 @@ def main():
     parser.add_argument("--project-owner", metavar="LOGIN")
     parser.add_argument("--limit", type=int, default=100, help="maximum rows from each source")
     args = parser.parse_args()
+    owner = r"[A-Za-z0-9][A-Za-z0-9-]*"
+    if not re.fullmatch(owner + r"/[A-Za-z0-9_.-]+", args.repo):
+        parser.error("--repo requires OWNER/REPO")
+    if args.project_owner is not None and not re.fullmatch(owner + r"|@me", args.project_owner):
+        parser.error("--project-owner requires a GitHub login or @me")
     if args.limit < 1:
         parser.error("--limit must be positive")
     if (args.project is None) != (args.project_owner is None):
