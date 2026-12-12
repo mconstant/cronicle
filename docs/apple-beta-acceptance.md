@@ -40,6 +40,18 @@ scenarios to XCUITest results and calls out the physical checks. See the
 [conversational acceptance guide](conversational-acceptance.md) for live
 agent and Taskwarrior/Timewarrior scenarios.
 
+## Returning to a stopped Ambient recording
+
+The iPhone simulator sometimes missed the intermediate background state after
+pressing Home. This failed the acceptance check even when the recording was
+ready to review on return. The regression now opens Settings, verifies that it
+has the foreground, and returns to Cronicle. It then verifies that the microphone
+stayed stopped, the recording can be discarded, and starting again requires a
+user action. CI binds the scenario to the recorded XCTest result. The test uses
+synthetic audio and leaves Settings untouched.
+
+[Issue 64](https://github.com/mconstant/cronicle/issues/64) · [Regression scenario](../watch/acceptance/phone-background.feature) · [PR 58 and integration status](https://github.com/mconstant/cronicle/pull/58)
+
 ## Find CI results
 
 Open the run in **GitHub Actions** and scroll to **Artifacts**. Download
