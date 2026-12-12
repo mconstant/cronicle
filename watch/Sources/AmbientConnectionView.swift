@@ -3,6 +3,8 @@ import SwiftUI
 struct AmbientConnectionView: View {
     let onCredentialsChanged: (URL?) -> Void
     @State private var address: String
+    @State private var invitation = ""
+    @State private var manual = false
     @State private var code = ""
     @State private var savedCode: String?
     @State private var verification: Task<Void, Never>?
@@ -17,6 +19,7 @@ struct AmbientConnectionView: View {
            let fixture = environment["CRONICLE_TEST_LEDGER"] {
             _address = State(initialValue: "https://cronicle-test.invalid/\(fixture)/ambient")
             _code = State(initialValue: "simulator-gateway-code")
+            _invitation = State(initialValue: environment["CRONICLE_TEST_PAIR_INVITATION"] ?? "")
             return
         }
         #endif
@@ -25,21 +28,57 @@ struct AmbientConnectionView: View {
 
     var body: some View {
         Form {
-            Section {
-                TextField("HTTPS service URL", text: $address)
-                    .accessibilityIdentifier("openai-gateway-url")
-                SecureField(savedCode == nil ? "Gateway access code" : "Access code saved", text: $code)
-            } header: {
-                Text("OpenAI gateway")
-            } footer: {
-                Text("Use your Cronicle gateway URL and access code. Keep your OpenAI API key on the gateway.")
+            if !manual {
+                Section {
+                    SecureField("Setup invitation", text: $invitation)
+                        .accessibilityIdentifier("watch-invitation")
+                    if let parsed = AmbientProcessor.Invitation(invitation) {
+                        Text("Connect to " + (parsed.endpoint.host ?? "gateway"))
+                            .font(.footnote)
+                    }
+                    Button("Pair Watch", action: pair)
+                        .disabled(verification != nil || AmbientProcessor.Invitation(invitation) == nil)
+                } header: {
+                    Text("Pair with Hermes")
+                } footer: {
+                    Text("Enter the invitation shown on your Hermes host. You can paste it using the iPhone keyboard.")
+                }
+                .disabled(verification != nil)
+            }
+            Button(manual ? "Use setup invitation" : "Manual gateway setup") {
+                if manual { code = "" }
+                manual.toggle()
+                error = nil
+                verified = false
+                invitation = ""
             }
             .disabled(verification != nil)
+            if manual {
+                Section {
+                    TextField("HTTPS service URL", text: Binding(
+                        get: { address },
+                        set: { value in
+                            address = value
+                            code = ""
+                            loadSavedCode()
+                        }
+                    ))
+                        .accessibilityIdentifier("openai-gateway-url")
+                    SecureField(savedCode == nil ? "Gateway access code" : "Access code saved", text: $code)
+                } header: {
+                    Text("Voice gateway")
+                } footer: {
+                    Text("Use the address and access code from your Cronicle gateway.")
+                }
+                .disabled(verification != nil)
+            }
             Section {
-                Button("Verify and save", action: verify)
-                    .accessibilityIdentifier("openai-gateway-verify")
-                    .disabled(verification != nil || AmbientProcessor.destination(address) == nil ||
-                              (code.isEmpty && savedCode == nil))
+                if manual {
+                    Button("Verify and save", action: verify)
+                        .accessibilityIdentifier("openai-gateway-verify")
+                        .disabled(verification != nil || AmbientProcessor.destination(address) == nil ||
+                                  (code.isEmpty && savedCode == nil))
+                }
                 if verification != nil {
                     ProgressView("Checking gateway")
                 }
@@ -51,7 +90,9 @@ struct AmbientConnectionView: View {
                     Text(error).font(.footnote)
                         .accessibilityIdentifier("openai-gateway-error")
                 }
-                if savedCode != nil {
+                if savedCode != nil, let host = AmbientProcessor.destination(address)?.host {
+                    Text("Saved gateway: " + host)
+                        .font(.footnote)
                     Button("Forget saved code", role: .destructive, action: forgetCode)
                         .accessibilityIdentifier("openai-gateway-forget")
                         .disabled(verification != nil)
@@ -60,11 +101,13 @@ struct AmbientConnectionView: View {
                 Text("Verification sends no audio. Sending clips for review is a separate action.")
             }
         }
-        .navigationTitle("Connect OpenAI")
+        .navigationTitle("Connect voice")
         .onAppear(perform: loadSavedCode)
-        .onChange(of: address) { _, _ in
-            code = ""
-            loadSavedCode()
+        .onChange(of: invitation) { _, input in
+            if !input.isEmpty {
+                verified = false
+                error = nil
+            }
         }
         .onChange(of: code) { _, value in
             if !value.isEmpty { verified = false }
@@ -92,16 +135,30 @@ struct AmbientConnectionView: View {
         onCredentialsChanged(nil)
     }
 
+    private func pair() {
+        guard let parsed = AmbientProcessor.Invitation(invitation) else { return }
+        connect(to: parsed.endpoint) { try await AmbientProcessor.redeem(parsed) }
+    }
+
     private func verify() {
         guard verification == nil, let url = AmbientProcessor.destination(address),
               let token = code.isEmpty ? savedCode : code else { return }
+        connect(to: url) { token }
+    }
+
+    private func connect(to url: URL, credential: @escaping () async throws -> String) {
+        guard verification == nil else { return }
         verified = false
         error = nil
         verification = Task { @MainActor in
             do {
+                let token = try await credential()
+                try Task.checkCancellation()
                 try await AmbientProcessor.verifyGateway(endpoint: url, token: token)
                 guard !Task.isCancelled else { return }
                 if AmbientCredentials.save(token, for: url) {
+                    address = url.absoluteString
+                    invitation = ""
                     savedCode = token
                     code = ""
                     onCredentialsChanged(url)

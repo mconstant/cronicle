@@ -43,19 +43,65 @@ inference subprocess runs the installed Hermes source with its own
 `~/.hermes/hermes-agent`. Set `CRONICLE_HERMES_AGENT_HOME` to use a
 different Hermes source directory.
 
-Set `OLLAMA_API_KEY` and a randomly generated
-`CRONICLE_AMBIENT_ACCESS_CODE` of 16–256 printable ASCII characters without
-spaces in the service environment. The inference subprocess inherits
-the Ollama Cloud key from that environment and uses a temporary
-`HERMES_HOME` for each request.
+### Connect a Watch
 
-From the checkout, run:
+Use a Cronicle checkout containing the Watch setup commands on the Hermes host.
+The host needs its installed Hermes runtime, an [Ollama Cloud API key](https://docs.ollama.com/cloud)
+and an HTTPS hostname the Watch can reach. On a Mac, double-click
+`scripts/setup-watch-hermes.command` and choose the screen you see on your Watch.
+The launcher installs the local transcriber if needed and starts the appropriate
+setup command. To run the steps yourself, install the transcriber once:
 
 ```sh
 python3 -m venv .venv-ambient
 .venv-ambient/bin/python -m pip install faster-whisper
-.venv-ambient/bin/python scripts/ambient-gateway.py --backend hermes
 ```
+
+Point your HTTPS proxy at `127.0.0.1:8765`, preserving the `/ambient` path,
+authorization header, and content type for HEAD and POST. If your Watch has
+a route to your tailnet and you have a free HTTPS listener on the host,
+`tailscale serve --bg http://127.0.0.1:8765` prints a private HTTPS address.
+Use the hostname from that address in place of `voice.example.com` below.
+[See Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve).
+
+- **Watch shows Connect voice.** Start the gateway in a private terminal:
+
+  ```sh
+  .venv-ambient/bin/python scripts/ambient-gateway.py --backend hermes --pair-watch voice.example.com
+  ```
+
+  Open **Voice → Connect voice**. Enter the single invitation from the terminal
+  (hostname and eight digits) and tap **Pair Watch**. You can paste the whole
+  invitation using the paired iPhone keyboard. It expires after five minutes,
+  one use, or five attempts. Restart the command for a fresh invitation.
+  The Watch verifies access and saves the credential in Keychain.
+
+- **Watch shows Connect OpenAI or asks for a URL and code after recording.**
+  Start the gateway with the compatibility option:
+
+  ```sh
+  .venv-ambient/bin/python scripts/ambient-gateway.py --backend hermes --watch-settings voice.example.com
+  ```
+
+  Enter the two values printed in the terminal into the Watch. Choose
+  **Verify and save** if available. Older builds offer **Remember code**
+  when you send a clip.
+
+Both commands keep the gateway running in the foreground. If you already
+run this gateway as a service, use its existing access code and URL with
+the installed Watch, or use the setup option the next time you start the
+service interactively. The gateway asks privately for the Ollama key when
+`OLLAMA_API_KEY` is unset. It uses `CRONICLE_AMBIENT_ACCESS_CODE` if set,
+otherwise the setup commands generate and reuse an owner-only credential at
+`~/.config/cronicle/ambient-access-code`. This single-owner credential works
+on each paired device. To revoke access, rotate the gateway credential,
+restart the gateway, and pair the devices you want to keep.
+
+Pairing checks connectivity without audio or provider usage. For a live test,
+record “I will water the basil,” tap **Send for review**, and check the proposed
+task before approving it. A connection error points to the HTTPS address,
+certificate or route. A 502 after sending a clip points to host-side
+transcription or Hermes inference.
 
 `CRONICLE_AMBIENT_BACKEND=hermes` also selects the backend. The default
 backend is `openai`. Set `--whisper-model` or
@@ -74,8 +120,7 @@ authenticated HTTPS reverse proxy reachable by the device. Use a trusted
 certificate, restrict access to intended testers, and forward
 `POST /ambient` with the bearer access code to the loopback listener.
 Enforce the 2,000,000-byte request limit at the proxy and omit request
-bodies and authorization headers from proxy logs. Configure the client
-with the full HTTPS URL ending in `/ambient` and the gateway access code.
+bodies and authorization headers from proxy logs. Use **Manual gateway setup** for a custom HTTPS path.
 
 ## What Hermes stores, and where
 

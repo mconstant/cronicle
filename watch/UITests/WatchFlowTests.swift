@@ -55,12 +55,41 @@ final class WatchFlowTests: XCTestCase {
         for _ in 0..<3 where !connect.isHittable { app.swipeUp() }
         XCTAssertTrue(connect.isHittable, app.debugDescription)
         connect.tap()
+        XCTAssertTrue(app.secureTextFields["watch-invitation"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Pair Watch"].isEnabled)
+        let manual = app.buttons["Manual gateway setup"]
+        for _ in 0..<3 where !manual.isHittable { app.swipeUp() }
+        manual.tap()
         XCTAssertTrue(app.textFields["openai-gateway-url"].waitForExistence(timeout: 8))
         let verify = app.buttons["openai-gateway-verify"]
         for _ in 0..<3 where !verify.isHittable { app.swipeUp() }
         XCTAssertTrue(verify.isHittable, app.debugDescription)
         XCTAssertFalse(verify.isEnabled)
         XCTAssertFalse(app.descendants(matching: .any)["openai-gateway-verified"].firstMatch.exists)
+    }
+
+    func testWatchPairsWithOneInvitationBeforeRecording() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        app.launchEnvironment["CRONICLE_TEST_GATEWAY_RECEIPT"] = "verified"
+        app.launchEnvironment["CRONICLE_TEST_PAIR_INVITATION"] = "cronicle-test.invalid 12345678"
+        continueAfterFailure = false
+        app.launch()
+        app.buttons["ambient-mode"].tap()
+        let connect = app.buttons["ambient-connect-openai"]
+        for _ in 0..<3 where !connect.isHittable { app.swipeUp() }
+        connect.tap()
+        let pair = app.buttons["Pair Watch"]
+        for _ in 0..<3 where !pair.isHittable { app.swipeUp() }
+        XCTAssertTrue(pair.isEnabled)
+        pair.tap()
+        let verified = app.descendants(matching: .any)["openai-gateway-verified"].firstMatch
+        for _ in 0..<4 where !verified.isHittable { app.swipeUp() }
+        XCTAssertTrue(verified.waitForExistence(timeout: 6))
+        let forget = app.buttons["openai-gateway-forget"]
+        for _ in 0..<3 where !forget.isHittable { app.swipeUp() }
+        forget.tap()
+        XCTAssertFalse(verified.exists)
     }
 
     func testOpenAIGatewaySavesOnlyAVerifiedReceiptAndCanForgetIt() {
@@ -78,6 +107,9 @@ final class WatchFlowTests: XCTestCase {
             for _ in 0..<3 where !connect.isHittable { app.swipeUp() }
             XCTAssertTrue(connect.isHittable, app.debugDescription)
             connect.tap()
+            let manual = app.buttons["Manual gateway setup"]
+            for _ in 0..<3 where !manual.isHittable { app.swipeUp() }
+            manual.tap()
             let verify = app.buttons["openai-gateway-verify"]
             for _ in 0..<3 where !verify.isHittable { app.swipeUp() }
             XCTAssertTrue(verify.isHittable, app.debugDescription)
