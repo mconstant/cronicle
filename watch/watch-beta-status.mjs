@@ -1,5 +1,4 @@
 import { sign } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 const [version, buildNumber] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+$/.test(version) || !/^\d+(?:\.\d+){0,2}$/.test(buildNumber)) {
@@ -30,53 +29,25 @@ async function get(path, params = {}) {
     return body;
 }
 
-const apps = await get('apps', { 'filter[bundleId]': bundle });
-if (apps.data.length !== 1) throw new Error('Expected one accessible app for ' + bundle);
-const appId = apps.data[0].id;
-console.log('Checking %s %s (%s) in https://appstoreconnect.apple.com/apps/%s/testflight/ios', bundle, version, buildNumber, appId);
-
-const deadline = Date.now() + 20 * 60 * 1000;
-while (true) {
-    const { data } = await get('builds', {
-        'filter[app]': appId,
-        'filter[preReleaseVersion.version]': version,
-        'filter[version]': buildNumber
-    });
-    if (data.length > 1) throw new Error('Ambiguous build identity');
-    if (data.length === 1) {
-        const { processingState, expired, buildAudienceType } = data[0].attributes;
-        const detail = await get('builds/' + data[0].id + '/buildBetaDetail');
-        const state = detail.data.attributes.internalBuildState;
-        console.log('Build %s, processing %s, audience %s, internal state %s', data[0].id, processingState, buildAudienceType, state);
-        if (expired || ['FAILED', 'INVALID'].includes(processingState) ||
-            ['EXPIRED', 'PROCESSING_EXCEPTION', 'MISSING_EXPORT_COMPLIANCE'].includes(state)) {
-            throw new Error('Apple reports the build is unavailable');
-        }
-        if (processingState === 'VALID') {
-            if (buildAudienceType !== 'INTERNAL_ONLY') throw new Error('Cannot confirm internal-only audience');
-            const groups = await get('betaGroups', { 'filter[builds]': data[0].id, limit: '200' });
-            let assignedTesters = 0;
-            for (const group of groups.data.filter(item => item.attributes.isInternalGroup)) {
-                const testers = await get('betaGroups/' + group.id + '/relationships/betaTesters', { limit: '1' });
-                const count = testers.meta?.paging?.total ?? testers.data.length;
-                assignedTesters += count;
-                console.log('Assigned internal group has %d testers', count);
-            }
-            if (state === 'IN_BETA_TESTING' && assignedTesters > 0) break;
-            if (state === 'READY_FOR_BETA_TESTING' && groups.data.length === 0) {
-                const available = await get('apps/' + appId + '/betaGroups', { limit: '200' });
-                for (const group of available.data.filter(item => item.attributes.isInternalGroup)) {
-                    const testers = await get('betaGroups/' + group.id + '/relationships/betaTesters', { limit: '1' });
-                    console.log('Unassigned internal group %s (%s), testers %d', group.attributes.name, group.id,
-                        testers.meta?.paging?.total ?? testers.data.length);
-                }
-            }
-        }
-    } else {
-        console.log('Waiting for the uploaded build to appear');
+async function readListing(bundleId, release, build) {
+    const apps = await get('apps', {'filter[bundleId]': bundleId, 'fields[apps]': 'name'});
+    if (apps.data.length !== 1) throw new Error('App lookup failed');
+    const app = apps.data[0];
+    const builds = await get('builds', {'filter[app]': app.id, 'filter[preReleaseVersion.version]': release, 'filter[version]': build});
+    if (builds.data.length !== 1) throw new Error('Build lookup failed');
+    const candidate = builds.data[0];
+    const detail = await get('builds/' + candidate.id + '/buildBetaDetail');
+    const groups = await get('betaGroups', {'filter[builds]': candidate.id, limit: '200'});
+    const testers = new Set();
+    for (const group of groups.data.filter(group => group.attributes.isInternalGroup)) {
+        const members = await get('betaGroups/' + group.id + '/relationships/betaTesters', {limit: '200'});
+        for (const member of members.data) testers.add(member.id);
     }
-    if (process.env.VERIFY_ONLY === 'true' || Date.now() + 30000 >= deadline) {
-        throw new Error('Apple has not confirmed active internal testing for this build');
-    }
-    await sleep(30000);
+    console.log('%s | %s | %s (%s) | %s | expired=%s | internal testers=%d',
+        app.attributes.name, app.id, release, build, detail.data.attributes.internalBuildState, candidate.attributes.expired, testers.size);
+    return testers;
 }
+
+const phone = await readListing('com.mconstant.cronicle.ios', '1.13.0', '106.1');
+const watch = await readListing(bundle, version, buildNumber);
+console.log('Tester records assigned to both builds: %d', [...phone].filter(id => watch.has(id)).length);
