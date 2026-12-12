@@ -10,6 +10,8 @@ For the default branch, the SHA tag is immutable and latest can move to the veri
 
 On a disposable Linux Docker host with Buildx, QEMU arm64 support, Python 3.12, skopeo, jq and network access, run the **Start disposable registry** through **Rehearse promotion and rollback in the local registry** steps in [container.yml](../.github/workflows/container.yml). Outside Actions export the generated CANDIDATE_DIGEST, AMD64_IMAGE and ARM64_IMAGE variables locally. The Gherkin steps read the real image index, use skopeo copy with all manifests and digest preservation, and read the promoted alias back independently. The local predecessor is the digest referenced by release v1.13.0. Tests fetch that public predecessor by digest and exercise an immutable alias collision with a different candidate.
 
+Download the run artifact named `cronicle-oci-receipt-RUN-ATTEMPT` within 14 days. It contains the raw index plus a JSON receipt with checked-out source SHA and PR head, both tested child manifest digests, previous and restored alias digests, and synthetic record identity before and after recovery. On a pull request the source SHA identifies GitHub's tested merge commit.
+
 Review the release run's **Build container** log for both tested platform descriptors and its job summary for the OCI index and source commit. The rollback scenario writes a synthetic observation to a fresh named volume with the predecessor, switches to the candidate, reads the record, restores the predecessor's exact digest and reads the record again. The volume belongs to the rehearsal and is removed on exit.
 
 ## Recover an installation
