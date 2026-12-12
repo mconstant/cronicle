@@ -15,7 +15,9 @@ def audit_fixture(context, result):
     counts = {"info": 0, "low": 0, "moderate": 0, "high": high, "critical": 0, "total": high}
     deps = {"prod": 2, "dev": 0, "optional": 0, "peer": 0, "peerOptional": 0, "total": 1}
     report = {"auditReportVersion": 2, "metadata": {"vulnerabilities": counts, "dependencies": deps},
-              "vulnerabilities": {"example": {"name":"example", "severity": "high"}} if high else {}}
+              "vulnerabilities": {"example": {"name": "example", "severity": "high", "isDirect": True,
+                                             "range": "*", "via": ["fixture-advisory"], "effects": [],
+                                             "nodes": ["node_modules/example"], "fixAvailable": False}} if high else {}}
     if result == "fractional total":
         counts["total"] = 0.5
     elif result == "inconsistent total":
