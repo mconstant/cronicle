@@ -12,6 +12,9 @@ on:
         type: choice
         default: watch
         options: [watch, iphone]
+      candidate_branch:
+        description: Exact beta branch for a new internal upload
+        type: string
       candidate_sha:
         description: Exact tagged source SHA for an off-main beta
         type: string
@@ -25,6 +28,7 @@ on:
     types: [completed]
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -115,6 +119,22 @@ jobs:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
           path: controller
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: mconstant/neo
+          ref: 249ac14a884e42d8bf8f3ca10ab3d541ce6643bf
+          path: verifier
+          persist-credentials: false
+      - name: Verify the exact beta candidate and its completed project gates
+        env:
+          BRANCH: ${{ inputs.candidate_branch }}
+          SOURCE: ${{ needs.validate.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$BRANCH" == beta/* ]]
+          python3 -I verifier/adapters/release/lanes/candidate.py "$GITHUB_REPOSITORY" "$BRANCH" "$SOURCE" \
+            --require cli --require watch --require 'phone / iphone' --require 'quality / security' \
+            --require 'quality / pages-dependencies' --require 'quality / secret-history'
       - name: Validate signing inputs and exercise the selected product without credentials
         env:
           SOURCE: ${{ needs.validate.outputs.sha }}

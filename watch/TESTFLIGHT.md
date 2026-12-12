@@ -18,7 +18,7 @@ tag="$product-beta-v$version-b$build"
 git push origin HEAD:refs/heads/beta/my-change
 git tag "$tag" "$sha"
 git push origin "refs/tags/$tag"
-gh workflow run testflight.yml --ref main -f product="$product" -f tag="$tag" -f candidate_sha="$sha" -f beta_action=prepare
+gh workflow run testflight.yml --ref main -f product="$product" -f tag="$tag" -f candidate_sha="$sha" -f candidate_branch=beta/my-change -f beta_action=prepare
 ```
 
 Here `--ref main` selects the installed signing workflow. The tag selects the application source. After preparation succeeds, repeat the dispatch with `beta_action=upload` for internal testers. Use `beta_action=status` to recheck the same build after interrupted processing. A protected `release-control` branch with the reviewed workflow installed can also be used. Limit signing environment deployment branches to trusted controllers, preserving currently authorized delivery branches during migration. Read-only preparation also works from a candidate workflow branch.

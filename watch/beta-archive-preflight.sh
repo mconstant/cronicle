@@ -16,11 +16,10 @@ xcodebuild -project CronicleWatch.xcodeproj -scheme "$scheme" -configuration Rel
     -destination 'generic/platform=iOS' -archivePath "$PWD/$product.xcarchive" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" archive
 app="$PWD/$product.xcarchive/Products/Applications/$scheme.app"
-for plist in "$app/Info.plist"; do
-    /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist" | grep -Fx "$bundle"
-    /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist" | grep -Fx "$version"
-    /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist" | grep -Fx "$build"
-done
+plist="$app/Info.plist"
+/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist" | grep -Fx "$bundle"
+/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist" | grep -Fx "$version"
+/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist" | grep -Fx "$build"
 if [[ "$product" == watch ]]; then
     /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Watch/CronicleWatch.app/Info.plist" | grep -Fx "$bundle.watchkitapp"
 fi
