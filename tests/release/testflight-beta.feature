@@ -13,3 +13,8 @@ Feature: Distribute an internal beta without moving main
     Given an unmerged commit tagged "iphone-beta-v1.2.3-b14"
     When I resolve it for "iphone" with another commit
     Then beta selection is denied
+
+  Scenario: An unmerged beta cannot publish a stable container
+    Given an unmerged commit tagged "v1.2.3"
+    When the stable tag ancestry check evaluates that commit
+    Then the stable publish job refuses the tag

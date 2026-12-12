@@ -44,3 +44,24 @@ def unchanged(c):
 @then("beta selection is denied")
 def denied(c):
     assert c.selected is None
+
+@when("the stable tag ancestry check evaluates that commit")
+def stable_ancestry(c):
+    import os
+    import yaml
+
+    path = Path(__file__).resolve().parents[3] / ".github/workflows/container.yml"
+    steps = yaml.safe_load(path.read_text())["jobs"]["publish"]["steps"]
+    gate = next(step for step in steps if step.get("name") == "Verify stable tag ancestry")
+    assert gate["if"] == "github.ref_type == 'tag'"
+    assert not gate.get("continue-on-error")
+    assert all(steps.index(gate) < i for i, step in enumerate(steps)
+               if "docker login" in step.get("run", ""))
+    c.git("update-ref", "refs/remotes/origin/main", c.main)
+    c.ancestry = subprocess.run(["bash", "-e", "-c", gate["run"]], cwd=c.repo,
+                                env={**os.environ, "STABLE_BRANCH": "main"})
+
+
+@then("the stable publish job refuses the tag")
+def rejected(c):
+    assert c.ancestry.returncode == 1
