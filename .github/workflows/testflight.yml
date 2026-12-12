@@ -57,13 +57,18 @@ jobs:
           PRODUCT: ${{ inputs.product || 'watch' }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           EXPECTED: ${{ inputs.candidate_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          DISABLED: ${{ vars.BETA_BUILDS_DISABLED }}
           BETA_ACTION: ${{ inputs.beta_action }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           if [[ -n "$EXPECTED" || "$TAG" == *-beta-*-b* ]]; then
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
-            [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" || "$GITHUB_REF" == refs/heads/release-control ]]
+            [[ "$DISABLED" != true ]]
+            if [[ "$BETA_ACTION" != prepare ]]; then
+              [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" || ( "$GITHUB_REF" == refs/heads/release-control && "$REF_PROTECTED" == true ) ]]
+            fi
             python3 -I watch/beta_source.py resolve . "$TAG" "$PRODUCT" "$EXPECTED" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -119,13 +124,14 @@ jobs:
           python3 -I controller/watch/beta_source.py stage candidate "$SOURCE" "$RUNNER_TEMP/signing-preflight"
           sudo xcode-select -s /Applications/Xcode_26.5.app
           brew install xcodegen
+          bash controller/watch/beta-archive-preflight.sh "$RUNNER_TEMP/signing-preflight" "$PRODUCT" "${{ needs.validate.outputs.tag }}" "${{ needs.validate.outputs.build }}"
           if [[ "$PRODUCT" == iphone ]]; then bash candidate/watch/phone-qa.sh; else bash candidate/watch/qa.sh all; fi
 
   upload:
     if: >-
       always() && !cancelled() && needs.validate.result == 'success' &&
       ((needs.validate.outputs.off_main == 'true' && inputs.beta_action == 'upload' &&
-        vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' && needs.quality.result == 'success' && needs.beta-preflight.result == 'success') ||
+        vars.BETA_BUILDS_DISABLED != 'true' && vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' && needs.quality.result == 'success' && needs.beta-preflight.result == 'success') ||
        (needs.validate.outputs.off_main != 'true' &&
         ((needs.validate.outputs.candidate == 'true' && needs.quality.result == 'success') ||
          (needs.validate.outputs.candidate != 'true' && needs.quality.result == 'skipped'))))
@@ -202,7 +208,7 @@ jobs:
   beta-availability:
     if: >-
       always() && !cancelled() && needs.validate.result == 'success' &&
-      needs.validate.outputs.off_main == 'true' && vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' &&
+      needs.validate.outputs.off_main == 'true' && vars.BETA_BUILDS_DISABLED != 'true' && vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' &&
       (inputs.beta_action == 'status' || needs.upload.result == 'success')
     needs: [validate, upload]
     runs-on: ubuntu-24.04
