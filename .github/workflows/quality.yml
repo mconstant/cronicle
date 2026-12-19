@@ -59,7 +59,7 @@ jobs:
           python3 -m pip install --disable-pip-version-check ruff==0.17.6
           ruff check --select E9,F,S \
             --extend-per-file-ignores 'ledger.py:S603,ledger.py:S607,scripts/ambient-gateway.py:S310' \
-            ledger.py scripts/*.py
+            ledger.py ambient_persistence.py scripts/*.py
       - name: Release version acceptance
         run: |
           python3 -m pip install --disable-pip-version-check -r tests/release/requirements-release.txt

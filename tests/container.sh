@@ -39,6 +39,9 @@ docker run --rm -i -v "$PWD/tests/fixtures:/fixtures:ro" -v "$PWD/tests/acceptan
     -e CRONICLE_FIXTURES=/fixtures -e CRONICLE_ACCEPTANCE=/acceptance -e CRONICLE_SKILLS=/skills \
     -e CRONICLE_LEDGER=/usr/local/lib/cronicle/ledger.py "$image" python3 - < tests/ledger.py
 
+docker run --rm -v "$PWD/tests/ambient_persistence.py:/usr/local/lib/cronicle/tests/ambient_persistence.py:ro" \
+    "$image" python3 /usr/local/lib/cronicle/tests/ambient_persistence.py
+
 previous=ghcr.io/mconstant/cronicle-cli@sha256:5243d6095a4b1f0a987f74fca117f1dbff85a438719ce057ee72b3cc57333331
 migration_volume=$(docker volume create)
 trap 'docker volume rm "$migration_volume" >/dev/null; cleanup' EXIT
