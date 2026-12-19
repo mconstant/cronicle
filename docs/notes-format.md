@@ -164,15 +164,35 @@ A correction is a new dated line. Earlier lines are never edited.
 
 ## Multi-note updates
 
-Before an update that touches several notes, append
-`- op-<id> pending <time> <what> (<notes>)` to `journal/operations.md`.
-For a recoverable operation add an `approved_edits:` JSON array on the next
-line with each record's path, stable ID, and literal before and after text.
-See the [writing protocol](../skills/cronicle-chat/SKILL.md#writing) for
-eligibility. After reading back every destination, append
-`- op-<id> done <time>`. A session or the optional cloud recovery agent
-reconciles pending entries. A legacy description alone requires review. This is a
-recovery journal, not a transaction.
+For a task that changes both the ledger and a supporting note, use one ID
+for the whole operation. Append a pending line and machine-readable intent
+under it, using a checksum guard. This synthetic example shows an absolute
+count correction with the required destination set. Substitute real record
+IDs and observed checksums on the host.
+
+```text
+- op-cable-4 pending 2099-01-04T12:04Z correct packed count
+operation: {"event_id":"turn-4","operation_id":"op-cable-4","authority":"session","destinations":[{"project":"fixture","path":"cronicle/ledger.md","record_id":"travel-cables","base_revision":"<ledger checksum>","changes":{"packed":1,"state":"corrected","total":2}},{"project":"fixture","path":"cronicle/inventory/manifests/trip.md","record_id":"travel-cables","base_revision":"<manifest checksum>","changes":{"packed":1,"state":"corrected","total":2}}]}
+```
+
+An operation with `authority: session` can be reconciled only in an
+authorized session. AUTO always uses that authority. Keep private fields
+behind an authorized versioned reference. When the user explicitly approves
+the full literal edits for cloud recovery, eligible operations may use
+`authority: explicit_recovery`, an `approval_turn` reference and an
+`approved_edits:` array with path, record_id, before and after for each
+destination. Never generate synthetic approval or split off an eligible
+subset. [Cloud recovery eligibility](../prompts/basic-memory-recovery.md).
+
+Read back the pending entry before applying edits. Check each revision,
+write with the current checksum, and fresh-read **every** destination
+together for its ID and all intended fields. Then append one
+`- op-<id> done <time>` under checksum protection and verify the closure
+by reading the journal again. Report conflicts and partial writes. Recovery
+inspects the same IDs after an uncertain acknowledgment or restart. This
+protocol exposes interruptions across notes. Each tool write remains
+independent. The notes checker reports pending lines; host acceptance
+must exercise revision checks, content comparisons and closure read-back.
 
 ## What `notes check` reports
 

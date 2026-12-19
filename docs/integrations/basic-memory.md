@@ -32,20 +32,36 @@ check makes Cronicle re-read and merge rather than overwrite.
 
 ## Automatic saves and recovery
 
-During an active Cronicle chat, a confirmed change triggers a write in the
-same turn. Cronicle reads back the destination and checks the changed
-fields. Ordinary updates need no save command. Ambient proposals are saved
-once you approve the batch. A turn with no changes makes no new record.
-If the connector goes offline, Cronicle identifies what is still in chat
-and retries at the next opportunity. A change that never reached the
-service can be recovered only while its original context remains available.
+In an active authorized session, AUTO persists clear operational updates on
+each completed turn, including Ambient speech. Select REVIEW for proposals
+and explicit approval, or PAUSED to suspend staging and writes. The durable
+preference lives at `cronicle/policies/storage.md`. Opening a project
+or restoring that preference does not start capture. A chat-only session
+can hold a working copy and export it explicitly. Check the selected project
+and policy on startup and surface a failed or ambiguous lookup.
+
+For tasks with supporting notes, journal the ledger **and** each affected
+note before writing. Use the operation and record IDs across retries, guard
+writes with current checksums, preserve unrelated records and compare all
+changed fields at every destination before closing. Read the closure back.
+Request a structured JSON read. The Cloud `revision_checksum` is the full
+revision guard to pass as `expected_checksum`. This also preserves the
+revision boundary when review threads are open. [Basic Memory revision
+guards](https://docs.basicmemory.com/reference/mcp-tools-reference#revision-guards).
+
+A connector outage leaves the operation visibly pending. A change that
+never reached storage remains recoverable only while its context survives.
+See the [writing protocol](../../skills/cronicle-chat/SKILL.md#writing).
 
 For recovery after the chat closes, a Basic Memory Cloud project with
 agents can run the [Cronicle save recovery agent](../../prompts/basic-memory-recovery.md).
 To enable it, ask the connected assistant to save that template with its
 frontmatter at `cronicle/agents/save-recovery.md` in the same project and
 verify its schedule with `bm_agent_list`. It checks the operation journal
-hourly and completes eligible, approved edits. An incompatible change stays
+hourly and completes only whole operations carrying explicitly approved
+exact literal edits for recovery. AUTO, ledger edits, legacy summaries and
+mixed or incomplete operations require an authorized session. A session
+must never fabricate `approved_edits` to make AUTO work cloud-recoverable. An incompatible change stays
 pending for review. It reads only project notes. It has no access to
 microphones, closed conversations, or the local phone and Watch ledgers.
 Cloud agent runs use workspace credits. Set `enabled: false` in the agent
@@ -231,6 +247,11 @@ the assistant reads is also processed by ChatGPT or Claude under their
 own terms. Keep secrets and credentials out of Cronicle notes.
 
 ## What has been verified
+
+On December 19, a Codex session using the live Cloud connector verified a
+synthetic packing record across ledger, manifest and journal after each of
+four changes. Two manual runs of the candidate cloud recovery template each
+made zero edits to a session-only operation. See the [test handoff](../ambient-persistence.md).
 
 The note format is tested: a Basic Memory-style ledger note, frontmatter
 included, imports into the executable ledger and verifies. Live behavior in

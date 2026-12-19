@@ -8,7 +8,7 @@ Consumers should retain unknown fields if they store or forward a report.
 
 | Tier | Who applies changes | State and clock |
 | --- | --- | --- |
-| Conversational | The loaded skill guides LLM interpretation of user input | Chat-local task state. Snapshot export is explicit. Use host time only when available and identify reported, estimated, and unknown boundaries. |
+| Conversational | The loaded skill guides LLM interpretation of user input | Working copy in chat or authorized Basic Memory project with verified writes. Chat-only snapshot export is explicit. Use host time only when available and identify reported, estimated, and unknown boundaries. |
 | Executable | Cronicle validates structured operations, then uses SQLite, Taskwarrior, and Timewarrior | Local files, normally in the mounted Docker volume. Reports use the executable clock and source timestamps. |
 | Native on-device | The Apple app applies local task and timer changes | Per-device storage and clock. Sync and the executable report contract are future work. |
 
@@ -30,6 +30,28 @@ Host capabilities are explicitly unprobed by the CLI. The executable's
 storage persists as long as its underlying volume or directory persists.
 Ending a chat does not stop a native timer.
 
+## Capture boundaries
+
+Interaction mode controls conversation and quietness. The stored preference
+controls handling of operational facts. An active, scoped user authorization
+controls who can write which destinations. Default AUTO applies in ordinary,
+Assistant, Silent and Ambient sessions within that grant. REVIEW stages
+clear proposals until approved. PAUSED stops staging and writing. On restart
+load the preference and reacquire session authorization. Stop, expiry,
+revocation and disconnect close the session. Developer Mode is a separate
+opt-in for feedback. A packaging need grants no shopping or payment authority.
+
+For a connected chat inspect the selected project's canonical notes and
+operation journal; without a connector mark state as chat-only. For a
+shell-enabled agent invoke the executable capture adapter and verify its
+local receipt, then independently verify authorized note mirrors. Native
+controls operate within their device's supported record types. A gateway
+response, model summary or scheduled recovery run alone proves no local
+write. Name unavailable, pending, conflicting and local-only destinations
+on the same turn or in the host's visible status when speech is suppressed.
+See [active capture](../skills/cronicle-chat/SKILL.md#active-capture) and
+the [executable capture adapter](../skills/cronicle/SKILL.md#executable-capture-adapter).
+
 ## Core behavior
 
 | Capability | Observable behavior |
@@ -48,7 +70,7 @@ Ending a chat does not stop a native timer.
 | Enhancement | Required behavior and fallback |
 | --- | --- |
 | Assistant Mode | An opted-in real-time voice host can apply supported updates quietly. Use explicit task controls without one. |
-| Ambient | Opt-in real-time speech produces a review batch. No batch changes apply before approval. |
+| Ambient | During an authorized real-time session AUTO persists clear changes before exit. REVIEW stages a batch, PAUSED suppresses capture. |
 | Silent Assistant | Requires a real-time voice host. Skip routine acknowledgments and partial utterances. If the host requires output, use its least intrusive response. Report material failures when appropriate. |
 | Independent Human Work | Explicit opt-in restricts assistance to administration across mode changes. Keep counts, milestones, and compensation terms. Decline substantive assignment assistance. |
 | Developer Mode | Opt-in keeps improvement observations separate from user tasks. Capture evidence and generate handoffs without initiating development or release. |
@@ -75,7 +97,7 @@ Honor Stop, microphone permission withdrawal and host disconnect immediately.
 Report the actual connection and mic state. Resume capture only on user
 action with permission. If the host has no end control, say how to use Stop.
 
-Persist each approved change in the same turn. Before saying “saved” or
+Persist each clear, authorized AUTO change and each approved REVIEW change in the same turn. Before saying “saved” or
 “synced”, read the named destination back and compare the stable record ID
 and every changed field. Reuse the ID across retries and handoffs. Report
 local-only, queued, failed or conflicting changes with their destination.

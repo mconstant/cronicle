@@ -76,3 +76,31 @@ grep -Fq 'approved_edits' prompts/basic-memory-recovery.md
 copied=$(sed -n '/^`````text$/,/^`````$/p' <<< "$notes")
 grep -Fq 'Autosave on each completed user turn' <<< "$copied"
 grep -Fq 'Independent Human Work' <<< "$copied"
+
+# Check the shipped blocks, including executable entry points that load the
+# full protocol by URL. These are prompt packaging tests, not host trials.
+for prompt in "$chat" "$standard" "$developer" "$(cat skills/cronicle/SKILL.md)" "$(cat prompts/hermes-cronicle-activation.md)"; do
+    flattened=$(tr '\n' ' ' <<< "$prompt")
+    for wording in 'AUTO is the default in active authorized sessions, including Ambient Mode' REVIEW PAUSED approved_edits; do
+        grep -Fq "$wording" <<< "$flattened"
+    done
+    if grep -Eiq 'untouched throughout capture|quiet review batch|Ambient.*only at exit' <<< "$flattened"; then
+        echo 'Found an obsolete exit-only capture rule in a runtime prompt' >&2
+        exit 1
+    fi
+done
+for wording in 'base_revision' 'explicit_recovery' 'approval' 'every changed field' 'journal and verify the matching closure'; do
+    grep -Fq "$wording" <<< "$(tr '\n' ' ' <<< "$chat")"
+done
+for wording in 'explicit_recovery' 'entire required destination set exactly' 'Never fabricate approved_edits' 'every changed field' 'verify the closure'; do
+    grep -Fq "$wording" <<< "$(tr '\n' ' ' < prompts/basic-memory-recovery.md)"
+done
+
+recovery=$(tr '\n' ' ' < prompts/basic-memory-recovery.md)
+for wording in 'all open operations by (path, record_id)' 'leave both pending for session review even if before or after text matches' 'Skip every destination write and closure for both operations' 'revision_checksum as expected_checksum'; do
+    grep -Fq "$wording" <<< "$recovery"
+done
+grep -Fq 'revision_checksum' <<< "$chat"
+for prompt in "$standard" "$developer" "$(cat prompts/hermes-cronicle-activation.md)" "$(cat skills/cronicle/SKILL.md)"; do
+    grep -Fq 'docker exec cronicle cronicle capture status' <<< "$(tr '\n' ' ' <<< "$prompt")"
+done

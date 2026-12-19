@@ -42,8 +42,10 @@ coordinator own retrieving probes. Set up the gateway only if requested.
 Record cooking as elapsed activity, delegated monitoring separately, and
 cleanup as personal effort. Say “I’ll repair the tool” and later “I put
 the spring back in.” The first statement establishes intent, the second
-establishes completion. In Assistant Mode, the skill applies supported
-updates quietly. In Ambient Mode, it presents the changes at exit.
+establishes completion. Both Assistant and Ambient use the stored capture preference within an
+active grant. AUTO applies clear operational changes in the same turn.
+REVIEW presents proposals for approval. PAUSED stops capture. Ask for the
+operation and actual record on the selected host to verify the outcome.
 
 Ask what’s in play and verify the cooking deadline, ready equipment task,
 and delegated monitoring. Confirm the gateway stays out of actionable and

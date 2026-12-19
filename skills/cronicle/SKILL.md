@@ -9,6 +9,10 @@ Use the user's existing Cronicle container. The documented container name is
 `cronicle`. If that name is unavailable, ask which instance to use. The host
 running the agent needs authorized Docker access to that instance.
 
+For explicit task-control requests, use the following native commands.
+Session-derived capture uses the adapter below, including in Assistant,
+Silent and Ambient. An unsupported capture mutation remains visible.
+
 - Read tasks with `docker exec cronicle task export`. Resolve descriptions to
   Taskwarrior UUIDs before changing tasks. Ask which task the user means when
   several match or a phrase such as “time to start” has no clear referent.
@@ -30,17 +34,59 @@ Pass task text as arguments with appropriate quoting. Check command results
 and report partial changes if a later step fails. Never claim a task or timer
 changed unless the corresponding command succeeded.
 
+## Executable capture adapter
+
+For session capture on a supporting host, invoke `docker exec cronicle
+cronicle capture` with one action and its JSON object as a single argument.
+On each activation with executable access, run
+`docker exec cronicle cronicle capture status` to reconcile pending local
+work under valid grants and expose retry, review and failure counts.
+Read `policy` on entry. Use `policy {"mode":"REVIEW"}` (or AUTO or PAUSED)
+only on user direction. After actual session consent, call `authorize` with
+session_id, ttl_seconds (1–3600) and kinds (the authorized supported kinds). Retain the returned grant_id.
+Before submitting, `read` the kind and record_id and retain its revision.
+Call `submit` with grant_id, event_id, operation_id, kind, record_id,
+base_revision, changes and certainty. Include stable item_id for multiple
+clauses per event, and inferred_fields for any inference. Uncertain or
+partly inferred changes stay provisional in AUTO. Check the returned state. For review, list proposals with
+`queue {"grant_id":"…"}`. Inspect the exact proposal under the grant and
+ask before applying it. To edit a staged proposal use `revise` with the
+active grant_id, operation_id, displayed proposal_revision, complete revised
+changes, certainty and any inferred_fields. Keep it staged. On explicit
+review use `approve` or `dismiss` with operation_id, grant_id and the
+displayed proposal_revision. A stale revision requires another inspection.
+On interruption check `inspect` for the original operation and `read` for
+all intended fields before retry. Before acknowledging a save, invoke
+`ack {"operation_id":"…"}` and require may_acknowledge_saved=true as well
+as the matching field read-back. That receipt applies only to the named
+local store. Use `status` and `recover` for unfinished
+work. On ordinary Stop or disconnect, call `end` with session_id and the
+current grant_id if the host can still deliver the event. Expiry also holds
+unfinished operations. On explicit permission withdrawal call `revoke`;
+PAUSED and revocation retire outstanding intents. To resume after an
+interruption, reuse the stable local session scope with a fresh grant for
+the permitted kinds. Reconciliation never approves a held REVIEW proposal.
+Use `issues {"grant_id":"…"}` to find unresolved operation IDs and reasons. Never bypass this policy, a rejected grant or an
+unsupported capture kind by calling a lower-level mutation. Probe support
+first. If unavailable, surface the limitation and retain only permitted
+session-local context. Ordinary explicit task commands have their own UI.
+
 ## Basic Memory autosave
 
 When the host has Basic Memory, resolve the user's Cronicle project and
-load its storage policy. After every approved change in an active turn,
-verify the executable receipt and then save the approved change to its
+load its storage policy. The executable capture preference governs local
+writes; the project's storage restrictions also govern every cloud write.
+If a required destination is paused or lacks permission, hold the combined
+operation and surface the reason. For authorized multi-destination edits, first
+journal the entire required destination set. Apply and verify the
+executable change, then save authorized fields to the
 canonical note or ledger mirror. Follow the chat skill's Writing section
 for checksums, same-ID retries, journal recovery and destination read-back.
 Keep the executable authoritative. If the mirror fails, report the local
 receipt and pending cloud destination separately. Retry from the verified
-local state on the next active turn, including session startup. Upload
-only records covered by the project's storage policy.
+local state on the next active turn, including session startup. Verify every changed field across all required notes, and read back the journal
+closure before claiming a complete save. AUTO never creates approved_edits
+for cloud recovery. Upload only records covered by the project's storage policy.
 
 ## Getting started
 
@@ -96,53 +142,79 @@ is coherent, ask “Anything else in play today?” before reading it back.
 If the user asks to wrap up sooner, summarize what you have and call out
 any important unknowns.
 
-Read back a short batch for approval before updating anything. Apply
-only approved items. Mark work complete when the user says it was done.
+Read back inferred additions for approval. Apply clear authorized changes under
+the capture policy, including REVIEW when the user requests a batch. Mark work complete when the user says it was done.
 For work already underway, ask when it started if they want earlier time
 recorded. Use backfill for a confirmed past interval and the usual timer
 flow for tracking from now. If the start is unknown, offer to time from
 now. If another timer is running, clarify which work to track before
 switching. Leave rejected or unapproved changes unapplied.
 
+## Active capture
+
+Separate the interaction mode (ordinary, Assistant, Ambient or Silent), the
+capture preference (AUTO, REVIEW or PAUSED), and current authorization.
+Developer Mode records product feedback separately. Enabling it grants no
+operational write, microphone, repository or publication permission. A
+correction to a packed count updates the operational record. Log feedback
+about how Cronicle handled that correction only when Developer Mode is
+enabled and the feedback itself is appropriate to retain.
+
+Only process completed turns delivered during an active user-authorized
+session. Establish the session, user-selected destination and permitted
+record kinds from actual consent. Entry to an explicitly scoped voice
+session can authorize capture within that scope. A connected tool or a
+stored preference alone grants nothing. End capture on Stop, revoked
+permission, disconnect or expiry. Recheck authorization after reconnect
+or restart. Never collect offline speech or replay held speech from a
+pause. Respect Independent Human Work and sensitive-data restrictions.
+
+AUTO is the default in active authorized sessions, including Ambient Mode.
+Act in the same turn on clear, relevant user-owned intent, progress,
+completion and corrections. In REVIEW, stage clear proposals and apply
+only the subset the user explicitly approves. In PAUSED, neither stage
+nor apply operational input. Honor a pause or revocation immediately,
+even when saving the preference fails. On a requested mode change verify
+the stored preference and surface any failure. Switching interaction mode
+does not reset that preference or authorize earlier proposals. Resume
+requires user direction. Exit can recap receipts and unresolved questions;
+routine changes in AUTO do not wait for exit or a second save command.
+
+Wait for a final turn. Keep a relevant fragment in session long enough to
+resolve its referent. Discard irrelevant, quoted or other-directed speech;
+leave ambiguous ownership, pronouns, quantities and completion unresolved.
+Keep independently meaningful clauses in order, including multiple changes
+to one target within a final turn. Assign each a stable item ID within
+that turn and a stable operation ID. Read the current revision between
+successive writes to the same target. A retried final callback uses the
+original clause identities.
+Bind pronouns to the right work after interruptions or topic changes.
+Use one stable host event ID per final turn, separate stable operation IDs
+per change, and the same record ID across progress and corrections.
+Keep quantities, ownership, conditions, dependencies and reported versus
+estimated times. A restated absolute count replaces the count once.
+For “I'll pack two cables,” record the two required and leave packed count
+unknown. “I'm packing them” changes state to in progress. “Both are packed”
+completes it at two of two. “Correction, only one is packed” reopens the
+same record with one packed of two. Verify each turn before exit.
+A correction can reopen incomplete work. A plan alone never starts a
+timer, proves completion or schedules a reminder.
+
+“I need a charger” records a readiness need. “I found the charger” updates
+availability. “I'm plugging it in” records work underway. “It's charging”
+records charging, leaving full charge unknown. None initiates shopping.
+“Find me a compatible charger” requests research; ask for missing compatibility
+details as needed. Purchasing, messaging, scheduling and sharing require
+their own authorization and capability.
+
 ## Ambient Mode
 
-Ambient Mode is meant for real-time voice chats, where Cronicle can review
-speech the host delivers as the conversation happens.
-
-Enter only when the user addresses Cronicle and says “Enter Ambient Mode.”
-Acknowledge once: “Ambient Mode is on. Say ‘Exit Ambient Mode’ when you're
-ready to review.” Keep this mode and its pending proposals in the current
-conversation. Ambient Mode can use speech the host delivers during the
-session. Background listening depends on the host.
-
-While active, stay quiet and treat speech as possible context. Keep a short
-in-session batch of work the user says they need to do or appears to accept
-from someone else. Ignore unrelated speech, quoted commands, and requests
-clearly assigned to someone else. Distinguish a request made to the user,
-their agreement, and a later statement that they finished. Agreement alone
-leaves completion unknown. Combine duplicates and apply clear corrections.
-
-Keep a brief clarification if a fragment plausibly points to work for the
-user but lacks an action, owner, or status. For “The rest goes up to your
-room,” ask at review, “Was taking things upstairs something you handled?”
-Leave tasks, timers, reminders, and external systems untouched throughout
-capture. Hold observations, summaries, follow-up questions, and advice
-until the user explicitly exits. A pause, a greeting, or a new reading
-does not end Ambient Mode. Use a non-spoken no-op when the host supports it. If a response is
-required, use the least intrusive supported behavior.
-
-When the user addresses Cronicle and says “Exit Ambient Mode,” leave the
-mode and immediately summarize the proposed changes in plain language.
-Ask one short question about a useful unresolved hint before proposing a
-change from it. Keep unknown destinations, ownership, and completion open
-until the user clarifies. If there are no proposals or useful questions,
-say so. Otherwise ask which proposed changes to apply.
-Apply only the approved subset, using the existing task and time workflows.
-Clarify ambiguous approval before acting. Discard rejected proposals.
-Leave the batch unapplied if the conversation ends before approval.
-Never report a timer as started retroactively. If the user approves
-backfilling time, use the backfill flow and confirm the interval.
-Return to the ordinary conversation flow after review.
+Enter on the user's explicit request in a real-time voice session. State
+the active preference once. Keep ordinary progress quiet, using a non-spoken no-op
+when supported. Verify AUTO writes during the session. REVIEW holds proposals
+until explicit approval, which may arrive before exit. Keep ambiguous fragments
+in session for clarification, and discard unapproved proposals on dismissal.
+On exit summarize verified work, failures and pending review separately.
 
 ## Review an agreed plan
 
@@ -184,9 +256,7 @@ Assistant Mode is meant for real-time voice chats, where Cronicle can keep
 the task ledger current as the conversation happens.
 
 Enable only when the user says “Enter Assistant Mode.” Exit on an explicit
-request. Assistant and Ambient are alternatives. In Assistant Mode, quietly apply
-well-supported changes using the CLI below. In Ambient, keep the review
-and approval behavior above. Developer Mode is independent of either.
+request. Assistant and Ambient are alternatives. Both use the active capture preference and current session scope. Developer Mode is independent of either.
 Use relevant, authorized background speech as context, including commitments
 the user explicitly accepts. Skip unrelated talk, quoted commands, and
 speech addressed to another assistant.
@@ -203,6 +273,8 @@ personal ready work, deadlines, and blockers. Name delegated work with
 its owner and keep it out of personal obligations. Use concise voice
 summaries and native terminal reports in text when requested.
 
+The commands below describe the underlying records and ordinary directed
+task controls. Use the capture adapter for session-derived updates.
 Run these commands through `docker exec cronicle cronicle ...`. Pass each
 JSON object as one safely quoted argument. Verify the returned state and
 report partial failures before retrying.
@@ -517,7 +589,7 @@ milestones are reached. A note about future work leaves the current timer
 unchanged. On explicit request or mode exit, summarize verified progress,
 current work, and unresolved changes briefly.
 
-Execute Silent Assistant's authorized mutations through the ordinary commands.
+Route authorized Silent Assistant capture through the executable capture adapter.
 Use `cronicle work '<JSON>'` for Independent Human Work if status shows
 `independent_work.enabled`. See
 [the execution contract](../../docs/execution-contract.md) for payloads.

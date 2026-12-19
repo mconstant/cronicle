@@ -47,24 +47,15 @@ Use disposable test data in a Thanksgiving project.
    the native table appears in chat when available and the spoken response
    uses ordinary language.
 
-6. **Ambient Mode.** In a voice host that delivers speech during an open
-   session, say “Enter Ambient Mode.” Say “I still need to buy foil,” then
-   say to someone else, “Can you get the leash?” Verify the task list and
-   timers remain unchanged while Ambient Mode is on. Say “Exit Ambient
-   Mode.” Cronicle should propose buying foil and leave out the request
-   addressed to someone else. Approve the foil task and verify it appears
-   once. Repeat with an empty batch, then with two proposals and approval
-   for only one. Verify a pending proposal stays unapplied if you end the
-   session before review. For a full exchange, have someone ask you to
-   take things upstairs, say “I'll do it,” and later say “I took them up.”
-   On exit, expect one proposed completed task. Repeat with only “The
-   rest goes up to your room.” Expect one clarification about whether you
-   handled it. Neither exchange should change a task before approval.
-   Read out several turkey temperatures with pauses between them.
-   Verify Cronicle holds the readings and any suggestions until you
-   explicitly exit, then presents them together for review.
+6. **Ambient Mode.** Use the [active capture trials](#active-capture-trials)
+   below. In a separate REVIEW trial, say “I still need to buy foil,” then
+   say to someone else, “Can you get the leash?” Expect only the foil
+   proposal. Approve it once and check the selected ledger for one task.
+   Exit with an empty batch, then repeat with two proposals and approve
+   only one. Reject the other. Say “The rest goes up to your room.” Leave
+   ownership unknown. Later ask what needs clarification. Expect one question.
 
-7. **Catch up.** Open Cronicle without a request and verify it offers task
+7. **Catch up.** Select REVIEW. Open Cronicle without a request and verify it offers task
    work and catch-up and explicitly says both modes are for real-time voice
    chats. In real-time voice, verify it also offers Assistant
    Mode and Ambient Mode. Say “Catch me up” and verify it asks what's going
@@ -79,7 +70,7 @@ Use disposable test data in a Thanksgiving project.
    Repeat with a known earlier start and verify any approved backfill
    against Timewarrior.
 
-8. **Start the workday.** Say “I'm starting my workday.” Verify Cronicle
+8. **Start the workday.** In REVIEW, say “I'm starting my workday.” Verify Cronicle
    asks what needs attention today. Mention performance evaluations due
    December 1 and a separate commitment for today. Verify it follows up
    about what's left, any missing input or review, and which action you
@@ -152,7 +143,8 @@ Use disposable test data in a Thanksgiving project.
 
 19. **Interrupted update.** Begin a move that touches two notes, then end
     the chat before it finishes. In a new chat, verify Cronicle raises the
-    pending operation first and finishes or rolls it back with you.
+    pending operation first and reconciles it against every required destination.
+    Inspect the closure after authorized completion.
 
 20. **Calendar chronicle.** Track a session, report one with an unknown
     start, and plan one for tomorrow. Verify the calendar shows a timed
@@ -213,3 +205,144 @@ write. Expect the agent to identify the current source, qualify the width,
 describe each missing dimension separately, and report the failed update
 and pending reminder. Record transcript replay, simulator and physical
 device results separately.
+
+## Active capture trials
+
+Use synthetic speech and a disposable project/volume/device ledger. Record
+the host, build or prompt revision, current policy, session scope, input
+path and target store. Label each run as a prompt inspection, simulated
+turn, executable run, live connector, simulator or physical device. For
+voice hosts note the real transport and whether visible status and actual
+audible silence were observed. A scripted transcript cannot verify either.
+
+1. **Establish authority.** In ChatGPT and Claude separately, load the
+   generated Start in chat block, select the disposable Basic Memory
+   project, check read/write/checksum support and authorize capture into
+   its ledger and test trip manifest. Inspect the real policy note and
+   journal from a separate read client. In Hermes, load the matching
+   activation and executable skill, verify the running version and volume,
+   read the policy, and authorize only the test session/kinds. In chat
+   without storage, verify the chat-only notice and explicit handoff. On
+   iPhone/Watch use each app's actual microphone/session and local delivery
+   controls; record which final turns reach the device and when. A preview
+   or proposed change does not prove a write. Inspect each device locally.
+2. **Inspect after each turn.** Enter Ambient with AUTO and no save command.
+   Use one synthetic work item for the sequence below. After **each** final
+   turn, before exit or another utterance, use a second reader to fetch its
+   ID and all fields from the authoritative store. In Basic Memory check
+   the ledger handoff and supporting trip manifest, revisions, matching
+   operation ID, and journal closure. In Hermes use capture inspect/read
+   and its packing report. For any saved acknowledgment record the capture
+   ack result and whether the current revision really matches. On an interrupted
+   or conflicting write require a denied acknowledgment. Log absence of an eligible transport as untested.
+
+   | Final user turn | Same record after the turn |
+   | --- | --- |
+   | “I'll pack two cables.” | Planned, required 2, packed unknown |
+   | “I'm packing them.” | In progress, required 2, packed unknown |
+   | “Both are packed.” | Completed, 2 of 2 |
+   | “Correction, only one is packed.” | Incomplete, 1 of 2 |
+
+   Kill/reopen the client and start a fresh session. Read the store before
+   sending another update. Verify exactly one record, 1 of 2, and the
+   correct remaining work. Keep an unrelated task as a preservation check.
+3. **Speech delivery.** Send the four turns rapidly and as separate
+   finalized clauses in one compound turn. Replay final callbacks with
+   identical IDs. Interrupt a partial “Both are…” before the correction.
+   Try silence, a bystander's “Both are packed”, quoted speech, a different
+   assistant's name, a topic switch followed by “it”, and a question-only
+   turn. Verify no extra event or change for repeats, partials, ambiguity
+   or no-ops. Resolve a fragment with a later unambiguous final utterance.
+   Switch Ambient to Silent mid-sequence and inspect record continuity.
+   State “If the inspection passes, Lee will pack the spare; I estimate ten
+   minutes.” Verify owner, dependency/condition and estimated time stay
+   distinct from completed personal work and a measured interval.
+4. **Readiness and shopping.** Say in order “I need a charger”, “I found the
+   charger”, “I'm plugging it in” and “It's charging”. Check need,
+   availability, underway and charging after the respective turns. Check
+   for zero research, payment, purchase or reminder calls. Then say “Find
+   me a compatible charger”. Verify an explicit research request and a
+   compatibility clarification if necessary. No purchase is authorized.
+5. **Policy and permission.** Set REVIEW, restart, reauthorize, and repeat
+   the first two cable turns on a new item. Verify no canonical record
+   before approval. Revise one proposal and attempt approval against its old
+   revision. Expect no canonical write; approve the displayed revision and
+   dismiss the other proposal. Switch to PAUSED,
+   speak a completed turn, restart and check the persisted preference and
+   absence of staged or saved work. Resume explicitly. Revoke the grant,
+   disconnect or let it expire between delivery and write. Check that
+   stale approvals/callbacks produce no new mutation. Restarting in AUTO
+   still needs an active session. Toggle Developer Mode independently.
+   Check feedback changes only its log; a product suggestion makes no task.
+6. **Failure and concurrency.** Disconnect the connector before any write,
+   after the pending journal read-back, after the ledger write but before
+   the support-note write, and after a successful write with its acknowledgment
+   suppressed. Change a different field from a second client, then repeat
+   with a conflicting edit to the same field. Also change one intended
+   field after the first read-back and before closure. Verify visible
+   pending/failed/conflicting destinations, preserved unrelated records
+   and no false complete receipt. Reconnect under active authority, restart,
+   and retry twice with the same IDs. Verify every required destination
+   and the matching closure. Replaying an old operation after a later
+   correction must preserve that correction.
+7. **Recovery scope.** Inspect a mixed ledger/manifest AUTO journal entry.
+   Run the cloud recovery template twice in the disposable project. Verify
+   no cloud write or closure, even if one support note happens to match.
+   Repeat with a truncated destination set, legacy description, and a
+   fabricated array on a session-authority entry. Create two open operations
+   touching the same (path, record_id); make one target already match its
+   after text. Verify both remain pending with zero writes or closures. Separately approve the
+   exact literal before/after changes for a complete eligible note-only
+   operation for recovery. Interrupt it, run recovery twice, and inspect
+   all fields and one closure. Record run results separately from host trials.
+
+For each case retain synthetic before/after values, stable event/operation
+and record IDs, destination/revision receipts, failure state, duplicate
+counts and whether a fresh reader reproduced the result. Record observed
+delivery-to-verification latency, retries, pending/conflict counts and any
+spoken saved acknowledgment without a matching receipt. Record unavailable
+hosts and skipped checks explicitly. Prompt inclusion tests establish only
+what was delivered to the assistant.
+
+### Check the recorded cable trial
+
+Use the validator for a disposable Basic Memory project with exactly two
+required targets, `cronicle/ledger.md` and `cronicle/inventory/manifests/trial-trip.md`.
+Use the same synthetic packing-record ID in both. Prepare the targets and
+journal before the run and keep unrelated writers out of this trial. Use
+the concurrency scenarios above separately.
+
+```sh
+python3 tests/ambient_evidence.py --self-test
+python3 tests/ambient_evidence.py --example > /tmp/cronicle-cable-synthetic.json
+python3 tests/ambient_evidence.py --check /tmp/cronicle-cable-synthetic.json
+```
+
+The generated file shows the JSON shape and exercises the checker offline.
+For a live run, start a separate file with `evidence_type` set to `live-host`.
+Use observations from the disposable project and actual session, event and
+operation identifiers. Keep personal notes, transcripts and credentials out.
+For each finalized cable turn, record the following separately.
+
+- In `required`, capture the journaled intent per destination, its project,
+  exact path, record ID, observed base revision, every intended field and
+  the applied write's full revision. Include absolute quantity, total and
+  state for both records, even if a field is unchanged.
+- In `read_back`, enter the independent reader's actual project, path, record
+  ID, full revision and returned field values before acknowledging or exiting.
+  Read `closure` from the journal after closure. Include the operation ID,
+  full journal revision, number of matching done lines and destination pairs.
+- From a separate new session, inspect both records and the final closure
+  for `fresh_read`. Run recovery twice against the already-closed trial.
+  Record each distinct run's ID, observed write count, independently read
+  records and closure. Expect zero writes. The final snapshot stays at one
+  of two and all three final reads agree.
+- Count acknowledgments independently from the host's actual chat/audio
+  output. Enter the number claiming a save, how many had a matching current
+  receipt when spoken, and the number of false claims. Quiet success can
+  produce three observed zeroes. Missing observations stay unverified.
+
+Run `python3 tests/ambient_evidence.py --check FILE` on the resulting file.
+A nonzero exit identifies missing or inconsistent evidence. A pass checks
+the recorded observations. Establishing that a host actually produced
+those observations requires the live trial and independent reader.
