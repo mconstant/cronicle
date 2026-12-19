@@ -19,6 +19,10 @@ small, verify them, and tell me what remains untested. Pause before publishing
 a release unless I've authorized it.
 ```
 
+## Current persistence work
+
+The [December 19 candidate handoff](ambient-persistence.md) records the December 18 field regression, implementation decisions, test results, remaining live-host checks and rollback procedure.
+
 ## Project knowledge
 
 Read the [product research journal](product-research/README.md) for dated

@@ -14,6 +14,8 @@ const pages = [
   ["watch/README.md", "guides/watch.html", "Apple Watch"],
   ["docs/setup.md", "guides/setup.html", "Docker and Developer Mode"],
   ["docs/coordination.md", "guides/voice.html", "Using Cronicle by voice"],
+  ["docs/ambient-persistence.md", "guides/ambient-persistence.html", "Ambient persistence handoff"],
+  ["docs/product-research/2026-12-19-ambient-persistence.md", "guides/ambient-persistence-research.html", "Ambient persistence decisions"],
   ["docs/capabilities.md", "guides/platforms.html", "Platform capabilities"],
   ["docs/apple-beta-acceptance.md", "guides/apple-qa.html", "Apple beta testing"],
   ["docs/conversational-acceptance.md", "guides/voice-qa.html", "Conversational acceptance"],
@@ -155,7 +157,7 @@ write("index.html", "A record of what you did", `<section class="hero"><div><h1>
     <ul><li>Hang the capes after the wash</li><li>Collect the prop droid when it’s charged</li></ul>
   </details>
 </aside></section>
-<section class="strip"><h2>Keep the thread of your day</h2><p>Start with “Catch me up” in a chat. In a real-time voice session, let Ambient Mode gather updates to review when you’re ready. Export a copy of your records when you want to move them.</p></section>
+<section class="strip"><h2>Keep the thread of your day</h2><p>Start with “Catch me up” in a chat. In a real-time voice session, use Ambient Mode for quiet, verified capture in an authorized session. Choose REVIEW to approve updates in batches. Export a copy of your records when you want to move them.</p></section>
 <section class="cards"><a href="guides/index.html"><h2>Get started</h2><p>Chat, Watch, voice, and self-hosted setup.</p></a>
 <a href="acceptance/index.html"><h2>See how it’s tested</h2><p>Behavior examples and what needs a real device.</p></a>
 <a href="quality.html"><h2>Review the evidence</h2><p>Test runtimes, confirmed findings, and the security checks.</p></a></section>`);

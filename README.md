@@ -25,8 +25,7 @@ exact, checkable copy with you.
 
 ## What Cronicle keeps
 
-Cronicle keeps a best-effort digital twin, saving every approved change
-during the active chat. It reads the changed fields back from Basic Memory
+Cronicle keeps a best-effort digital twin, saving clear, actionable changes during an active, authorized session. It reads the changed fields back from Basic Memory
 before reporting a save. Your project can also recover interrupted writes
 after the chat closes. [Automatic saves and recovery](docs/integrations/basic-memory.md#automatic-saves-and-recovery)
 
@@ -75,9 +74,13 @@ readings before and after a change.
 
 ## Try it by voice or on Apple Watch
 
-- **Real-time voice chat.** ChatGPT voice is the best-tested host. Say **“Enter Ambient Mode”** to collect possible
-  updates for review later. **“Enter Assistant Mode”** allows quiet updates
-  as you work. Earlier releases called this Helper Mode.
+- **Real-time voice chat.** ChatGPT voice is the best-tested host. Say **“Enter Ambient Mode”** for quiet capture. In this checkout, AUTO is the
+  default in active, authorized sessions. Clear updates are saved and checked
+  in the same turn. Say **“Review before saving”** for batch approval or
+  **“Pause capture”** for privacy. The host controls audio and tool access.
+  The [v1.13.0 release](https://github.com/mconstant/cronicle/releases/tag/v1.13.0)
+  still uses the earlier Ambient review workflow. See the
+  [candidate handoff](docs/ambient-persistence.md) for host-specific evidence.
 - **Apple Watch.** The Watch app keeps a task list and timer on the device.
   Focus Brief shows current and upcoming work and can read it aloud.
   Voice capture is available in the Watch beta. See the
