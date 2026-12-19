@@ -124,15 +124,23 @@ def task_metadata(db, data):
 
 def upsert_task(data):
     if "create_id" in data:
-        fields(data, "create_id title project")
+        fields(data, "create_id title project due wait priority depends")
         key = str(UUID(data["create_id"]))
         expected = {"uuid": key, "description": nonempty(data["title"], "a task title")}
         if "project" in data:
             expected["project"] = nonempty(data["project"], "a project")
+        for name in ("due", "wait"):
+            if name in data:
+                expected[name] = tw_time(data[name])
+        if "priority" in data:
+            expected["priority"] = choice(data["priority"], "H M L")
+        if "depends" in data:
+            expected["depends"] = [str(UUID(dep)) for dep in data["depends"]]
         if not export_tasks(key):
             import_tasks([expected | {"status": "pending"}])
         rows = export_tasks(key)
-        require(len(rows) == 1 and all(rows[0].get(k) == v for k, v in expected.items()),
+        require(len(rows) == 1 and all(sorted(rows[0].get(k, [])) == sorted(v) if k == "depends"
+                                       else rows[0].get(k) == v for k, v in expected.items()),
                 f"Taskwarrior read-back differs for creation UUID {key}.")
         return rows[0]
     fields(data, "id title project due depends status priority wait")
@@ -321,6 +329,31 @@ def measurement(db, data):
 FEATURE_FLAGS = {"independent_work": "CRONICLE_FEATURE_INDEPENDENT_WORK"}
 
 
+def check_capture_record(kind, row):
+    nonempty(row["id"], "a stable record ID")
+    if kind == "packing":
+        fields(row, "id title total packed state")
+        nonempty(row["title"], "the item title")
+        packed = row.get("packed")
+        require(type(row["total"]) is int and row["total"] >= 0 and
+                (packed is None or type(packed) is int and 0 <= packed <= row["total"]),
+                "Packed count must be unknown or within the total.")
+        state = choice(row["state"], "planned in_progress completed corrected conditional deferred cancelled unknown")
+        require(state != "completed" or packed == row["total"], "Packing remains incomplete.")
+    else:
+        fields(row, "id subject decision")
+        nonempty(row["subject"], "the decision subject")
+        nonempty(row["decision"], "the decision")
+
+
+def capture_record(db, kind, data):
+    row = get(db, kind, data["id"]) | data
+    if kind == "packing":
+        row.setdefault("packed", None)
+    check_capture_record(kind, row)
+    return save(db, kind, row["id"], row)
+
+
 def feature_setting(name):
     setting = os.environ.get(FEATURE_FLAGS[name], "off").casefold()
     return setting if setting in {"on", "off"} else "invalid"
@@ -411,6 +444,8 @@ def executable_status(path):
         },
         "feature_flags": {name: {"enabled": feature_enabled(name), "setting": env,
                                  "value": feature_setting(name)} for name, env in FEATURE_FLAGS.items()},
+        "capture": {"supported": True, "default_policy": "AUTO", "authorization": "bounded_session_grant",
+                    "recovery_command": "capture status", "unresolved_command": "capture issues"},
         "host_capabilities": dict.fromkeys(("speech", "notifications", "live_turns", "barge_in"), "not_probed"),
         "timestamp_policy": {"engine_clock": "system clock", "native_history": "unclassified",
                              "explicit_input": ["reported", "estimated", "unknown", "unclassified"]},
@@ -834,6 +869,8 @@ def report(db, args):
                       key=lambda row: (moment(row["observed_at"]), row["id"]))
     if kind == "readiness":
         return [readiness_status(plan) for plan in records(db, kind)]
+    if kind in {"packing", "decisions"}:
+        return records(db, "decision" if kind == "decisions" else kind)
     if kind == "measurements":
         return records(db, "measurement")
     if kind == "stock":
@@ -932,7 +969,7 @@ def handoff(db, release):
 
 
 HANDOFF_FENCE = "```json cronicle-handoff"
-KNOWN_KINDS = set("task measurement observation activity reminder work readiness stock stock-event time-entry routine routine-event environment".split())
+KNOWN_KINDS = set("packing decision task measurement observation activity reminder work readiness stock stock-event time-entry routine routine-event environment".split())
 TIME_SOURCES = {"measured", "reported", "estimated", "unknown"}
 VOLATILE_TASK_FIELDS = ("id", "urgency", "modified")
 
@@ -1020,6 +1057,9 @@ def check_record(row, tasks):
         if "provider_readback" in data:
             nonempty(data.get("provider"), "a provider name")
             check_provider_readback(data, data["provider_readback"])
+    elif kind in {"packing", "decision"}:
+        check_capture_record(kind, data)
+        require(data["id"] == row["id"], "Mismatched record ID.")
     elif kind == "measurement":
         check_measurement(data)
         require(data["id"] == row["id"], "Mismatched measurement ID.")
@@ -1586,12 +1626,17 @@ def main():
     mutations = {"task-upsert": lambda db, data: upsert_task(data), "task-meta": task_metadata,
                  "observe": observe, "observation": edit_observation, "activity": activity, "reminder": reminder,
                  "work": work, "readiness": readiness, "stock": stock, "routine": routine, "environment": environment,
-                 "measurement": measurement}
+                 "measurement": measurement,
+                 "packing": lambda db, data: capture_record(db, "packing", data),
+                 "decision": lambda db, data: capture_record(db, "decision", data)}
     for command in mutations:
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
+    capture = commands.add_parser("capture")
+    capture.add_argument("action", choices="policy authorize end revoke submit approve dismiss recover status inspect read queue ack revise issues".split())
+    capture.add_argument("json", nargs="?", default="{}", help="JSON object, or - for stdin")
     reports = commands.add_parser("report")
-    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment measurements".split())
+    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment measurements packing decisions".split())
     reports.add_argument("--release")
     reports.add_argument("--format", choices=["json", "text"], default="json")
     reports.add_argument("--day", help="UTC date for daily, chronicle or routines reports (YYYY-MM-DD)")
@@ -1628,7 +1673,12 @@ def main():
     os.umask(0o077)
     with closing(sqlite3.connect(path, timeout=15)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS records (kind TEXT, id TEXT, data TEXT NOT NULL, PRIMARY KEY (kind, id))")
-        if args.command in mutations:
+        if args.command == "capture":
+            import ambient_persistence
+            data = json.loads(sys.stdin.read() if args.json == "-" else args.json)
+            require(isinstance(data, dict), "Expected a JSON object.")
+            print(json.dumps(ambient_persistence.dispatch(db, args.action, data)))
+        elif args.command in mutations:
             data = json.loads(args.json)
             require(isinstance(data, dict), "Expected a JSON object.")
             db.execute("BEGIN IMMEDIATE")
