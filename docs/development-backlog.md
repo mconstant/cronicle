@@ -3,6 +3,7 @@
 Research evidence and proposed experiments live in the
 [product research journal](product-research/README.md).
 
+- **P0 · Verify ambient persistence on each voice host.** Run the [synthetic host trials](conversational-acceptance.md#active-capture-trials) against the candidate, including fresh-session read-back and interruption before the journal. Track field-stage evidence in [issue 27](https://github.com/mconstant/cronicle/issues/27).
 - **P0 · Verify live Silent Assistant.** Exercise explicit mode transitions,
   partial utterances, unrelated speech, no-op turns, completion evidence,
   and Independent Human Work on a real voice host. Record host and model
