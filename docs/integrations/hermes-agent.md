@@ -28,13 +28,15 @@ into a new Hermes session.
 
 ## Mac mini ambient gateway
 
-The ambient gateway takes a clip after the user taps **Send for review**.
-On the Mac mini, `faster-whisper` transcribes the audio locally and Hermes
-sends the transcript to Ollama Cloud for inference. The gateway returns
-validated task proposals for explicit review. This path does not write to
-Cronicle Docker. Approved proposals are saved only in the current device's
-local ledger. iPhone, Apple Watch, and Docker ledgers are separate; this
-flow does not synchronize them.
+The device sends audio to the configured gateway only after the user taps Send.
+On the Hermes backend, `faster-whisper` transcribes locally. A client requesting
+`X-Cronicle-Ambient-Version: 2` can receive direct task evidence for a complete
+addressed command such as “Cronicle, add task pack cables.” The gateway
+recognizes that narrow form before inference. Other clips go to Hermes for
+Ollama Cloud inference and return v1 proposals for review. Only the receiving
+device can authorize a local write. The phone, Watch and Docker use independent
+ledgers. An interactive Hermes agent operating Docker should use the
+[executable capture adapter](../../skills/cronicle/SKILL.md#executable-capture-adapter).
 
 Install `faster-whisper` in the gateway's dedicated Python virtual
 environment. Local transcription runs in the gateway process. The
@@ -98,7 +100,7 @@ on each paired device. To revoke access, rotate the gateway credential,
 restart the gateway, and pair the devices you want to keep.
 
 Pairing checks connectivity without audio or provider usage. For a live test,
-record “I will water the basil,” tap **Send for review**, and check the proposed
+record “I will water the basil,” tap **Send clip**, and check the proposed
 task before approving it. A connection error points to the HTTPS address,
 certificate or route. A 502 after sending a clip points to host-side
 transcription or Hermes inference.
@@ -127,7 +129,7 @@ bodies and authorization headers from proxy logs. Use **Manual gateway setup** f
 | State | Where it lives | Authority |
 | --- | --- | --- |
 | Tasks, commitments, time, readiness, stock, observations | Cronicle volume (Taskwarrior, Timewarrior, SQLite) | Authoritative for the Hermes CLI path |
-| Approved mobile ambient proposals | Current iPhone or Watch local storage | Device-local; not synchronized with Docker |
+| Authorized mobile task changes | Current iPhone or Watch local storage | Device-local; not synchronized with Docker |
 | A one-line bootstrap note | Hermes built-in memory, only with your approval | Pointer only |
 | Past conversations | Hermes session history | Evidence, not a ledger |
 | Semantic memory | None, unless you enable a provider | Optional |

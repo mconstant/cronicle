@@ -122,12 +122,13 @@ enum AmbientProcessor {
         return try await session.data(for: request)
     }
 
-    static func propose(file: URL, endpoint: URL, token: String) async throws -> [AmbientProposal] {
+    static func propose(file: URL, endpoint: URL, token: String) async throws -> AmbientBatch {
         var request = try authorizedRequest(endpoint: endpoint, token: token)
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard (1...2_000_000).contains(size) else { throw AmbientProcessorError.recordingTooLarge }
         request.httpMethod = "POST"
         request.timeoutInterval = 60
+        request.setValue("2", forHTTPHeaderField: "X-Cronicle-Ambient-Version")
         request.setValue("audio/mp4", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         #if DEBUG
@@ -138,8 +139,12 @@ enum AmbientProcessor {
                   expectedAudio.count > 8, expectedAudio[4..<8] == Data("ftyp".utf8),
                   request.httpMethod == "POST",
                   request.value(forHTTPHeaderField: "Content-Type") == "audio/mp4",
+                  request.value(forHTTPHeaderField: "X-Cronicle-Ambient-Version") == "2",
                   request.value(forHTTPHeaderField: "Authorization") == "Bearer simulator-access" else {
                 throw AmbientProcessorError.invalidResponse
+            }
+            if ProcessInfo.processInfo.environment["CRONICLE_TEST_DIRECT_TASK"] == "1" {
+                return try AmbientBatch.decode(Data(#"{"schema_version":2,"capture_evidence":"direct_task","proposals":[{"action":"add","title":"Gather supplies"}]}"#.utf8))
             }
             return try AmbientBatch.decode(Data("""
             {"schema_version":1,"proposals":[

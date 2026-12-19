@@ -39,16 +39,39 @@ INSTRUCTIONS = (
     "work they explicitly report as done. Ignore background discussion, people talking to "
     "one another, tentative ideas, and unclear ownership. When in doubt omit the proposal. "
     "Use short task titles without personal details, timestamps, or quotations. "
+    "An object mention or readiness need never requests shopping or research. "
+    "Preserve quantities, conditions and negation. Omit facts that cannot be represented as tasks. "
     "Consolidate later clear updates to the same task. Return an empty array if uncertain."
 )
 
 
-def validated(payload):
-    if (type(payload) is not dict or payload.keys() != {"schema_version", "proposals"}
-            or type(payload["schema_version"]) is not int or payload["schema_version"] != 1):
+def direct_task(transcript):
+    """Only a single, explicitly addressed task command can bypass model proposal review."""
+    match = re.fullmatch(r"Cronicle,? (add|complete) task ([\w][\w '’-]{0,99})[.]?",
+                         transcript.strip(), re.IGNORECASE)
+    if not match:
+        return None
+    action, title = match.groups()
+    if re.search(r"\b(if|unless|when|maybe|might|actually|instead|and|or|but|wait|sorry|then|no|not|never|don['’]t|except)\b",
+                 title, re.IGNORECASE):
+        return None
+    return {"schema_version": 2, "capture_evidence": "direct_task",
+            "proposals": [{"action": action.lower(), "title": title.strip()}]}
+
+
+def validated(payload, direct_tasks=False):
+    if type(payload) is not dict or type(payload.get("schema_version")) is not int:
+        raise ValueError("Unsupported response.")
+    version = payload["schema_version"]
+    keys = {"schema_version", "proposals"}
+    if version == 2 and direct_tasks and payload.get("capture_evidence") == "direct_task":
+        keys.add("capture_evidence")
+    elif version != 1:
+        raise ValueError("Unsupported response.")
+    if payload.keys() != keys:
         raise ValueError("Unsupported response.")
     rows = payload["proposals"]
-    if type(rows) is not list or len(rows) > 12:
+    if type(rows) is not list or len(rows) > 12 or (version == 2 and len(rows) != 1):
         raise ValueError("Invalid proposal count.")
     for row in rows:
         if (type(row) is not dict or row.keys() != {"action", "title"}
@@ -70,7 +93,7 @@ def openai_request(endpoint, key, content_type, body):
         return json.loads(response.read(256_000))
 
 
-def process_openai(audio, key, proposal_model):
+def process_openai(audio, key, proposal_model, direct_tasks=False):
     boundary = f"cronicle-{secrets.token_hex(16)}"
     transcription_body = (
         f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\ngpt-transcribe\r\n'
@@ -83,6 +106,8 @@ def process_openai(audio, key, proposal_model):
         return {"schema_version": 1, "proposals": []}
     if len(transcript) > MAX_TRANSCRIPT:
         raise ValueError("Transcript too large.")
+    if direct_tasks and (direct := direct_task(transcript)):
+        return direct
     request = {"model": proposal_model, "instructions": INSTRUCTIONS, "input": transcript,
                "store": False, "max_output_tokens": 1000,
                "text": {"format": {"type": "json_schema", "name": "ambient_proposals",
@@ -94,7 +119,10 @@ def process_openai(audio, key, proposal_model):
                for part in item["content"] if part.get("type") == "output_text"]
     if len(outputs) != 1:
         raise ValueError("Missing proposal response.")
-    return {"schema_version": 1, **json.loads(outputs[0])}
+    result = json.loads(outputs[0], object_pairs_hook=unique_json_object)
+    if type(result) is not dict or result.keys() != {"proposals"}:
+        raise ValueError("Invalid model proposal.")
+    return {"schema_version": 1, "proposals": result["proposals"]}
 
 
 def run_hermes(prompt, model):
@@ -181,11 +209,13 @@ class HermesBackend:
         finally:
             logger.disabled = was_disabled
 
-    def __call__(self, audio):
+    def __call__(self, audio, direct_tasks=False):
         try:
             transcript = self.transcribe(audio)
             if not transcript:
                 return {"schema_version": 1, "proposals": []}
+            if direct_tasks and (direct := direct_task(transcript)):
+                return direct
             schema = {
                 **PROPOSAL_SCHEMA,
                 "required": ["schema_version", "proposals"],
@@ -305,7 +335,8 @@ def handler(token, process, invitation=None):
                 if len(clip) != length:
                     self.send_json(400, b'{"error":"Incomplete clip"}')
                     return
-                result = validated(process(clip))
+                direct_tasks = self.headers.get("X-Cronicle-Ambient-Version") == "2"
+                result = validated(process(clip, direct_tasks=direct_tasks), direct_tasks)
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.send_json(502, b'{"error":"Processing failed"}')
                 return
@@ -364,8 +395,8 @@ def main():
         if not key:
             parser.error("Set OPENAI_API_KEY on the gateway host.")
 
-        def process(audio):
-            return process_openai(audio, key, model)
+        def process(audio, direct_tasks=False):
+            return process_openai(audio, key, model, direct_tasks)
 
     invitation = WatchInvitation() if args.pair_watch else None
     try:

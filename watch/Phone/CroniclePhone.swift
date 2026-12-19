@@ -29,11 +29,7 @@ private struct PhoneHome: View {
         }
         #endif
         defaults = storage
-        if let data = storage.data(forKey: key) {
-            _ledger = State(initialValue: try? JSONDecoder().decode(WatchLedger.self, from: data))
-        } else {
-            _ledger = State(initialValue: WatchLedger())
-        }
+        _ledger = State(initialValue: WatchLedger.load(from: storage, key: key))
     }
 
     var body: some View {
@@ -70,7 +66,7 @@ private struct PhoneHome: View {
                         }
                         .accessibilityIdentifier("ambient-helper")
                     } footer: {
-                        Text("Record a session and review suggested task changes.")
+                        Text("Record a session and choose how task changes are saved.")
                     }
 
                     if let timer = ledger.active,
@@ -91,6 +87,9 @@ private struct PhoneHome: View {
                         }
                     }
 
+                    QueuedCaptureSection(ledger: ledger, defaults: defaults, retry: retryCapture) {
+                        update { $0.pendingCapture = nil }
+                    }
                     Section("Up next") {
                         let ready = ledger.tasks.filter { !$0.done && $0.id != ledger.active?.id }
                         if ready.isEmpty {
@@ -183,15 +182,17 @@ private struct PhoneHome: View {
             }
         }
         .sheet(isPresented: $ambient) {
-            AmbientSessionView { proposals in
+            AmbientSessionView(apply: { proposals in
                 let appliedAt = Date.now
                 return update(reportFailure: false) { ledger in
                     for proposal in proposals {
                         ledger.apply(proposal, at: appliedAt)
                     }
                 }
-            }
+            }, ledgerRevision: { self.ledger?.revision }, saveDirect: saveDirect)
+            .defaultAppStorage(defaults)
         }
+        .onAppear(perform: retryCapture)
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { speech.stop() }
             if phase == .active { speech.reconcile() }
@@ -228,12 +229,30 @@ private struct PhoneHome: View {
         }
     }
 
+    private func saveDirect(_ proposal: AmbientProposal, eventID: String) -> CaptureResult {
+        guard var state = ledger else { return .failed }
+        let result = state.saveDirect(proposal, eventID: eventID, at: .now, defaults: defaults, key: key)
+        if result == .failed && !state.matchesStored(in: defaults, key: key) {
+            ledger = WatchLedger.load(from: defaults, key: key)
+        } else {
+            ledger = state
+        }
+        return result
+    }
+
+    private func retryCapture() {
+        guard var state = ledger, state.canReplayCapture(in: defaults) else { return }
+        if state.retryCapture(defaults: defaults, key: key) { ledger = state }
+        else { saveFailed = true }
+    }
+
     @discardableResult
     private func update<T>(reportFailure: Bool = true, _ change: (inout WatchLedger) -> T) -> Bool {
-        guard var updated = ledger else { return false }
+        guard let base = ledger else { return false }
+        var updated = base
         _ = change(&updated)
         do {
-            try updated.persist(to: defaults, key: key)
+            try updated.persist(to: defaults, key: key, replacing: base)
             ledger = updated
             return true
         } catch {

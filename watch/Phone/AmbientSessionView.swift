@@ -4,6 +4,14 @@ import SwiftUI
 struct AmbientSessionView: View {
     let apply: ([AmbientProposal]) -> Bool
 
+    let ledgerRevision: () -> UUID?
+    let saveDirect: (AmbientProposal, String) -> CaptureResult
+    @State private var startingRevision: UUID?
+    @State private var reviewRevision: UUID?
+    @AppStorage(CapturePolicy.key) private var capturePolicy: CapturePolicy = .auto
+    @AppStorage(CapturePolicy.generationKey) private var policyGeneration = ""
+    @State private var grant = CaptureGrant()
+    @State private var outcome: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var capture = AmbientCapture()
@@ -17,12 +25,19 @@ struct AmbientSessionView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let proposals {
-                    AmbientReview(proposals: proposals, apply: apply)
+                if let outcome {
+                    Text(outcome)
+                } else if let proposals {
+                    AmbientReview(proposals: proposals) { selected in
+                        guard grant.permitsReview(in: capturePolicy, generation: policyGeneration),
+                              reviewRevision == ledgerRevision(), AmbientProposal.validSelection(selected) else { return false }
+                        return apply(selected)
+                    }
                 } else {
                     Form {
                         Section {
                             sessionControls
+                            policyPicker
                             if let error { Text(error).foregroundStyle(.secondary) }
                         }
                         if sending == nil && (capture.phase == .idle || capture.phase == .recorded) {
@@ -35,7 +50,7 @@ struct AmbientSessionView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(outcome == nil ? "Cancel" : "Done") { dismiss() }
                 }
             }
         }
@@ -77,6 +92,8 @@ struct AmbientSessionView: View {
                     .foregroundStyle(.secondary)
                 Button("Start recording", systemImage: "mic") {
                     error = nil
+                    startingRevision = ledgerRevision()
+                    grant.start(in: capturePolicy, generation: policyGeneration)
                     capture.start()
                 }
                 .disabled(scenePhase != .active)
@@ -100,7 +117,7 @@ struct AmbientSessionView: View {
                     Text("Send this recording to \(host) for task suggestions.")
                         .foregroundStyle(.secondary)
                 }
-                Button("Send for review", systemImage: "arrow.up.circle", action: process)
+                Button("Send clip", systemImage: "arrow.up.circle", action: process)
                     .accessibilityIdentifier("ambient-send")
                 discardButton
             }
@@ -166,6 +183,30 @@ struct AmbientSessionView: View {
         }
     }
 
+    private var policyPicker: some View {
+        CapturePolicyPicker(policy: Binding(get: { capturePolicy }, set: { selected in
+            if selected != capturePolicy { policyGeneration = UUID().uuidString }
+            grant.restrict(to: selected, generation: policyGeneration)
+            capturePolicy = selected
+        }))
+    }
+
+    private func receive(_ response: AmbientBatch, file: URL) -> Bool {
+        switch grant.receive(response, current: capturePolicy, generation: policyGeneration,
+                             baseMatches: startingRevision == ledgerRevision(),
+                             eventID: file.lastPathComponent, save: saveDirect) {
+        case .finished(let message):
+            outcome = message
+        case .review(let items):
+            reviewRevision = ledgerRevision()
+            proposals = items
+        case .retry:
+            error = "Couldn’t queue this update. Your recording is ready to retry."
+            return false
+        }
+        return true
+    }
+
     private func process() {
         guard sending == nil, let file = capture.recordedFile else { return }
         #if DEBUG
@@ -192,8 +233,7 @@ struct AmbientSessionView: View {
             do {
                 let result = try await AmbientProcessor.propose(file: file, endpoint: url, token: token)
                 guard !Task.isCancelled else { return }
-                capture.discard()
-                proposals = result
+                if receive(result, file: file) { capture.discard() }
             } catch {
                 guard !Task.isCancelled else { return }
                 self.error = (error as? AmbientProcessorError)?.localizedDescription
@@ -215,6 +255,7 @@ private struct AmbientReview: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var accepted: Set<Int> = []
+    @State private var edits: [Int: AmbientProposal] = [:]
     @State private var saveFailed = false
 
     var body: some View {
@@ -225,7 +266,7 @@ private struct AmbientReview: View {
             } else {
                 Section {
                     ForEach(proposals.indices, id: \.self) { index in
-                        let proposal = proposals[index]
+                        let proposal = edits[index] ?? proposals[index]
                         Toggle(isOn: Binding(
                             get: { accepted.contains(index) },
                             set: { included in
@@ -239,12 +280,22 @@ private struct AmbientReview: View {
                             }
                         }
                         .accessibilityIdentifier("ambient-proposal-\(index)")
+                        NavigationLink {
+                            AmbientProposalEditor(proposal: proposal) { corrected in
+                                edits[index] = corrected
+                                accepted.remove(index)
+                            }
+                        } label: {
+                            Label("Edit proposal", systemImage: "pencil")
+                        }
+                        .accessibilityLabel("Edit " + proposal.title)
+                        .accessibilityIdentifier("edit-proposal-\(index)")
                     }
                 } footer: {
-                    Text("Select the changes you want to apply.")
+                    Text("Edit any proposal, then select the changes to apply. Select each task title once.")
                 }
                 Button("Apply selected changes") {
-                    let selection = proposals.indices.filter { accepted.contains($0) }.map { proposals[$0] }
+                    let selection = proposals.indices.filter { accepted.contains($0) }.map { edits[$0] ?? proposals[$0] }
                     if apply(selection) { dismiss() }
                     else { saveFailed = true }
                 }
@@ -255,6 +306,8 @@ private struct AmbientReview: View {
         .navigationTitle("Review proposals")
         .alert("Couldn’t save changes", isPresented: $saveFailed) {
             Button("OK", role: .cancel) {}
+        } message: {
+            Text("Check for duplicate titles. If the ledger or capture policy changed, close review and record again.")
         }
     }
 }
