@@ -80,6 +80,8 @@ jobs:
           printf 'Built OCI index %s at source %s\n' "$digest" "$GITHUB_SHA"
       - name: Check bootstrap prompts
         run: bash tests/bootstrap.sh
+      - name: Verify the ambient evidence checker
+        run: python3 tests/ambient_evidence.py --self-test
       - name: Run container tests
         run: bash tests/container.sh "$AMD64_IMAGE"
       - name: Smoke-test the arm64 image

@@ -21,10 +21,12 @@ fi
 cat <<NOTES
 ## Automatic Basic Memory saves
 
-Cronicle saves confirmed updates during the same chat turn, checks the
-stored fields and retries uncertain writes using the same record ID.
+AUTO saves clear operational updates in an active authorized session,
+including Ambient Mode, during the same turn. REVIEW stages proposals for approval.
+PAUSED stops capture. Same-ID retries check the stored record first.
 For interrupted multi-note updates, a scheduled Basic Memory agent can
-finish eligible writes after the conversation closes.
+finish only eligible exact note edits explicitly approved for recovery.
+Ledger and AUTO operations remain for an authorized session.
 [Set up automatic recovery]($source_url/docs/integrations/basic-memory.md#automatic-saves-and-recovery) · [Recovery agent template]($source_url/prompts/basic-memory-recovery.md)
 
 ## Keep readiness between sessions
@@ -46,7 +48,7 @@ synthetic data. Native HealthKit ingestion is not included.
 
 ## Durable state by default
 
-Cronicle now saves every approved change without being asked. It keeps a
+Cronicle saves clear authorized AUTO updates and approved REVIEW changes without being asked. It keeps a
 best-effort digital twin of your world (things, places, values), your will
 (campaigns with their why and themes, telos, commitments) and your history
 (time and a calendar chronicle of what you did). Equipment has one record
@@ -82,8 +84,8 @@ sessions now warn that their state lives only in that chat.
 
 [Execution contract and handoff format]($source_url/docs/execution-contract.md) · [Platform capabilities]($source_url/docs/capabilities.md) · [Prior-art review]($source_url/docs/product-research/lifetime-memory-prior-art.md)
 
-The release adds record types to the existing SQLite ledger without a
-schema migration. Back up the cronicle-data volume before upgrading.
+The capture adapter adds operation tables and revision tracking to the existing
+SQLite database on first use. Back up the cronicle-data volume before upgrading.
 Taskwarrior and Timewarrior keep their data and formats.
 
 ## Activate in Hermes Agent
@@ -112,7 +114,14 @@ docker_prompt() {
 Use Cronicle $version to manage my tasks and track time.
 Load the skill from $source_url/skills/cronicle/SKILL.md.
 Use the Docker image $image.
-With Basic Memory connected, follow the skill’s Basic Memory autosave rules.
+AUTO is the default in active authorized sessions, including Ambient Mode.
+REVIEW stages proposals. PAUSED stops capture. Restore the stored preference,
+verify active scope, and invoke the skill's executable capture adapter for
+each clear completed turn. Use stable IDs and revisions. On failed grants
+or writes report the affected destination. Keep Developer Mode separate.
+With Basic Memory connected, journal ledger plus support notes, verify every
+changed field at each destination, and read the journal closure back.
+Never fabricate approved_edits. AUTO cannot authorize cloud recovery.
 For the full write protocol load $source_url/skills/cronicle-chat/SKILL.md#writing.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.
@@ -124,7 +133,9 @@ docker run --rm -it --name cronicle -v cronicle-data:/data $image
 
 Verify Docker setup and persistence before reporting success. Run
 docker exec cronicle cronicle status to report the active execution tier,
-version, storage, and feature flags. Name host capabilities only when
+version, storage, and feature flags. On every activation of a supporting
+container, run docker exec cronicle cronicle capture status to reconcile
+pending work and surface any failures. Name host capabilities only when
 verified. For daily reports use cronicle report daily in the container.
 If Docker is
 unavailable, offer the Start in chat prompt or give me the command for a
@@ -146,7 +157,7 @@ NOTES
         cat <<NOTES
 
 Enable Developer Mode alongside normal operation. Quietly persist bugs,
-limitations, feature requests, workflow friction, corrections, and
+limitations, feature requests, workflow friction, product feedback, and
 improvement suggestions. Distinguish my explicit feedback from your
 recommendations. Verify persistence before confirming. On request, generate
 a self-contained Markdown engineering handoff with priorities, supporting
