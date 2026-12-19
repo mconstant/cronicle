@@ -4,6 +4,14 @@ import WatchKit
 
 struct AmbientSessionView: View {
     let save: (AmbientProposal) -> Bool
+    let ledgerRevision: () -> UUID?
+    let saveDirect: (AmbientProposal, String) -> CaptureResult
+    @State private var startingRevision: UUID?
+    @State private var reviewRevision: UUID?
+    @AppStorage(CapturePolicy.key) private var capturePolicy: CapturePolicy = .auto
+    @AppStorage(CapturePolicy.generationKey) private var policyGeneration = ""
+    @State private var grant = CaptureGrant()
+    @State private var outcome: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("cronicle.ambient.endpoint") private var endpoint = ""
@@ -22,8 +30,20 @@ struct AmbientSessionView: View {
 
     var body: some View {
         NavigationStack {
-            if let batch {
-                AmbientReview(proposals: batch, save: save) { dismiss() }
+            if let outcome {
+                VStack {
+                    Text(outcome)
+                    if let error { Text(error) }
+                    Button("Done") { dismiss() }
+                }
+            } else if let batch {
+                AmbientReview(proposals: batch, save: { selected in
+                    guard grant.permitsReview(in: capturePolicy, generation: policyGeneration),
+                          reviewRevision == ledgerRevision(), AmbientProposal.validSelection([selected]),
+                          save(selected) else { return false }
+                    reviewRevision = ledgerRevision()
+                    return true
+                }) { dismiss() }
                     .navigationTitle("Review")
                     .alert("Access code wasn’t saved", isPresented: Binding(
                         get: { error != nil },
@@ -38,6 +58,7 @@ struct AmbientSessionView: View {
                     } else {
                         clipControls
                     }
+                    policyPicker
                 }
                 .navigationTitle("Voice")
             } else {
@@ -64,6 +85,7 @@ struct AmbientSessionView: View {
                         } else {
                             talkButton
                         }
+                        policyPicker
                         if canChangeMode {
                             Text(isAmbient ? "Up to 5 minutes" : "Release to stop · up to 30 seconds")
                                 .font(.caption2)
@@ -216,6 +238,8 @@ struct AmbientSessionView: View {
 
     private func startRecording(limit: TimeInterval) {
         error = nil
+        startingRevision = ledgerRevision()
+        grant.start(in: capturePolicy, generation: policyGeneration)
         capture.start(limit: limit)
     }
 
@@ -243,13 +267,37 @@ struct AmbientSessionView: View {
                 Text("Send this clip to \(host) for task suggestions.")
                     .font(.caption2)
             }
-            Button("Send for review", systemImage: "arrow.up.circle", action: process)
+            Button("Send clip", systemImage: "arrow.up.circle", action: process)
             Button("Discard recording", role: .destructive) { capture.discard() }
         }
     }
 
     private func loadSavedCode() {
         storedCode = AmbientProcessor.destination(endpoint).flatMap { AmbientCredentials.read(for: $0) }
+    }
+
+    private var policyPicker: some View {
+        CapturePolicyPicker(policy: Binding(get: { capturePolicy }, set: { selected in
+            if selected != capturePolicy { policyGeneration = UUID().uuidString }
+            grant.restrict(to: selected, generation: policyGeneration)
+            capturePolicy = selected
+        }))
+    }
+
+    private func receive(_ response: AmbientBatch, file: URL) -> Bool {
+        switch grant.receive(response, current: capturePolicy, generation: policyGeneration,
+                             baseMatches: startingRevision == ledgerRevision(),
+                             eventID: file.lastPathComponent, save: saveDirect) {
+        case .finished(let message):
+            outcome = message
+        case .review(let items):
+            reviewRevision = ledgerRevision()
+            batch = items
+        case .retry:
+            error = "Couldn’t queue this update. Your recording is ready to retry."
+            return false
+        }
+        return true
     }
 
     private func process() {
@@ -276,11 +324,10 @@ struct AmbientSessionView: View {
                 guard !Task.isCancelled else { return }
                 let rememberFailed = shouldRemember && !AmbientCredentials.save(token, for: url)
                 code = ""
-                capture.discard()
-                if rememberFailed {
+                if receive(proposals, file: file) { capture.discard() }
+                if rememberFailed && error == nil {
                     error = "The Watch couldn’t remember the access code."
                 }
-                batch = proposals
             } catch {
                 guard !Task.isCancelled else { return }
                 self.error = error.localizedDescription

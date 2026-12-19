@@ -88,9 +88,10 @@ Open **Today → Ambient Listening** with no gateway configured. The microphone
 stays off until you tap **Start recording**. A session runs for up to five
 minutes and stops when Cronicle goes into the background. Set your private
 HTTPS processing gateway and access token in Ambient Listening before sending
-a recording. **Send for review** requests suggestions. Choose the changes you
-want, then tap **Apply selected changes** to save them to the iPhone’s local
-task list.
+a recording. **Send clip** starts processing. In AUTO, verify a direct task
+update survives relaunch. In REVIEW, select the suggestions to save with
+**Apply selected changes**. Repeat in PAUSED and verify the task list stays
+unchanged.
 
 From the candidate checkout on a Mac with Xcode 26.5, an iPhone simulator
 runtime, XcodeGen, and `jq`, run the simulator suite and build the device target
@@ -117,7 +118,8 @@ and explicit approval. Physical acceptance requires the installed TestFlight
 build and checks microphone permission, visible start and stop, and
 backgrounding. On a separately authorized private gateway, verify a recording
 flows from the iPhone through the Mac mini and Hermes/Ollama back to iPhone
-review, with local task changes only after approval.
+review when REVIEW is selected. In AUTO, check a single direct task and a
+legacy proposal against the [Apple acceptance criteria](../docs/apple-beta-acceptance.md).
 
 ### Dispatch and identify the build
 

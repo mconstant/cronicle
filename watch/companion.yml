@@ -10,7 +10,7 @@ targets:
   CronicleDistribution:
     type: application
     platform: iOS
-    sources: [Phone, Sources/WatchLedger.swift]
+    sources: [Phone, Sources/WatchLedger.swift, Sources/AmbientBatch.swift, Sources/CapturePolicyPicker.swift, Sources/AmbientProposalEditor.swift]
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

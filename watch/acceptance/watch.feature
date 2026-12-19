@@ -20,6 +20,12 @@ Feature: Cronicle on Apple Watch
     And I approve the first task and close review
     Then only the approved task is present after relaunch
 
+  @xctest:testDirectTaskSavesAfterSendAndSurvivesRelaunch
+  Scenario: AUTO saves a synthetic direct task after Send
+    Given a generated audio clip and a direct-task fixture for gathering supplies
+    When I start and stop Ambient and send the clip with AUTO selected
+    Then the Watch shows the saved title and the task survives relaunch
+
   @xctest:testTesterFeedbackIsPreviewedBeforeSharing
   Scenario: Review Markdown feedback before sharing
     Given I have drafted a note about the app

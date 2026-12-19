@@ -6,6 +6,7 @@ struct AmbientReview: View {
     let save: (AmbientProposal) -> Bool
     let close: () -> Void
 
+    @State private var edits: [Int: AmbientProposal] = [:]
     @State private var page = 0.0
     @State private var reviewed: Set<Int> = []
     @State private var saved: Set<Int> = []
@@ -19,7 +20,7 @@ struct AmbientReview: View {
             }
         } else {
             let index = min(max(0, Int(page.rounded())), proposals.count - 1)
-            let proposal = proposals[index]
+            let proposal = edits[index] ?? proposals[index]
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("\(index + 1) of \(proposals.count)")
@@ -43,6 +44,13 @@ struct AmbientReview: View {
                             }
                         }
                         .accessibilityIdentifier("ambient-approve")
+                        NavigationLink {
+                            AmbientProposalEditor(proposal: proposal) { edits[index] = $0 }
+                        } label: {
+                            Label("Edit proposal", systemImage: "pencil")
+                        }
+                        .accessibilityLabel("Edit " + proposal.title)
+                        .accessibilityIdentifier("edit-proposal")
                         Button("Skip", systemImage: "forward") { advance(from: index) }
                     }
                     HStack {
@@ -62,6 +70,8 @@ struct AmbientReview: View {
             .onChange(of: page) { _, value in page = min(value, Double(proposals.count - 1)) }
             .alert("Couldn’t save the task", isPresented: $saveFailed) {
                 Button("OK", role: .cancel) {}
+            } message: {
+                Text("If the ledger or capture policy changed, close review and record again.")
             }
         }
     }

@@ -13,13 +13,33 @@ struct WatchLedger: Codable, Equatable {
         let startedAt: Date
     }
 
-    private(set) var tasks: [WatchTask] = []
+    var pendingCapture: QueuedTaskUpdate?
+    var captureReceipts: [String: AmbientProposal]?
+    private(set) var revision: UUID?
+    var tasks: [WatchTask] = []
     private(set) var active: Tracking?
 
-    func persist(to defaults: UserDefaults, key: String) throws {
-        let data = try JSONEncoder().encode(self)
+    static func load(from defaults: UserDefaults, key: String) -> Self? {
+        guard let data = defaults.data(forKey: key) else { return Self() }
+        return try? JSONDecoder().decode(Self.self, from: data)
+    }
+
+    // All native ledger writes run synchronously on the app's main actor.
+    func matchesStored(in defaults: UserDefaults, key: String) -> Bool {
+        Self.load(from: defaults, key: key) == self
+    }
+
+    mutating func persist(to defaults: UserDefaults, key: String, replacing base: WatchLedger,
+                          revision nextRevision: UUID = UUID()) throws {
+        guard base.matchesStored(in: defaults, key: key) else { throw CocoaError(.fileWriteUnknown) }
+        var next = self
+        next.revision = nextRevision
+        let data = try JSONEncoder().encode(next)
         defaults.set(data, forKey: key)
-        guard defaults.data(forKey: key) == data else { throw CocoaError(.fileWriteUnknown) }
+        guard defaults.synchronize(), next.matchesStored(in: defaults, key: key) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        self = next
     }
 
     @discardableResult

@@ -42,12 +42,17 @@ If your installed build shows **Connect OpenAI**, the host can display its URL
 and access code for that screen. Follow the [Hermes Watch setup](../docs/integrations/hermes-agent.md#connect-a-watch).
 ChatGPT account sign-in is tracked in the [companion integration](https://github.com/mconstant/cronicle/issues/23).
 
-After recording, tap **Send for review**. You can also pair from the recorded
-clip, or use **Enter details manually** with gateways that predate connection
-verification. Turn the Digital Crown or tap the arrows to browse
-the resulting proposals. Approve or skip each one. Closing review leaves
-unreviewed items unapplied. Approval can add or complete a Watch task.
-Completion uses the time of approval and does not backfill spoken times.
+Choose **Task capture** independently of Push-to-Talk or Ambient. **AUTO** is
+the initial setting. Starting a recording authorizes task capture for that
+clip. Tap **Send clip** to send it to your configured gateway. With direct
+task evidence such as “Cronicle, add task Gather supplies,” AUTO can add one task or complete one uniquely matched open
+task in the Watch ledger. The Watch shows the saved title. **REVIEW** lets
+you edit the title or action, then approve or skip suggestions with the Crown or touch. Ambiguous and
+legacy results also go to review. **PAUSED** disables task storage for the
+clip. To re-enable AUTO after changing policy during a recording, begin a
+new recording.
+
+Pairing and manual gateway setup are also available after recording.
 
 Recording stays on the Watch until you send it. The gateway needs a
 connection for transcription and interpretation. If the service fails,

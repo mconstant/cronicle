@@ -50,8 +50,7 @@ private struct WatchHome: View {
         }
         #endif
         self.defaults = defaults
-        let stored = defaults.data(forKey: key)
-        _ledger = State(initialValue: stored.map { try? JSONDecoder().decode(WatchLedger.self, from: $0) } ?? WatchLedger())
+        _ledger = State(initialValue: WatchLedger.load(from: defaults, key: key))
     }
 
     var body: some View {
@@ -81,6 +80,9 @@ private struct WatchHome: View {
                         Section {
                             Button("Voice", systemImage: "waveform") { showingVoice = true }
                                 .accessibilityIdentifier("ambient-mode")
+                        }
+                        QueuedCaptureSection(ledger: ledger, defaults: defaults, retry: retryCapture) {
+                            update { $0.pendingCapture = nil }
                         }
                         Section("Tasks") {
                             TextField(
@@ -134,9 +136,9 @@ private struct WatchHome: View {
                         }
                     }
                     .sheet(isPresented: $showingVoice) {
-                        AmbientSessionView { proposal in
+                        AmbientSessionView(save: { proposal in
                             update { $0.apply(proposal, at: .now) }
-                        }
+                        }, ledgerRevision: { self.ledger?.revision }, saveDirect: saveDirect)
                         .defaultAppStorage(defaults)
                     }
                     .sheet(isPresented: $showingFeedback) {
@@ -152,6 +154,7 @@ private struct WatchHome: View {
                     .navigationTitle("Cronicle")
             }
         }
+        .onAppear(perform: retryCapture)
         .alert("Couldn’t save changes", isPresented: $error) {
             Button("OK", role: .cancel) {}
         }
@@ -183,12 +186,30 @@ private struct WatchHome: View {
         if update({ $0.add(title) }) { title = "" }
     }
 
+    private func saveDirect(_ proposal: AmbientProposal, eventID: String) -> CaptureResult {
+        guard var state = ledger else { return .failed }
+        let result = state.saveDirect(proposal, eventID: eventID, at: .now, defaults: defaults, key: key)
+        if result == .failed && !state.matchesStored(in: defaults, key: key) {
+            ledger = WatchLedger.load(from: defaults, key: key)
+        } else {
+            ledger = state
+        }
+        return result
+    }
+
+    private func retryCapture() {
+        guard var state = ledger, state.canReplayCapture(in: defaults) else { return }
+        if state.retryCapture(defaults: defaults, key: key) { ledger = state }
+        else { error = true }
+    }
+
     @discardableResult
     private func update<T>(_ change: (inout WatchLedger) -> T) -> Bool {
-        guard var state = ledger else { return false }
+        guard let base = ledger else { return false }
+        var state = base
         _ = change(&state)
         do {
-            try state.persist(to: defaults, key: key)
+            try state.persist(to: defaults, key: key, replacing: base)
             ledger = state
             return true
         } catch {

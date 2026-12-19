@@ -7,7 +7,7 @@ targets:
   CroniclePhone:
     type: application
     platform: iOS
-    sources: [Phone, Sources/WatchLedger.swift]
+    sources: [Phone, Sources/WatchLedger.swift, Sources/AmbientBatch.swift, Sources/CapturePolicyPicker.swift, Sources/AmbientProposalEditor.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mconstant.cronicle.ios

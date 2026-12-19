@@ -35,7 +35,8 @@ class GatewayTest(unittest.TestCase):
         self.url = f"http://127.0.0.1:{server.server_port}/ambient"
         self.audio = b"test-audio"
 
-    def process(self, audio):
+    def process(self, audio, direct_tasks=False):
+        self.direct_tasks = direct_tasks
         self.received.append(audio)
         return self.result
 
@@ -97,6 +98,16 @@ class GatewayTest(unittest.TestCase):
             self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(self.received, [self.audio])
 
+    def test_native_direct_evidence_requires_negotiated_protocol(self):
+        self.result.update(schema_version=2, capture_evidence="direct_task")
+        with self.assertRaises(HTTPError):
+            self.post()
+        request = Request(self.url, self.audio, {"Authorization": "Bearer local-test-code",
+                          "Content-Type": "audio/mp4", "X-Cronicle-Ambient-Version": "2"})
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(json.load(response), self.result)
+        self.assertTrue(self.direct_tasks)
+
     def test_unauthorized_and_wrong_type_never_reach_provider(self):
         for expected, kwargs in [(401, {"token": "invalid"}), (415, {"content_type": "text/plain"})]:
             with self.assertRaises(HTTPError) as error:
@@ -119,6 +130,30 @@ class GatewayTest(unittest.TestCase):
 
 
 class OpenAIBackendTest(unittest.TestCase):
+    def test_direct_commands_use_only_complete_addressed_transcripts(self):
+        for transcript, expected in [("Cronicle, add task pack two cables.", "add"),
+                                     ("Cronicle complete task pack two cables", "complete")]:
+            with patch.object(gateway, "openai_request", return_value={"text": transcript}) as api:
+                result = gateway.process_openai(b"clip", "test-key", "model", direct_tasks=True)
+            api.assert_called_once()
+            self.assertEqual(result, {"schema_version": 2, "capture_evidence": "direct_task",
+                                      "proposals": [{"action": expected, "title": "pack two cables"}]})
+        for transcript in ("I'll pack two cables.", "Cronicle, complete task pack cables if ready",
+                           "Cronicle, add task", "Cronicle, complete task pack?", "Maybe I'll get a charger",
+                           "Cronicle, add task pack. Actually, wait.", "It’s charging.",
+                           "Cronicle, complete task pack cables and then start laundry",
+                           "Cronicle, complete task pack no wait", "Cronicle, add task pack then pause"):
+            self.assertIsNone(gateway.direct_task(transcript))
+
+    def test_model_proposals_cannot_assert_direct_evidence(self):
+        forged = {"schema_version": 2, "capture_evidence": "direct_task",
+                  "proposals": [{"action": "complete", "title": "Pack"}]}
+        reply = {"status": "completed", "output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps(forged)}]}]}
+        with patch.object(gateway, "openai_request", side_effect=[{"text": "Maybe pack later"}, reply]), \
+                self.assertRaises(ValueError):
+            gateway.process_openai(b"clip", "test-key", "model", direct_tasks=True)
+
     def test_provider_sends_transcript_as_input_without_tools(self):
         result = {"schema_version": 1, "proposals": [{"action": "add", "title": "Gather supplies"}]}
         completed = {"status": "completed", "output": [{"type": "message", "content": [
@@ -139,6 +174,12 @@ class HermesBackendTest(unittest.TestCase):
         self.transcript = "Gather supplies"
         self.result = {"schema_version": 1, "proposals": [{"action": "add", "title": self.transcript}]}
         self.backend = gateway.HermesBackend("base", "kimi-k3.1-pro")
+
+    def test_direct_task_uses_local_transcription_without_model_inference(self):
+        with patch.object(self.backend, "transcribe", return_value="Cronicle, add task pack."), \
+                patch.object(gateway, "run_hermes") as model:
+            self.assertEqual(self.backend(self.audio, direct_tasks=True)["capture_evidence"], "direct_task")
+        model.assert_not_called()
 
     def test_local_m4a_and_empty_transcript(self):
         paths = []

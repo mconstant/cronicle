@@ -40,6 +40,42 @@ scenarios to XCUITest results and calls out the physical checks. See the
 [conversational acceptance guide](conversational-acceptance.md) for live
 agent and Taskwarrior/Timewarrior scenarios.
 
+## Task storage during native voice capture
+
+On iPhone Ambient Listening and Watch Push-to-Talk and Ambient, **Task
+capture** starts in **AUTO** and remembers the choice on that device.
+Opening Voice or changing policy does not start a recording. Starting the mic
+grants capture for that recording, and **Send clip** authorizes transmission to
+the configured gateway. The ordinary iPhone “Speak a task” draft and file
+transcription viewer keep their existing explicit-save and read-only behavior.
+
+| Exercise using synthetic speech | Expected result |
+| --- | --- |
+| Send “Cronicle, add task Gather supplies” to a compatible gateway in AUTO | One task is added, or one uniquely matching open task is completed at processing time. The device shows the saved title after local storage reads it back. |
+| Return ordinary action/title proposals, conflicting titles, weak evidence or a completion with no unique target, or change the ledger during capture | Review opens. Only explicitly selected items change the ledger. |
+| In review, edit a proposal’s title or action and return to the list | The draft reflects the correction. On iPhone select it again and apply, or approve the item on Watch. Closing before approval discards the edit. |
+| Start in REVIEW, or switch away from AUTO and back during capture or upload | This clip cannot auto-save. Starting a new clip uses the current setting. |
+| Select PAUSED before or during capture, then send | The mic and Send controls still work. The clip cannot stage or write tasks even if AUTO is reselected. |
+| Interrupt application after the pending entry is written | Reopening reads the local outbox and replays the same event and task IDs. A change to the ledger revision or capture policy invalidates automatic replay. The home screen offers discard for a stale entry and retry for a pending write. |
+| Receive the same event after completing its task | The receipt suppresses a second application. A newly recorded clip is a distinct event. |
+
+Both clients request version 2 using `X-Cronicle-Ambient-Version`. Automatic
+application requires a single canonical proposal and the gateway’s
+`capture_evidence: "direct_task"` classification. Version 1 suggestions
+always enter review under AUTO or REVIEW. Only the device ledger receives
+native updates. Measurements, campaign notes, other devices and cloud notes
+have no native write path. Review selections remain session-local. The durable
+outbox begins after an authorized direct response arrives. Closing an unsent
+recording discards its audio.
+
+The shared [ledger and routing tests](../watch/Tests/LedgerTests.swift)
+exercise policy revocation, evidence checks, deduplication and crash replay
+using synthetic proposals. The [iPhone UI suite](../watch/PhoneUITests/PhoneFlowTests.swift)
+and [Watch UI suite](../watch/UITests/WatchFlowTests.swift) include direct-save
+and legacy review fixtures. Run the simulator suites on
+macOS, then verify real audio, gateway behavior, permission changes and local
+read-back across relaunch on each physical device.
+
 ## Returning to a stopped Ambient recording
 
 The iPhone simulator sometimes missed the intermediate background state after

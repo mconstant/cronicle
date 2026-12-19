@@ -200,9 +200,40 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertEqual(row.value as? String, "1")
     }
 
-    private func ambientApp() -> XCUIApplication {
+    func testEditedProposalRequiresSelectionAndAppliesOnlyTheCorrection() {
+        let app = ambientApp()
+        openAmbientReview(in: app)
+        let first = app.switches["ambient-proposal-0"]
+        selectAmbientProposal(first)
+        app.buttons["edit-proposal-0"].tap()
+        let title = app.textFields["edit-proposal-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        title.typeText(" today\n")
+        app.buttons["use-proposal-edit"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.label.contains("Gather supplies today"))
+        XCTAssertFalse(app.buttons["ambient-apply"].isEnabled)
+        selectAmbientProposal(first)
+        app.buttons["ambient-apply"].tap()
+        XCTAssertTrue(app.buttons["start-Gather supplies today"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["start-Gather supplies"].exists)
+    }
+
+    func testDirectTaskSavesAfterSendAndSurvivesRelaunch() {
+        let app = ambientApp(directTask: true)
+        sendAmbientClip(in: app)
+        XCTAssertTrue(app.staticTexts["Saved · Gather supplies"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["start-Gather supplies"].waitForExistence(timeout: 5))
+    }
+
+    private func ambientApp(directTask: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        if directTask { app.launchEnvironment["CRONICLE_TEST_DIRECT_TASK"] = "1" }
         app.launchEnvironment["CRONICLE_TEST_AUDIO"] = Data([
             0, 0, 0, 12, 102, 116, 121, 112, 77, 52, 65, 32,
         ]).base64EncodedString()
@@ -211,6 +242,11 @@ final class PhoneFlowTests: XCTestCase {
     }
 
     private func openAmbientReview(in app: XCUIApplication) {
+        sendAmbientClip(in: app)
+        XCTAssertTrue(app.navigationBars["Review proposals"].waitForExistence(timeout: 5))
+    }
+
+    private func sendAmbientClip(in app: XCUIApplication) {
         app.buttons["ambient-helper"].tap()
         let start = app.buttons["ambient-start"]
         XCTAssertTrue(start.waitForExistence(timeout: 5))
@@ -221,6 +257,5 @@ final class PhoneFlowTests: XCTestCase {
         let send = app.buttons["ambient-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         send.tap()
-        XCTAssertTrue(app.navigationBars["Review proposals"].waitForExistence(timeout: 5))
     }
 }

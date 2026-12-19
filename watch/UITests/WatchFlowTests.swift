@@ -2,31 +2,8 @@ import XCTest
 
 final class WatchFlowTests: XCTestCase {
     func testAmbientSpokenClipAppliesOnlyApprovedTask() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
-        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ambient", withExtension: "m4a"))
-        app.launchEnvironment["CRONICLE_TEST_AUDIO"] = try Data(contentsOf: file).base64EncodedString()
-        continueAfterFailure = false
-        app.launch()
+        let app = try sendAmbientClip(directTask: false)
         let gather = app.descendants(matching: .any)["open-task-Gather supplies"].firstMatch
-        XCTAssertFalse(gather.exists)
-        let voice = app.buttons["ambient-mode"]
-        let mode = app.buttons["voice-mode-selector"]
-        XCTAssertTrue(voice.waitForExistence(timeout: 10))
-        voice.tap()
-        if !mode.waitForExistence(timeout: 6), voice.isHittable { voice.tap() }
-        XCTAssertTrue(mode.waitForExistence(timeout: 6), app.debugDescription)
-        mode.tap()
-        let toggle = app.buttons["ambient-start"]
-        XCTAssertTrue(toggle.isHittable, app.debugDescription)
-        toggle.tap()
-        XCTAssertTrue(app.staticTexts["Ambient · listening"].waitForExistence(timeout: 5))
-        toggle.tap()
-        XCTAssertTrue(app.staticTexts["Clip ready · mic off"].waitForExistence(timeout: 5))
-        let send = app.buttons["Send for review"]
-        for _ in 0..<3 where !send.isHittable { app.swipeUp() }
-        XCTAssertTrue(send.isHittable, app.debugDescription)
-        send.tap()
         let proposal = app.staticTexts["ambient-proposal"]
         XCTAssertTrue(proposal.waitForExistence(timeout: 8))
         XCTAssertEqual(proposal.label, "Gather supplies")
@@ -41,6 +18,45 @@ final class WatchFlowTests: XCTestCase {
         for _ in 0..<3 where !gather.isHittable { app.swipeUp() }
         XCTAssertTrue(gather.waitForExistence(timeout: 8))
         XCTAssertFalse(app.descendants(matching: .any)["open-task-Check calendar"].firstMatch.exists)
+    }
+
+    func testDirectTaskSavesAfterSendAndSurvivesRelaunch() throws {
+        let app = try sendAmbientClip(directTask: true)
+        XCTAssertTrue(app.staticTexts["Saved · Gather supplies"].waitForExistence(timeout: 8))
+        app.buttons["Done"].tap()
+        app.terminate()
+        app.launch()
+        let gather = app.descendants(matching: .any)["open-task-Gather supplies"].firstMatch
+        for _ in 0..<3 where !gather.isHittable { app.swipeUp() }
+        XCTAssertTrue(gather.waitForExistence(timeout: 8))
+    }
+
+    private func sendAmbientClip(directTask: Bool) throws -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["CRONICLE_TEST_LEDGER"] = UUID().uuidString
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ambient", withExtension: "m4a"))
+        app.launchEnvironment["CRONICLE_TEST_AUDIO"] = try Data(contentsOf: file).base64EncodedString()
+        if directTask { app.launchEnvironment["CRONICLE_TEST_DIRECT_TASK"] = "1" }
+        continueAfterFailure = false
+        app.launch()
+        let voice = app.buttons["ambient-mode"]
+        let mode = app.buttons["voice-mode-selector"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 10))
+        voice.tap()
+        if !mode.waitForExistence(timeout: 6), voice.isHittable { voice.tap() }
+        XCTAssertTrue(mode.waitForExistence(timeout: 6), app.debugDescription)
+        mode.tap()
+        let toggle = app.buttons["ambient-start"]
+        XCTAssertTrue(toggle.isHittable, app.debugDescription)
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["Ambient · listening"].waitForExistence(timeout: 5))
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["Clip ready · mic off"].waitForExistence(timeout: 5))
+        let send = app.buttons["Send clip"]
+        for _ in 0..<3 where !send.isHittable { app.swipeUp() }
+        XCTAssertTrue(send.isHittable, app.debugDescription)
+        send.tap()
+        return app
     }
 
     func testOpenAIConnectionIsAvailableBeforeRecording() {
