@@ -77,6 +77,10 @@ This is a logical lifecycle. A PAUSED host suppresses admission entirely. The CL
 
 Ship the session contract, CLI and recovery changes together as a minor candidate after container CI. Keep Apple v2 behavior in the beta lane until simulator and physical-device interruption tests pass. Gate claims about automatic ChatGPT Voice and Claude invocation on a live trial in each host. Avoid promising cross-device sync or recovery of pre-journal speech. No version tag, app distribution, image publication or production note migration is part of this handoff.
 
+## December 20 release scope
+
+The v1.14.0 release covers the CLI container and copyable chat activation prompts. The Watch simulator continues to run in CI, and Apple distribution remains in its beta lane. Neither the release tag nor a passing prompt test establishes live voice-host delivery. The December 19 trials below record evidence from that candidate.
+
 ## Observability and operational checks
 
 Use `cronicle status` to probe the executable. On entry run `cronicle capture status` to reconcile previously admitted work under valid grants. The latter reports eligible operations, attempts, state counts, callback deduplication, recovery outcomes and mean seconds to durable admission and verified completion. These timings start at CLI admission, after the host delivered and classified a turn. `capture issues` under an active grant identifies unresolved IDs and reasons. `capture inspect` exposes per-operation stages. The acknowledgment guard checks the current revision and counts prevented acknowledgments. Actual spoken false saves are **unknown** to the CLI; the live trial records them independently.

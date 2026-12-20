@@ -63,3 +63,43 @@ def tag_workflow(context):
     context.result = subprocess.run(
         ["bash", "-e", "-o", "pipefail", "-c", preflight["run"]], cwd=ROOT,
         capture_output=True, text=True, env={**os.environ, "GITHUB_REF_NAME": context.tag})
+
+
+@when("the CLI and chat publication step runs against a recording GitHub CLI")
+def cli_chat_release(context):
+    import os
+    from tempfile import TemporaryDirectory
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/container.yml").read_text())
+    release = workflow["jobs"]["release"]
+    create = next(step["run"] for step in release["steps"] if step.get("name") == "Create GitHub Release")
+    download = next(step for step in release["steps"] if "download-artifact" in step.get("uses", ""))
+    assert download["if"] == "github.ref_name != env.CLI_CHAT_ONLY_TAG"
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    with TemporaryDirectory() as directory:
+        recorder = Path(directory, "gh")
+        recorder.write_text("#!/bin/sh\n"
+                            'case "$1 $2" in\n'
+                            '"release list") exit 0;;\n'
+                            '"release create") printf "%s\\n" "$@";;\n'
+                            '*) exit 1;;\n'
+                            'esac\n')
+        recorder.chmod(0o700)
+        context.created = subprocess.check_output(
+            ["bash", "-euo", "pipefail", "-c", create], cwd=ROOT, text=True,
+            env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"],
+                 "CLI_CHAT_ONLY_TAG": context.actual, "GITHUB_REF_NAME": context.actual,
+                 "GITHUB_SHA": sha, "GITHUB_SERVER_URL": "https://example.invalid",
+                 "GITHUB_REPOSITORY": "fixture/cronicle", "RUNNER_TEMP": directory,
+                 "RELEASE_IMAGE": "fixture@sha256:" + "0" * 64}).splitlines()
+        context.notes = Path(directory, "release-notes.md").read_text()
+
+
+@then("the release contains the pinned chat bootstrap and no Apple assets")
+def check_cli_chat_release(context):
+    assert context.created[:3] == ["release", "create", context.actual]
+    assert context.created[3:6] == ["--verify-tag", "--title", context.actual]
+    assert context.created[6] == "--notes-file" and len(context.created) == 8
+    assert "## Start in chat" in context.notes and f"Use Cronicle {context.actual}" in context.notes
+    assert "Apple changes remain in beta." in context.notes

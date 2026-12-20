@@ -33,6 +33,7 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       sha: ${{ steps.release.outputs.sha }}
       candidate: ${{ steps.release.outputs.candidate }}
+      upload: ${{ steps.release.outputs.upload }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -64,6 +65,12 @@ jobs:
           if [[ "$candidate" == false ]]; then
             gh release view "$TAG" --json isDraft,isPrerelease --jq 'if .isDraft or .isPrerelease then error("Expected a stable published release") else . end'
           fi
+          upload=true
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            # Automatic distribution follows the Apple artifact included in the release.
+            upload=$(gh release view "$TAG" --json assets --jq 'any(.assets[]; .name == "cronicle-watch-simulator.zip")')
+          fi
+          printf 'upload=%s\n' "$upload" >> "$GITHUB_OUTPUT"
           git cat-file -e "$sha:watch/testflight.sh"
           if [[ "$PRODUCT" == iphone ]]; then git cat-file -e "$sha:watch/phone.yml"; fi
           printf 'sha=%s\ntag=%s\ncandidate=%s\n' "$sha" "$version" "$candidate" >> "$GITHUB_OUTPUT"
@@ -76,7 +83,7 @@ jobs:
       ref: ${{ needs.validate.outputs.sha }}
 
   upload:
-    if: always() && needs.validate.result == 'success' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    if: always() && needs.validate.result == 'success' && needs.validate.outputs.upload == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     needs: [validate, quality]
     runs-on: macos-26
     timeout-minutes: 25
