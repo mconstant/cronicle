@@ -53,7 +53,13 @@ final class WatchFlowTests: XCTestCase {
         toggle.tap()
         XCTAssertTrue(app.staticTexts["Clip ready · mic off"].waitForExistence(timeout: 5))
         let send = app.buttons["Send clip"]
-        for _ in 0..<3 where !send.isHittable { app.swipeUp() }
+        // A full swipe can jump from the setup rows to the policy footer
+        // without materializing the Send row in a small Watch's visible list.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        for _ in 0..<8 where !send.isHittable {
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
         XCTAssertTrue(send.isHittable, app.debugDescription)
         send.tap()
         return app
