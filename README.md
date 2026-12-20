@@ -11,12 +11,12 @@ you did and where your time went.
 
 ## Try Cronicle
 
-1. In ChatGPT or Claude, connect the **Basic Memory Cloud** plugin so
-   Cronicle remembers across chats ([setup](docs/integrations/basic-memory.md)).
+1. For durable notes, connect **Basic Memory Cloud** in a tool-enabled
+   ChatGPT or Claude session and verify the selected project. [Setup guide](docs/integrations/basic-memory.md)
    Google Drive, Google Calendar and Apple Health are optional extras.
 2. Open the [latest release](https://github.com/mconstant/cronicle/releases/latest),
-   copy the **Start in chat** block, and paste it into a new chat. Voice mode
-   left listening ambiently works best.
+   copy the **Start in chat** block and paste it into a new chat. In voice, check
+   which tools that session can actually call. If note tools are unavailable, continue in text or export the chat.
 3. Say **“Catch me up”**, **“What’s next?”** or **“Enter Mise en Place Mode.”**
 
 Without a notes plugin, chat mode still works but keeps records only in
@@ -25,9 +25,11 @@ exact, checkable copy with you.
 
 ## What Cronicle keeps
 
-Cronicle keeps a best-effort digital twin, saving clear, actionable changes during an active, authorized session. It reads the changed fields back from Basic Memory
-before reporting a save. Your project can also recover interrupted writes
-after the chat closes. [Automatic saves and recovery](docs/integrations/basic-memory.md#automatic-saves-and-recovery)
+With a writable Basic Memory project, the chat instructions call for a
+same-turn write and a fresh read of every changed field. A scheduled recovery
+agent can finish eligible note-only edits explicitly approved for recovery
+while their authorization is current. Ledger edits and AUTO operations
+require an authorized session. [Automatic saves and recovery](docs/integrations/basic-memory.md#automatic-saves-and-recovery)
 
 Cronicle records:
 
@@ -61,7 +63,7 @@ anything won't persist.
 Share this short prompt with someone who wants to try it:
 
 ```text
-Follow the “Start in chat” instructions at https://github.com/mconstant/cronicle/releases/latest and use Mise en Place Mode. Make sure I know this works best left to ambiently listen in voice mode. I'll give you more context on what I'm working on.
+Follow the “Start in chat” instructions at https://github.com/mconstant/cronicle/releases/latest and use Mise en Place Mode. Check which storage tools this session can use and tell me where my changes will be saved. I'll give you more context on what I'm working on.
 ```
 
 Try **“Enter Mise en Place Mode. I’m getting ready to cook.”** Cronicle helps
@@ -74,13 +76,14 @@ readings before and after a change.
 
 ## Try it by voice or on Apple Watch
 
-- **Real-time voice chat.** ChatGPT voice is the best-tested host. Say **“Enter Ambient Mode”** for quiet capture. In this checkout, AUTO is the
-  default in active, authorized sessions. Clear updates are saved and checked
-  in the same turn. Say **“Review before saving”** for batch approval or
-  **“Pause capture”** for privacy. The host controls audio and tool access.
-  The [v1.13.0 release](https://github.com/mconstant/cronicle/releases/tag/v1.13.0)
-  still uses the earlier Ambient review workflow. See the
-  [candidate handoff](docs/ambient-persistence.md) for host-specific evidence.
+- **Real-time voice chat.** Say **“Enter Ambient Mode”** in a voice session
+  that delivers completed turns. The CLI/chat update defaults to AUTO in
+  active, authorized sessions. **“Review before saving”** stages proposals;
+  **“Pause capture”** stops capture. Prompt packaging and connector tests
+  cover different parts of the path. End-to-end AUTO persistence in ChatGPT
+  Voice and Claude awaits separate live trials. Check the actual destination
+  before relying on a save. The v1.13.0 release used review at Ambient exit.
+  [Host evidence and limitations](docs/capabilities.md)
 - **Apple Watch.** The Watch app keeps a task list and timer on the device.
   Focus Brief shows current and upcoming work and can read it aloud.
   Voice capture is available in the Watch beta. See the

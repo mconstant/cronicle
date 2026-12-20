@@ -61,12 +61,18 @@ all intended fields before retry. Before acknowledging a save, invoke
 as the matching field read-back. That receipt applies only to the named
 local store. Use `status` and `recover` for unfinished
 work. On ordinary Stop or disconnect, call `end` with session_id and the
-current grant_id if the host can still deliver the event. Expiry also holds
+issuing grant_id from that connection if the host can still deliver the
+event. A delayed callback must never use a replacement grant. Expiry also holds
 unfinished operations. On explicit permission withdrawal call `revoke`;
 PAUSED and revocation retire outstanding intents. To resume after an
 interruption, reuse the stable local session scope with a fresh grant for
 the permitted kinds. Reconciliation never approves a held REVIEW proposal.
-Use `issues {"grant_id":"…"}` to find unresolved operation IDs and reasons. Never bypass this policy, a rejected grant or an
+Use `issues {"grant_id":"…"}` to find unresolved operation IDs and reasons.
+To resolve a failed, blocked or conflicting issue on explicit dismissal,
+use `dismiss` with operation_id and an active same-session, same-kind grant,
+and the displayed proposal_revision. Dismissal preserves the original
+receipt and reason, removes it from active issues, and makes no record
+mutation. A corrected write needs its own operation. Never bypass this policy, a rejected grant or an
 unsupported capture kind by calling a lower-level mutation. Probe support
 first. If unavailable, surface the limitation and retain only permitted
 session-local context. Ordinary explicit task commands have their own UI.
@@ -74,7 +80,10 @@ session-local context. Ordinary explicit task commands have their own UI.
 ## Basic Memory autosave
 
 When the host has Basic Memory, resolve the user's Cronicle project and
-load its storage policy. The executable capture preference governs local
+load its storage policy. For explicitly enabled cloud recovery, honor the
+chat skill's recovery_control and recovery_revoked journal protocol. Persist
+and verify withdrawals in the authorized cloud project separately from
+local grant changes. Surface any failure to deliver a stop to that project. The executable capture preference governs local
 writes; the project's storage restrictions also govern every cloud write.
 If a required destination is paused or lacks permission, hold the combined
 operation and surface the reason. For authorized multi-destination edits, first

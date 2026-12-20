@@ -181,6 +181,10 @@ it can be checked. In chat-only sessions the preference is session-local.
 
 ### Check capabilities first
 
+ChatGPT Voice and Claude each require their own live acceptance trial.
+Check the tools exposed in this exact text or voice session. If note tools
+are absent, report chat-only state and offer Export Cronicle. If writes
+fail, identify the unsaved destination and offer a tool-enabled text chat.
 At the start of every session, before using this conversation's history,
 check which capabilities this host actually has:
 - a Markdown notes tool, such as the Basic Memory Cloud plugin (`bm_read`,
@@ -326,13 +330,36 @@ policy change or create. Never fabricate `approved_edits` from AUTO,
 a broad session grant, an inferred fact, a recap or a fragment. Only after
 the user explicitly approves the exact full set of eligible literal edits
 for recovery may authority be `explicit_recovery`. Record the approval's
-`approval_turn` source reference and the full `approved_edits:` JSON array. Each item
+`approval_turn` source reference, scope_id, recovery_generation and the full `approved_edits:` JSON array. Each item
 has path, record_id and exact nonempty before/after text for one existing
 nonsensitive note record. Eligible existing Markdown targets under cronicle/
 are campaigns/, projects/, inventory/, mise-en-place/, artifacts/,
 time/reports/, telos.md and style.md. Exclude reserved index/log, agents,
 traversal and all other paths. For any ineligible step the whole operation
 requires session review.
+
+Scheduled recovery has a separate, revocable authorization in the same
+project's operations journal. Only on the user's explicit request to enable
+recovery, append and verify `recovery_control: {"generation":1,"state":"ENABLED"}`
+with the journal checksum (or create a missing journal without overwrite).
+Subsequent project controls increment that generation by one. Bind each
+explicit_recovery approval to its active generation and originating scope_id.
+Ordinary chat exit or disconnect ends live capture but leaves explicitly
+approved post-chat recovery available within its original limits.
+
+On PAUSED or project-wide recovery withdrawal, stop local capture first.
+For an authorized recovery project append and read back a new PAUSED
+generation in the journal **before** updating the storage preference.
+On withdrawal of a particular authorization, append and verify
+`recovery_revoked: {"generation":1,"scope_id":"…","operation_id":"op-…"}`
+with the actual IDs. Omit operation_id to revoke the whole originating
+scope. Use checksum protection and inspect an uncertain append before
+retrying. If this control cannot be persisted, surface the outstanding
+cloud pause or revocation immediately; a scheduled run could still act.
+Resuming capture does not enable recovery. Re-enabling recovery needs a
+new ENABLED generation and new exact approvals; never revive an old
+operation. Only a host already authorized to edit this project may write
+these controls. Never ask the scheduler to grant itself permission.
 
 Before appending one checksum-guarded `- op-<id> done <UTC time>`, freshly
 read **all** required destinations, including the executable when named and

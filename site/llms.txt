@@ -1,6 +1,6 @@
 # Cronicle
 
-> Cronicle is an open-source ambient assistant for tasks, time, campaigns and readiness. It keeps a best-effort digital twin of a person's world (things and places), will (campaigns, aims, commitments) and history (time and what they did). It runs in AI chat and voice with durable Markdown notes (Basic Memory), in Hermes Agent with an executable ledger, and as an Apple Watch and iPhone app.
+> Cronicle is an open-source ambient assistant for tasks, time, campaigns and readiness. It keeps a best-effort digital twin of a person's world (things and places), will (campaigns, aims, commitments) and history (time and what they did). Chat prompts request durable writes when Basic Memory is available in the selected session. End-to-end AUTO persistence in ChatGPT Voice and Claude awaits separate live trials. Hermes uses an executable ledger. The Apple Watch and iPhone apps use device-local storage.
 
 ## Start here
 
