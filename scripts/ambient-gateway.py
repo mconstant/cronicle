@@ -45,6 +45,17 @@ INSTRUCTIONS = (
 )
 
 
+# Speech recognition can drop sentence boundaries, apostrophes and hyphens.
+# Interpret discourse markers conservatively even where they might be part of a task title.
+REVIEW_MARKERS = re.compile(
+    r"\b(?:if|unless|when|maybe|might|actually|instead|and|or|but|wait|sorry|then|no|not|never|except|"
+    r"i|im|ive|dont|didnt|cant|wont|wouldnt|shouldnt|cannot|cancel|undo|scratch|forget|ignore|"
+    r"disregard|retract|withdraw|correction|correcting|rather|oops|nevermind|hold on|hold up|"
+    r"make (?:that|it)|change that|changed my mind|strike that|take (?:that|it) back|second thoughts?|let me|"
+    r"start (?:over|again)|false start|wrong (?:one|task)|meaning to say|belay|backtrack|erase that)\b"
+)
+
+
 def direct_task(transcript):
     """Only a single, explicitly addressed task command can bypass model proposal review."""
     match = re.fullmatch(r"Cronicle,? (add|complete) task ([\w][\w '’-]{0,99})[.]?",
@@ -52,8 +63,8 @@ def direct_task(transcript):
     if not match:
         return None
     action, title = match.groups()
-    if re.search(r"\b(if|unless|when|maybe|might|actually|instead|and|or|but|wait|sorry|then|no|not|never|don['’]t|except)\b",
-                 title, re.IGNORECASE):
+    spoken = re.sub(r"\s+", " ", title.casefold().replace("'", "").replace("’", "").replace("-", " "))
+    if REVIEW_MARKERS.search(spoken):
         return None
     return {"schema_version": 2, "capture_evidence": "direct_task",
             "proposals": [{"action": action.lower(), "title": title.strip()}]}

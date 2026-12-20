@@ -189,18 +189,15 @@ private struct WatchHome: View {
     private func saveDirect(_ proposal: AmbientProposal, eventID: String) -> CaptureResult {
         guard var state = ledger else { return .failed }
         let result = state.saveDirect(proposal, eventID: eventID, at: .now, defaults: defaults, key: key)
-        if result == .failed && !state.matchesStored(in: defaults, key: key) {
-            ledger = WatchLedger.load(from: defaults, key: key)
-        } else {
-            ledger = state
-        }
+        ledger = WatchLedger.load(from: defaults, key: key)
         return result
     }
 
     private func retryCapture() {
         guard var state = ledger, state.canReplayCapture(in: defaults) else { return }
-        if state.retryCapture(defaults: defaults, key: key) { ledger = state }
-        else { error = true }
+        let applied = state.retryCapture(defaults: defaults, key: key)
+        ledger = WatchLedger.load(from: defaults, key: key)
+        if !applied { error = true }
     }
 
     @discardableResult
@@ -213,6 +210,7 @@ private struct WatchHome: View {
             ledger = state
             return true
         } catch {
+            ledger = WatchLedger.load(from: defaults, key: key)
             self.error = true
             return false
         }

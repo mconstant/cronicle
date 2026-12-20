@@ -1,5 +1,25 @@
 import Foundation
 
+// Commit the bytes but fail the synchronization acknowledgement for a chosen write.
+private final class LostAcknowledgementDefaults: UserDefaults {
+    var failingWrite = 0
+    private var writes = 0
+
+    override func set(_ value: Any?, forKey key: String) {
+        super.set(value, forKey: key)
+        if key == "ledger" { writes += 1 }
+    }
+
+    override func synchronize() -> Bool {
+        let synchronized = super.synchronize()
+        if failingWrite > 0 && writes == failingWrite {
+            failingWrite = 0
+            return false
+        }
+        return synchronized
+    }
+}
+
 @main
 struct LedgerTests {
     static func main() throws {
@@ -65,8 +85,37 @@ struct LedgerTests {
         reviewed.apply(batch[0], at: start)
         precondition(reviewed.tasks.count == 2)
         precondition(!reviewed.tasks.contains { $0.title == "Check calendar" })
+        try lostAcknowledgementTests(at: start)
         try captureTests(at: start)
         print("Watch ledger, voice policy, proposal routing and durable replay tests passed")
+    }
+
+    static func lostAcknowledgementTests(at date: Date) throws {
+        let proposal = AmbientProposal(action: .add, title: "Mail the letter")
+        for failedWrite in [1, 2] {
+            let suite = "cronicle.lost-ack." + UUID().uuidString
+            let defaults = LostAcknowledgementDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.failingWrite = failedWrite
+            var state = WatchLedger()
+            let result = state.saveDirect(proposal, eventID: "clip", at: date, defaults: defaults, key: "ledger")
+            precondition(state == WatchLedger.load(from: defaults, key: "ledger"))
+            if failedWrite == 1 {
+                precondition(result == .pending && state.pendingCapture?.eventID == "clip")
+                precondition(state.tasks.isEmpty)
+                defaults.failingWrite = 2
+                precondition(state.retryCapture(defaults: defaults, key: "ledger"))
+            } else {
+                precondition(result == .alreadySaved)
+            }
+            precondition(state.pendingCapture == nil && state.captureReceipts?["clip"] == proposal)
+            precondition(state.tasks.count == 1 && state.tasks[0].title == proposal.title)
+            precondition(state.saveDirect(proposal, eventID: "clip", at: date, defaults: defaults, key: "ledger") == .alreadySaved)
+            let base = state
+            state.add("Next task")
+            try state.persist(to: defaults, key: "ledger", replacing: base)
+            precondition(state == WatchLedger.load(from: defaults, key: "ledger") && state.tasks.count == 2)
+        }
     }
 
     static func captureTests(at start: Date) throws {
@@ -168,6 +217,7 @@ struct LedgerTests {
         precondition(corrected.matchesStored(in: storage, key: "ledger"))
         // Independently resume the unmodified crash snapshot.
         storage.set(try JSONEncoder().encode(staged), forKey: "ledger")
+        recovered = staged
         precondition(recovered.retryCapture(defaults: storage, key: "ledger"))
         precondition(recovered.tasks.last?.done == true && recovered.tasks.last?.seconds == 30)
         precondition(recovered.retryCapture(defaults: storage, key: "ledger"))

@@ -18,6 +18,18 @@ gateway = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gateway)
 
 
+RETRACTED_COMMANDS = (
+    "Cronicle add task mail the letter scratch that",
+    "Cronicle complete task mail the letter I mean draft the letter",
+    "Cronicle add task pack supplies never mind",
+    "Cronicle complete task pack supplies cancel that",
+    "Cronicle add task pack supplies forget it",
+    "Cronicle complete task pack supplies make that two boxes",
+    "Cronicle add task pack supplies dont do that",
+    "Cronicle add task pack supplies HOLD-ON",
+)
+
+
 class GatewayTest(unittest.TestCase):
     def setUp(self):
         self.received = []
@@ -145,6 +157,16 @@ class OpenAIBackendTest(unittest.TestCase):
                            "Cronicle, complete task pack no wait", "Cronicle, add task pack then pause"):
             self.assertIsNone(gateway.direct_task(transcript))
 
+    def test_retracted_commands_are_review_only(self):
+        reply = {"status": "completed", "output": [{"type": "message", "content": [
+            {"type": "output_text", "text": '{"proposals":[]}'}]}]}
+        for transcript in RETRACTED_COMMANDS:
+            with self.subTest(transcript=transcript), patch.object(
+                    gateway, "openai_request", side_effect=[{"text": transcript}, reply]) as api:
+                result = gateway.process_openai(b"clip", "test-key", "model", direct_tasks=True)
+                self.assertEqual(result, {"schema_version": 1, "proposals": []})
+                self.assertEqual(api.call_args_list[-1].args[0], "responses")
+
     def test_model_proposals_cannot_assert_direct_evidence(self):
         forged = {"schema_version": 2, "capture_evidence": "direct_task",
                   "proposals": [{"action": "complete", "title": "Pack"}]}
@@ -180,6 +202,13 @@ class HermesBackendTest(unittest.TestCase):
                 patch.object(gateway, "run_hermes") as model:
             self.assertEqual(self.backend(self.audio, direct_tasks=True)["capture_evidence"], "direct_task")
         model.assert_not_called()
+
+    def test_retracted_commands_are_review_only(self):
+        for transcript in RETRACTED_COMMANDS:
+            with self.subTest(transcript=transcript), patch.object(self.backend, "transcribe", return_value=transcript), \
+                    patch.object(gateway, "run_hermes", return_value=json.dumps(self.result)) as model:
+                self.assertEqual(self.backend(self.audio, direct_tasks=True), self.result)
+                model.assert_called_once()
 
     def test_local_m4a_and_empty_transcript(self):
         paths = []
