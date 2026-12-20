@@ -89,6 +89,9 @@ PERSISTENCE
   exact edits can be handed to the cloud recovery agent. Apply cloud PAUSED
   and withdrawals to the already authorized project journal separately from
   local end/revoke, and verify the recovery_control or recovery_revoked record.
+  Apply the chat skill's installed-worker check before enabling recovery,
+  recording approved_edits or confirming enforcement. Verify the template
+  and outstanding runs. A legacy worker can still act after a journal pause.
 - With Basic Memory connected, follow the skill’s Basic Memory autosave rules
   on every approved change. Report local and cloud receipts separately.
 - For ordinary explicit commands use the skill's documented `docker exec

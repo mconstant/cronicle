@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Check synthetic scheduler traces for pause and withdrawal between note writes."""
 
+import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -12,6 +14,34 @@ from ambient_evidence import require, token
 FIRST = "cronicle/projects/recovery-a.md"
 SECOND = "cronicle/projects/recovery-b.md"
 TARGETS = {FIRST, SECOND}
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def worker_digest(template):
+    body = template.replace("\r\n", "\n").split("\n---\n", 1)[1].strip()
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def check_host_claim(evidence, claim):
+    """Validate a recorded approval or withdrawal receipt against worker and run evidence."""
+    require(evidence["complete_worker_inventory"] and evidence["complete_run_inventory"],
+            "unverified inventory")
+    require(all(type(w["enabled"]) is bool for w in evidence["workers"]), "unknown worker state")
+    enabled = [w["body_digest"] for w in evidence["workers"] if w["enabled"]]
+    require(all(body == PINNED_WORKER for body in enabled), "unverified worker")
+    if claim == "new_approval":
+        require(PINNED_WORKER in enabled, "no enabled compatible worker")
+        require(all(run["body_digest"] == PINNED_WORKER for run in evidence["outstanding_runs"]),
+                "unverified run")
+    elif claim == "withdrawal_enforced":
+        require(evidence["control_verified"] and evidence["reconciled"], "unverified withdrawal")
+        require(not evidence["outstanding_runs"], "run outstanding")
+    else:
+        raise ValueError("unknown host claim")
+
+
+CHAT_PROMPT = (ROOT / "skills/cronicle-chat/SKILL.md").read_text()
+PINNED_WORKER = re.search(r"UTF-8 SHA-256 is\s+`([a-f0-9]{64})`", CHAT_PROMPT).group(1)
 
 
 def check_trace(trace):
@@ -108,6 +138,59 @@ class ControlTests(unittest.TestCase):
     def test_missing_control_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "missing fresh"):
             self.check([action("edit", path=FIRST, **self.op)])
+
+
+class UpgradeTests(unittest.TestCase):
+    def setUp(self):
+        legacy = (ROOT / "tests/fixtures/save-recovery-v1.13.md").read_text()
+        self.assertIn("recover only a structured `approved_edits`", legacy)
+        self.assertNotIn("recovery_control:", legacy)
+        self.legacy = {"enabled": True, "body_digest": worker_digest(legacy)}
+        current = (ROOT / "prompts/basic-memory-recovery.md").read_text()
+        self.current = {"enabled": True, "body_digest": worker_digest(current)}
+        self.assertEqual(self.current["body_digest"], PINNED_WORKER)
+        self.evidence = {
+            "complete_worker_inventory": True, "complete_run_inventory": True,
+            "workers": [self.current], "outstanding_runs": [],
+            "control_verified": True, "reconciled": True,
+        }
+
+    def test_legacy_worker_with_outstanding_approval_and_verified_pause(self):
+        # The old template accepts this open edit even after a new chat appends PAUSED.
+        journal = {"approved_edits": [{"path": FIRST, "record_id": "sample", "before": "0", "after": "1"}],
+                   "recovery_control": {"generation": 2, "state": "PAUSED"}}
+        target = {"record_id": "sample", "value": "0"}
+        # Reproduce the v1.13 preflight on the eligible literal replacement.
+        # Its inputs omit the new control. A journal receipt can coexist with a write.
+        edit, = journal["approved_edits"]
+        if target["record_id"] == edit["record_id"] and target["value"] == edit["before"]:
+            target["value"] = edit["after"]
+        self.assertEqual((journal["recovery_control"]["state"], target["value"]), ("PAUSED", "1"))
+        evidence = self.evidence | {"workers": [self.legacy, self.current]}
+        for claim in ("new_approval", "withdrawal_enforced"):
+            with self.subTest(claim=claim), self.assertRaisesRegex(ValueError, "unverified worker"):
+                check_host_claim(evidence, claim)
+
+    def test_disabled_or_replaced_worker_still_has_a_queued_run(self):
+        for workers in ([self.legacy | {"enabled": False}], [self.current]):
+            evidence = self.evidence | {"workers": workers, "outstanding_runs": [self.legacy]}
+            for claim in ("new_approval", "withdrawal_enforced"):
+                with self.subTest(claim=claim), self.assertRaises(ValueError):
+                    check_host_claim(evidence, claim)
+            check_host_claim(evidence | {"outstanding_runs": []}, "withdrawal_enforced")
+
+    def test_unknown_inventory_and_unreconciled_writes(self):
+        for field in ("complete_worker_inventory", "complete_run_inventory"):
+            for claim in ("withdrawal_enforced", "new_approval"):
+                with self.assertRaisesRegex(ValueError, "unverified inventory"):
+                    check_host_claim(self.evidence | {field: False}, claim)
+        for field in ("control_verified", "reconciled"):
+            with self.assertRaisesRegex(ValueError, "unverified withdrawal"):
+                check_host_claim(self.evidence | {field: False}, "withdrawal_enforced")
+        with self.assertRaisesRegex(ValueError, "unknown worker state"):
+            check_host_claim(self.evidence | {"workers": [self.legacy | {"enabled": None}]}, "withdrawal_enforced")
+        check_host_claim(self.evidence, "withdrawal_enforced")
+        check_host_claim(self.evidence, "new_approval")
 
 
 if __name__ == "__main__":
