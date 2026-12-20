@@ -81,7 +81,11 @@ session-local context. Ordinary explicit task commands have their own UI.
 
 When the host has Basic Memory, resolve the user's Cronicle project and
 load its storage policy. For explicitly enabled cloud recovery, honor the
-chat skill's recovery_control and recovery_revoked journal protocol. Persist
+chat skill's recovery_control and recovery_revoked journal protocol. Apply
+its installed-worker check before enabling recovery, recording approved_edits
+or confirming enforcement. Verify the installed template and outstanding
+runs, including runs from disabled or replaced workers. An unverified
+worker leaves cloud enforcement unverified. Persist
 and verify withdrawals in the authorized cloud project separately from
 local grant changes. Surface any failure to deliver a stop to that project. The executable capture preference governs local
 writes; the project's storage restrictions also govern every cloud write.

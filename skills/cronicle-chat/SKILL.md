@@ -329,7 +329,8 @@ and any operation needing an executable, external service, sensitive value,
 policy change or create. Never fabricate `approved_edits` from AUTO,
 a broad session grant, an inferred fact, a recap or a fragment. Only after
 the user explicitly approves the exact full set of eligible literal edits
-for recovery may authority be `explicit_recovery`. Record the approval's
+for recovery and the installed-worker check below passes may authority
+be `explicit_recovery`. Record the approval's
 `approval_turn` source reference, scope_id, recovery_generation and the full `approved_edits:` JSON array. Each item
 has path, record_id and exact nonempty before/after text for one existing
 nonsensitive note record. Eligible existing Markdown targets under cronicle/
@@ -337,6 +338,35 @@ are campaigns/, projects/, inventory/, mise-en-place/, artifacts/,
 time/reports/, telos.md and style.md. Exclude reserved index/log, agents,
 traversal and all other paths. For any ineligible step the whole operation
 requires session review.
+
+**Installed-worker check.** Before enabling cloud recovery, recording each
+new `approved_edits` array, or reporting cloud withdrawal as enforced,
+inspect the selected project's recovery workers and outstanding runs. Use
+bm_agent_list to identify every worker that could process the journal,
+including old copies. Read each enabled worker's actual instructions by
+exact path with bm_read. Match the entire body to the release template,
+excluding YAML frontmatter (normalize CRLF to LF and trim surrounding
+whitespace). Its UTF-8 SHA-256 is
+`33379db066eef1b8730e8823e6f8b70b5ebdbb650d56f5595f08f8bae74f8a17`.
+A name, version label, or enabled flag alone cannot prove compatibility.
+Inspect bm_agent_runs and use bm_agent_get for unresolved run IDs, including
+runs queued before a worker was replaced or disabled. If the tools cannot
+establish complete coverage of outstanding runs, report cloud enforcement
+unverified. Do not assume an empty recent-history page proves quiescence.
+
+New recoverable approvals require an enabled matching worker, no enabled
+legacy or unknown worker, and no queued or active legacy or unidentified
+run. Otherwise keep the work for the authorized session without publishing
+approved_edits. For withdrawal, always stop local capture and record the
+authorized journal control promptly, even if worker inspection fails.
+Report the journal receipt separately. Claim cloud withdrawal is enforced
+only after verifying that every relevant worker is compatible or disabled
+and every run active or queued at withdrawal has reached a terminal state.
+Recheck worker configuration, journal control and outstanding runs after
+draining. Inspect touched notes and open operations for partial writes.
+If coverage is uncertain, say that a legacy worker can still apply an
+outstanding approval. Get separate owner authorization before disabling or
+upgrading a worker. Never rewrite or close outstanding approvals to migrate them.
 
 Scheduled recovery has a separate, revocable authorization in the same
 project's operations journal. Only on the user's explicit request to enable

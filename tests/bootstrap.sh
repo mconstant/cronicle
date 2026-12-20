@@ -108,6 +108,11 @@ done
 for prompt in "$chat" "$standard" "$developer" "$(cat skills/cronicle/SKILL.md)" "$(cat prompts/hermes-cronicle-activation.md)"; do
     grep -Fq 'PAUSED' <<< "$prompt"
     grep -Fiq 'withdrawal' <<< "$prompt"
+    grep -Fiq 'installed-worker' <<< "$prompt"
+    grep -Fq 'outstanding runs' <<< "$(tr '\n' ' ' <<< "$prompt")"
+done
+for wording in bm_agent_list bm_agent_runs bm_agent_get 'before disabling or upgrading' 'without publishing approved_edits' 'every run active or queued at withdrawal'; do
+    grep -Fq "$wording" <<< "$(tr '\n' ' ' <<< "$chat")"
 done
 for wording in 'recovery_control:' 'recovery_revoked:' 'Immediately before each destination write' 'Immediately before each closure attempt' 'matching withdrawal'; do
     grep -Fq "$wording" <<< "$recovery"

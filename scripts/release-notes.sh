@@ -27,8 +27,9 @@ clear operational updates in the same turn, including Ambient Mode. REVIEW stage
 PAUSED stops capture. Same-ID retries check the stored record first.
 For interrupted multi-note updates, a scheduled Basic Memory agent can
 finish only eligible exact note edits explicitly approved for recovery.
-The journal tracks PAUSED and scoped withdrawals. A paused or revoked
-approval cannot be replayed when the schedule resumes.
+The updated worker checks PAUSED and scoped withdrawals. Older installed
+workers may still process outstanding approvals. Verify the installed
+template and outstanding runs before relying on cloud withdrawal.
 Ledger and AUTO operations remain for an authorized session.
 [Set up automatic recovery]($source_url/docs/integrations/basic-memory.md#automatic-saves-and-recovery) · [Recovery agent template]($source_url/prompts/basic-memory-recovery.md)
 
@@ -127,8 +128,10 @@ With Basic Memory connected, journal ledger plus support notes, verify every
 changed field at each destination, and read the journal closure back.
 Never fabricate approved_edits. AUTO cannot authorize cloud recovery.
 Persist and verify cloud PAUSED and scoped withdrawals in the authorized
-operations journal independently of the local grant. The recovery agent
-checks its control before each destination write and closure.
+operations journal independently of the local grant. Apply the installed-worker
+check before enabling recovery, recording approved_edits or confirming
+enforcement. Verify the template and outstanding runs. A legacy worker can
+still act after a journal pause.
 For the full write protocol load $source_url/skills/cronicle-chat/SKILL.md#writing.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.
