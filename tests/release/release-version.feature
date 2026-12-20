@@ -13,3 +13,8 @@ Feature: A versioned container must identify itself before publication
     Given the release checkout reports its current CLI version
     When the tag workflow evaluates the following patch before registry login or push
     Then preparation fails and identifies the requested and actual versions
+
+  Scenario: A CLI and chat release omits Apple distribution
+    Given the release checkout reports its current CLI version
+    When the CLI and chat publication step runs against a recording GitHub CLI
+    Then the release contains the pinned chat bootstrap and no Apple assets

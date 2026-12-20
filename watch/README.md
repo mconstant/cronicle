@@ -111,7 +111,7 @@ available to edit or clear.
 ## Try the simulator build
 
 Use a Mac with Xcode and a watchOS simulator. Download
-`cronicle-watch-simulator.zip` from the GitHub release, unzip it, and boot
+`cronicle-watch-simulator.zip` from a [release with a Watch build](https://github.com/mconstant/cronicle/releases/tag/v1.13.0), unzip it, and boot
 an Apple Watch simulator. Then run:
 
 ```sh
