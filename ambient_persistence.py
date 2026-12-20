@@ -88,10 +88,15 @@ def read(db, kind, key):
 
 
 def result(db, op):
-    row = db.execute("SELECT id,kind,target,state,reason,attempts,revision,proposal_revision FROM capture_ops WHERE id=?", (op,)).fetchone()
+    row = db.execute("SELECT o.id,o.kind,o.target,o.state,o.reason,o.attempts,o.revision,o.proposal_revision,s.step "
+                     "FROM capture_ops o LEFT JOIN capture_steps s ON s.op=o.id AND s.step='ISSUE_DISMISSED' "
+                     "WHERE o.id=?", (op,)).fetchone()
     L.require(row, "Unknown capture operation.")
     keys = ("operation_id", "kind", "record_id", "state", "reason", "attempts", "revision", "proposal_revision")
-    return dict(zip(keys, row)) | {"destination": "Taskwarrior" if row[1] == "task" else "Cronicle SQLite"}
+    receipt = dict(zip(keys, row[:-1])) | {"destination": "Taskwarrior" if row[1] == "task" else "Cronicle SQLite"}
+    if row[-1]:
+        receipt["issue_resolution"] = "dismissed"
+    return receipt
 
 
 def authorized(db, grant, kind):
@@ -114,6 +119,8 @@ def stop_pending(db, session=None, reason="revoked"):
         db.execute(sql, (reason,))
     else:
         db.execute(sql + " AND session=?", (reason, session))
+    db.execute("UPDATE capture_ops SET payload='{}' WHERE state IN ('failed','conflict') "
+               "AND (? IS NULL OR session=?)", (session, session))
 
 
 def hold_pending(db, grant):
@@ -381,10 +388,11 @@ def dispatch(db, action, data):
     elif action == "end":
         L.fields(data, "session_id grant_id")
         session = identifier(data["session_id"])
-        old = db.execute("SELECT id FROM capture_grants WHERE session=?", (session,)).fetchone()
-        if old and old[0] == data.get("grant_id", old[0]):
-            hold_pending(db, old[0])
-            db.execute("DELETE FROM capture_grants WHERE id=?", (old[0],))
+        L.require("grant_id" in data, "Session end requires the issuing grant_id.")
+        grant = identifier(data["grant_id"])
+        if db.execute("SELECT 1 FROM capture_grants WHERE session=? AND id=?", (session, grant)).fetchone():
+            hold_pending(db, grant)
+            db.execute("DELETE FROM capture_grants WHERE id=?", (grant,))
         value = {"session_active": db.execute(
             "SELECT 1 FROM capture_grants WHERE session=? AND expires>?", (session, time.time())).fetchone() is not None}
     elif action == "revoke":
@@ -463,7 +471,10 @@ def dispatch(db, action, data):
         L.require(active, "Inactive grant.")
         session, kinds = active[0], json.loads(active[1])
         value = []
-        for op, kind, state in db.execute("SELECT id,kind,state FROM capture_ops WHERE session=? ORDER BY admitted", (session,)):
+        for op, kind, state in db.execute(
+            "SELECT id,kind,state FROM capture_ops WHERE session=? AND NOT EXISTS "
+            "(SELECT 1 FROM capture_steps WHERE op=capture_ops.id AND step='ISSUE_DISMISSED') ORDER BY admitted", (session,)
+        ):
             if kind in kinds and state not in ("verified", "dismissed") and (action == "issues" or state in ("review", "provisional")):
                 value.append(result(db, op))
     elif action == "submit":
@@ -477,13 +488,21 @@ def dispatch(db, action, data):
         L.require(action in ("approve", "dismiss"), "Unknown capture action.")
         L.fields(data, "operation_id grant_id proposal_revision")
         op = identifier(data["operation_id"])
-        grant, kind, state = db.execute("SELECT grant_id,kind,state FROM capture_ops WHERE id=?", (op,)).fetchone() or (None, None, None)
-        L.require(grant == data["grant_id"] and authorized(db, grant, kind) and policy(db) != "PAUSED", "Inactive grant.")
+        grant = identifier(data["grant_id"])
+        row = db.execute("SELECT o.grant_id,o.kind,o.state FROM capture_ops o JOIN capture_grants g ON g.session=o.session "
+                         "WHERE o.id=? AND g.id=?", (op, grant)).fetchone()
+        L.require(row and authorized(db, grant, row[1]) and policy(db) != "PAUSED", "Inactive grant.")
+        issuing_grant, _, state = row
+        close_issue = action == "dismiss" and state in ("failed", "conflict", "blocked")
+        L.require(close_issue or issuing_grant == grant, "Inactive grant.")
         revision = result(db, op)["proposal_revision"]
         supplied = data.get("proposal_revision", 1)
         L.require(type(supplied) is int and supplied == revision, "Proposal revision changed; inspect again.")
         desired = "queued" if action == "approve" else "dismissed"
-        if state in ("review", "provisional"):
+        if close_issue:
+            db.execute("UPDATE capture_ops SET payload='{}' WHERE id=?", (op,))
+            step(db, op, "ISSUE_DISMISSED")
+        elif state in ("review", "provisional"):
             if action == "approve":
                 step(db, op, "PENDING")
                 db.execute("UPDATE capture_ops SET state=? WHERE id=?", (desired, op))

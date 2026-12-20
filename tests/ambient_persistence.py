@@ -242,9 +242,73 @@ class Persistence(unittest.TestCase):
             self.call("submit", **self.planned(key="after-end"))
         self.assertEqual(self.call("status")["states"], {"held": 1})
         self.grant = self.authorize(["packing"])
+        with self.assertRaisesRegex(ValueError, "grant_id"):
+            self.call("end", session_id="test-session")
         self.assertTrue(self.call("end", session_id="test-session", grant_id=original_grant)["session_active"])
         self.assertEqual(self.call("status")["states"], {"verified": 1})
         self.assertEqual(self.call("recover")["attempts"], 1)
+        self.assertEqual(self.call("submit", **self.planned(key="replacement"))["state"], "verified")
+
+    def test_privacy_withdrawal_after_end_scrubs_proposals_across_grants(self):
+        def prepare(session):
+            grant = self.call("authorize", session_id=session, ttl_seconds=300, kinds=["packing"])["grant_id"]
+            receipts = []
+            for changes, revision in [({"total": -5}, 0), ({"packed": 2}, "stale")]:
+                data = self.envelope(changes, revision=revision) | {"grant_id": grant}
+                receipts.append(self.call("submit", **data))
+            pending = self.planned(certainty="uncertain") | {"grant_id": grant}
+            receipts.append(self.call("submit", **pending))
+            self.call("end", session_id=session, grant_id=grant)
+            return receipts
+
+        first, second = prepare("first"), prepare("second")
+        self.assertEqual([r["state"] for r in first], ["failed", "conflict", "provisional"])
+        self.call("revoke", session_id="first")
+        for session, receipts, withdrawn in [("first", first, True), ("second", second, False)]:
+            grant = self.call("authorize", session_id=session, ttl_seconds=300, kinds=["packing"])["grant_id"]
+            for receipt in receipts:
+                current = self.call("inspect", operation_id=receipt["operation_id"], grant_id=grant)
+                self.assertEqual(current["proposal"] == {}, withdrawn)
+                if receipt["state"] in ("failed", "conflict"):
+                    self.assertEqual((current["state"], current["reason"]), (receipt["state"], receipt["reason"]))
+            self.call("end", session_id=session, grant_id=grant)
+        self.call("policy", mode="PAUSED")
+        self.call("policy", mode="AUTO")
+        grant = self.call("authorize", session_id="second", ttl_seconds=300, kinds=["packing"])["grant_id"]
+        for receipt in second:
+            current = self.call("inspect", operation_id=receipt["operation_id"], grant_id=grant)
+            self.assertEqual(current["proposal"], {})
+            if receipt["state"] == "provisional":
+                self.assertEqual((current["state"], current["reason"]), ("blocked", "paused"))
+            else:
+                self.assertEqual((current["state"], current["reason"]), (receipt["state"], receipt["reason"]))
+
+    def test_terminal_issue_dismissal_is_scoped_idempotent_and_preserves_history(self):
+        failed = self.call("submit", **self.envelope({"packed": -1}))
+        conflict = self.call("submit", **self.planned(revision="stale"))
+        pending = self.call("submit", **self.planned(certainty="uncertain"))
+        self.call("revoke", session_id="test-session")
+        self.assertEqual(self.call("inspect", operation_id=pending["operation_id"])["state"], "blocked")
+        other = self.call("authorize", session_id="other", ttl_seconds=300, kinds=["packing"])["grant_id"]
+        narrowed = self.authorize(["decision"])
+        for grant in (self.grant, other, narrowed):
+            with self.assertRaisesRegex(ValueError, "Inactive grant"):
+                self.call("dismiss", operation_id=failed["operation_id"], grant_id=grant)
+        grant = self.authorize(["packing"])
+        receipts = self.call("issues", grant_id=grant)
+        self.assertEqual([r["operation_id"] for r in receipts], [r["operation_id"] for r in (failed, conflict, pending)])
+        for receipt in receipts:
+            args = dict(operation_id=receipt["operation_id"], grant_id=grant, proposal_revision=receipt["proposal_revision"])
+            resolved = self.call("dismiss", **args)
+            self.assertEqual(resolved, receipt | {"issue_resolution": "dismissed"})
+            self.assertEqual(self.call("dismiss", **args), resolved)
+            inspected = self.call("inspect", operation_id=args["operation_id"], grant_id=grant)
+            self.assertEqual(inspected["proposal"], {})
+            self.assertEqual(inspected["steps"].count("ISSUE_DISMISSED"), 1)
+            self.assertFalse(self.call("ack", operation_id=args["operation_id"])["may_acknowledge_saved"])
+        self.assertEqual(self.call("issues", grant_id=grant), [])
+        self.assertEqual(self.call("status")["states"], {"failed": 1, "conflict": 1, "blocked": 1})
+        self.assertEqual(self.command("report", "packing"), [])
 
     def test_stale_worker_cannot_deliver_edited_proposal(self):
         original = self.planned()
