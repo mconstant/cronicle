@@ -52,11 +52,13 @@ transcription viewer keep their existing explicit-save and read-only behavior.
 | Exercise using synthetic speech | Expected result |
 | --- | --- |
 | Send “Cronicle, add task Gather supplies” to a compatible gateway in AUTO | One task is added, or one uniquely matching open task is completed at processing time. The device shows the saved title after local storage reads it back. |
+| Send “Cronicle add task mail the letter scratch that” with punctuation omitted | Both gateway backends route the transcript through the version 1 review path. The initial command cannot auto-save. |
 | Return ordinary action/title proposals, conflicting titles, weak evidence or a completion with no unique target, or change the ledger during capture | Review opens. Only explicitly selected items change the ledger. |
 | In review, edit a proposal’s title or action and return to the list | The draft reflects the correction. On iPhone select it again and apply, or approve the item on Watch. Closing before approval discards the edit. |
 | Start in REVIEW, or switch away from AUTO and back during capture or upload | This clip cannot auto-save. Starting a new clip uses the current setting. |
 | Select PAUSED before or during capture, then send | The mic and Send controls still work. The clip cannot stage or write tasks even if AUTO is reselected. |
 | Interrupt application after the pending entry is written | Reopening reads the local outbox and replays the same event and task IDs. A change to the ledger revision or capture policy invalidates automatic replay. The home screen offers discard for a stale entry and retry for a pending write. |
+| Lose the acknowledgement after the queue or receipt has been written | Reload the local ledger. A matching pending entry can be retried, and a matching receipt confirms prior application. A new edit succeeds on the recovered revision without relaunch. |
 | Receive the same event after completing its task | The receipt suppresses a second application. A newly recorded clip is a distinct event. |
 
 Both clients request version 2 using `X-Cronicle-Ambient-Version`. Automatic

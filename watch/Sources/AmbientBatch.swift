@@ -164,8 +164,9 @@ extension WatchLedger {
     // Persist and read back the outbox before attempting its ledger mutation.
     mutating func saveDirect(_ proposal: AmbientProposal, eventID: String, at date: Date,
                              defaults: UserDefaults, key: String) -> CaptureResult {
-        guard matchesStored(in: defaults, key: key) else { return .failed }
-        if let receipt = captureReceipts?[eventID] { return receipt == proposal ? .alreadySaved : .failed }
+        if !matchesStored(in: defaults, key: key) || captureReceipts?[eventID] != nil {
+            return reconcileCapture(eventID: eventID, proposal: proposal, defaults: defaults, key: key)
+        }
         guard CapturePolicy.current(in: defaults) == .auto else { return .review }
         if pendingCapture == nil {
             var staged = self
@@ -174,11 +175,13 @@ extension WatchLedger {
                   let pending = staged.pendingCapture else { return .review }
             do {
                 try staged.persist(to: defaults, key: key, replacing: self, revision: pending.stagedRevision)
-            } catch { return .failed }
+            } catch {
+                return reconcileCapture(eventID: eventID, proposal: proposal, defaults: defaults, key: key)
+            }
             self = staged
         }
         guard pendingCapture?.eventID == eventID, pendingCapture?.proposal == proposal else { return .failed }
-        return retryCapture(defaults: defaults, key: key) ? .saved : .pending
+        return applyPending(defaults: defaults, key: key)
     }
 
     func canReplayCapture(in defaults: UserDefaults) -> Bool {
@@ -187,14 +190,39 @@ extension WatchLedger {
             pending.policyGeneration == CapturePolicy.generation(in: defaults)
     }
 
+    // A failed acknowledgement can follow a successful write. Reload the canonical
+    // revision before interpreting the receipt, even when the event is absent or changed.
+    private mutating func reconcileCapture(eventID: String, proposal: AmbientProposal,
+                                           defaults: UserDefaults, key: String) -> CaptureResult {
+        let synchronized = defaults.synchronize()
+        guard let canonical = Self.load(from: defaults, key: key) else { return .failed }
+        self = canonical
+        guard synchronized else { return .failed }
+        if let receipt = captureReceipts?[eventID] {
+            return receipt == proposal ? .alreadySaved : .failed
+        }
+        if pendingCapture?.eventID == eventID && pendingCapture?.proposal == proposal { return .pending }
+        return .failed
+    }
+
+    private mutating func applyPending(defaults: UserDefaults, key: String) -> CaptureResult {
+        guard let pending = pendingCapture else { return .failed }
+        guard canReplayCapture(in: defaults) else { return .pending }
+        var finished = self
+        guard finished.finishCapture() else { return .pending }
+        do {
+            try finished.persist(to: defaults, key: key, replacing: self)
+        } catch {
+            return reconcileCapture(eventID: pending.eventID, proposal: pending.proposal, defaults: defaults, key: key)
+        }
+        self = finished
+        return .saved
+    }
+
     mutating func retryCapture(defaults: UserDefaults, key: String) -> Bool {
         guard pendingCapture != nil else { return true }
-        guard canReplayCapture(in: defaults) else { return false }
-        var finished = self
-        guard finished.finishCapture() else { return false }
-        do { try finished.persist(to: defaults, key: key, replacing: self) } catch { return false }
-        self = finished
-        return true
+        let result = applyPending(defaults: defaults, key: key)
+        return result == .saved || result == .alreadySaved
     }
 }
 
