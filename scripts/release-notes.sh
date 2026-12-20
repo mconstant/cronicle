@@ -21,11 +21,14 @@ fi
 cat <<NOTES
 ## Automatic Basic Memory saves
 
-AUTO saves clear operational updates in an active authorized session,
-including Ambient Mode, during the same turn. REVIEW stages proposals for approval.
+The executable capture adapter persists supported changes in an active
+authorized session. The chat prompt directs a connected assistant to save
+clear operational updates in the same turn, including Ambient Mode. REVIEW stages proposals for approval.
 PAUSED stops capture. Same-ID retries check the stored record first.
 For interrupted multi-note updates, a scheduled Basic Memory agent can
 finish only eligible exact note edits explicitly approved for recovery.
+The journal tracks PAUSED and scoped withdrawals. A paused or revoked
+approval cannot be replayed when the schedule resumes.
 Ledger and AUTO operations remain for an authorized session.
 [Set up automatic recovery]($source_url/docs/integrations/basic-memory.md#automatic-saves-and-recovery) · [Recovery agent template]($source_url/prompts/basic-memory-recovery.md)
 
@@ -48,7 +51,8 @@ synthetic data. Native HealthKit ingestion is not included.
 
 ## Durable state by default
 
-Cronicle saves clear authorized AUTO updates and approved REVIEW changes without being asked. It keeps a
+The executable uses AUTO for clear authorized updates and REVIEW for explicitly
+approved proposals. A verified write to the chosen destination keeps a
 best-effort digital twin of your world (things, places, values), your will
 (campaigns with their why and themes, telos, commitments) and your history
 (time and a calendar chronicle of what you did). Equipment has one record
@@ -57,15 +61,15 @@ commitments stay closed, and unknown time stays unknown. \`cronicle notes
 check\` and \`cronicle notes migrate\` verify and safely migrate existing notes.
 [Notes format]($source_url/docs/notes-format.md)
 
-## Campaigns that last, in ChatGPT and Claude
+## Campaign notes in a tool-enabled chat
 
-Connect the Basic Memory Cloud plugin and Cronicle's chat mode keeps its
-ledger and campaign pages in your Markdown notes. Commitments, plans and
-manifests carry over to the next day and the next chat, with no
-installation or server. Notes follow one standard layout for campaigns,
-inventories, manifests and artifacts. Say "Save this chat to Cronicle" in
-an earlier conversation to bring its work in, and approve it first.
-[Set up durable notes and backups]($source_url/docs/integrations/basic-memory.md)
+Connect Basic Memory in the session you intend to use. Verify the project,
+save a test record and read it from a new session. The connector's synthetic
+multi-note trial checked storage and readback. End-to-end AUTO persistence
+in ChatGPT Voice and Claude awaits separate live trials. If a voice session
+cannot call the note tools, use a supported text chat or export the current
+chat. [Host evidence]($source_url/docs/capabilities.md) ·
+[Set up durable notes]($source_url/docs/integrations/basic-memory.md)
 
 ## Runs natively on Apple Silicon
 
@@ -78,8 +82,8 @@ volume, then recreate the container from this image without that flag.
 
 Commitments now keep their counterparty, scope, pay, estimate, date and
 restrictions, and every daily report lists each open one. Handoff format
-v1 moves state between ChatGPT, Claude and Cronicle without silent loss:
-import is idempotent and reports conflicts instead of overwriting. Chat
+v1 carries structured state between hosts. Executable import is idempotent
+and reports conflicts instead of overwriting. Chat
 sessions now warn that their state lives only in that chat.
 
 [Execution contract and handoff format]($source_url/docs/execution-contract.md) · [Platform capabilities]($source_url/docs/capabilities.md) · [Prior-art review]($source_url/docs/product-research/lifetime-memory-prior-art.md)
@@ -122,6 +126,9 @@ or writes report the affected destination. Keep Developer Mode separate.
 With Basic Memory connected, journal ledger plus support notes, verify every
 changed field at each destination, and read the journal closure back.
 Never fabricate approved_edits. AUTO cannot authorize cloud recovery.
+Persist and verify cloud PAUSED and scoped withdrawals in the authorized
+operations journal independently of the local grant. The recovery agent
+checks its control before each destination write and closure.
 For the full write protocol load $source_url/skills/cronicle-chat/SKILL.md#writing.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.

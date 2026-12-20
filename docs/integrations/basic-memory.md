@@ -1,11 +1,10 @@
 # Cronicle with Basic Memory Cloud
 
 [Basic Memory Cloud](https://basicmemory.com/) gives ChatGPT and Claude a
-hosted notebook of plain Markdown notes. With its plugin connected, Cronicle's
-chat mode keeps its ledger and campaign pages there instead of only in the
-conversation. Your plans, commitments and manifests carry over to the next
-day, the next chat, and the other assistant. You don't have to install
-anything or run a server.
+hosted notebook of plain Markdown notes. To keep work across chats, select the same project
+in a tool-enabled session and check the records through a fresh read. The
+synthetic connector trial verified storage and read-back. End-to-end AUTO
+capture in ChatGPT Voice and Claude awaits separate live trials.
 
 ## What Cronicle stores
 
@@ -55,7 +54,21 @@ See the [writing protocol](../../skills/cronicle-chat/SKILL.md#writing).
 
 For recovery after the chat closes, a Basic Memory Cloud project with
 agents can run the [Cronicle save recovery agent](../../prompts/basic-memory-recovery.md).
-To enable it, ask the connected assistant to save that template with its
+On an explicit request to enable scheduled recovery, the authorized host
+initializes and verifies an ENABLED generation in the operations journal.
+Each exact approval carries the matching generation and originating scope.
+PAUSED advances the generation; a scoped withdrawal revokes an operation
+or its whole originating scope. A resumed schedule cannot revive prior
+approvals. The host checks the stored control after the write. A failed
+control write leaves cloud withdrawal unverified. The agent rechecks the
+journal immediately before each destination write and the final closure,
+including on retry. Separate note writes have a race window between a
+control read and a destination write; inspect partial outcomes on withdrawal.
+The closure itself uses the fresh journal checksum. These rules also apply
+when upgrading an older recovery template. Install the updated template
+and initialize the journal under the project owner's authorization.
+
+To install it, ask the connected assistant to save that template with its
 frontmatter at `cronicle/agents/save-recovery.md` in the same project and
 verify its schedule with `bm_agent_list`. It checks the operation journal
 hourly and completes only whole operations carrying explicitly approved
@@ -65,7 +78,9 @@ must never fabricate `approved_edits` to make AUTO work cloud-recoverable. An in
 pending for review. It reads only project notes. It has no access to
 microphones, closed conversations, or the local phone and Watch ledgers.
 Cloud agent runs use workspace credits. Set `enabled: false` in the agent
-note to pause recovery.
+note to stop scheduling new runs. To withdraw authority from pending work,
+persist and verify the journal PAUSED control or the scoped withdrawal.
+An already-issued destination write may still complete.
 
 ## Connect ChatGPT
 
@@ -79,7 +94,10 @@ note to pause recovery.
    [latest release](https://github.com/mconstant/cronicle/releases/latest).
    Cronicle should say "Durable notes: Basic Memory", and on the very first
    run that it will create the ledger at your first confirmed change.
-5. In voice, keep the plugin enabled for the conversation and talk as usual.
+5. In voice, verify the tool is available in that session. Check an actual
+   saved record through a separate read before relying on it. Use a supported
+   text session or Export Cronicle if tools are missing. Voice support varies
+   by app, account and surface. [OpenAI's app troubleshooting guide](https://help.openai.com/en/articles/20001497-troubleshooting-plugins-and-apps-in-chatgpt).
    Ask "What's in flight?" in a later session to check that it read the
    ledger back.
 
@@ -138,7 +156,11 @@ recorded time.
 
 Add a custom connector with the server URL
 `https://cloud.basicmemory.com/mcp`, sign in, then paste the same Start in
-chat prompt ([cloud guide](https://docs.basicmemory.com/cloud/cloud-guide)).
+chat prompt. Verify project selection, write and fresh-session readback on
+your chosen Claude surface. Claude supports connected tools in voice mode;
+Cronicle's end-to-end capture there still requires a live host trial.
+[Basic Memory Cloud guide](https://docs.basicmemory.com/cloud/cloud-guide) ·
+[Claude voice-mode guide](https://support.claude.com/en/articles/11101966-use-voice-mode).
 
 ## Back up everything
 

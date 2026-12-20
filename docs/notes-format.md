@@ -182,7 +182,15 @@ the full literal edits for cloud recovery, eligible operations may use
 `authority: explicit_recovery`, an `approval_turn` reference and an
 `approved_edits:` array with path, record_id, before and after for each
 destination. Never generate synthetic approval or split off an eligible
-subset. [Cloud recovery eligibility](../prompts/basic-memory-recovery.md).
+subset. The interactive owner-authorized host records project recovery
+controls as `recovery_control:` JSON with positive integer generation and
+state ENABLED or PAUSED. A malformed, missing, or incomplete control history
+requires session review. Bind each approved operation to `recovery_generation`
+and `scope_id`. A `recovery_revoked:` entry identifies its generation,
+scope_id and optional operation_id. The agent reads these controls before
+each edit and closure. A missing control or matching withdrawal leaves it
+pending. Upgrading or resuming a scheduler cannot authorize legacy entries.
+[Cloud recovery eligibility](../prompts/basic-memory-recovery.md).
 
 Read back the pending entry before applying edits. Check each revision,
 write with the current checksum, and fresh-read **every** destination

@@ -95,9 +95,9 @@ write("index.html", "A record of what you did", `<section class="hero"><div><h1>
 <section aria-labelledby="start-in-chat">
 <h2 id="start-in-chat">Start in chat</h2>
 <p>Copy the prompt below and paste it into a new chat.</p>
-<pre class="chat-prompt"><code>Follow the “Start in chat” instructions at ${repo}/releases/latest and use Mise en Place Mode. Make sure I know this works best left to ambiently listen in voice mode. I'll give you more context on what I'm working on.</code></pre>
+<pre class="chat-prompt"><code>Follow the “Start in chat” instructions at ${repo}/releases/latest and use Mise en Place Mode. Check which storage tools this session can use and tell me where my changes will be saved. I'll give you more context on what I'm working on.</code></pre>
 </section>
-<p>Want campaigns that last past today? <a href="guides/basic-memory.html">Connect Basic Memory in ChatGPT or Claude</a>. Cronicle then keeps a best-effort digital twin of your world, will and history in your own notes, saving as you go, with backups you control. <a href="guides/notes-format.html">See what it keeps</a>.</p>
+<p>Want campaigns that last past today? <a href="guides/basic-memory.html">Connect Basic Memory in ChatGPT or Claude</a>. Verify a test write in the selected project, then read it from a fresh session. ChatGPT Voice and Claude still need separate live trials of automatic capture. Without a writable connector, export the conversation to carry it forward. <a href="guides/notes-format.html">See what it keeps</a>.</p>
 <a class="secondary" href="guides/watch.html">Explore the Watch app</a></div>
 <aside class="brief" aria-labelledby="example-report">
   <header class="report-header">

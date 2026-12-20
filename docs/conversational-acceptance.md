@@ -294,7 +294,18 @@ audible silence were observed. A scripted transcript cannot verify either.
    after text. Verify both remain pending with zero writes or closures. Separately approve the
    exact literal before/after changes for a complete eligible note-only
    operation for recovery. Interrupt it, run recovery twice, and inspect
-   all fields and one closure. Record run results separately from host trials.
+   all fields and one closure. In a separate two-note trial, have the
+   authorized interactive host initialize an ENABLED journal generation,
+   explicitly approve the exact edits, and withhold the second edit until a
+   PAUSED generation is read back. Verify that a fresh scheduler read
+   leaves the first change visible, the second unapplied and the operation
+   pending. Repeat with a scope withdrawal and an operation-specific
+   withdrawal, then with withdrawal immediately before closure. Re-enable
+   at the next generation and run twice. The old approval remains unusable.
+   Record control revisions, destinations, scheduler reads and the observed
+   writes and closure, without recording transcripts or personal data.
+   `python3 tests/recovery_control.py` checks synthetic traces for these
+   control boundaries. Record live scheduler results separately.
 
 For each case retain synthetic before/after values, stable event/operation
 and record IDs, destination/revision receipts, failure state, duplicate

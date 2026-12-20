@@ -104,3 +104,15 @@ grep -Fq 'revision_checksum' <<< "$chat"
 for prompt in "$standard" "$developer" "$(cat prompts/hermes-cronicle-activation.md)" "$(cat skills/cronicle/SKILL.md)"; do
     grep -Fq 'docker exec cronicle cronicle capture status' <<< "$(tr '\n' ' ' <<< "$prompt")"
 done
+
+for prompt in "$chat" "$standard" "$developer" "$(cat skills/cronicle/SKILL.md)" "$(cat prompts/hermes-cronicle-activation.md)"; do
+    grep -Fq 'PAUSED' <<< "$prompt"
+    grep -Fiq 'withdrawal' <<< "$prompt"
+done
+for wording in 'recovery_control:' 'recovery_revoked:' 'Immediately before each destination write' 'Immediately before each closure attempt' 'matching withdrawal'; do
+    grep -Fq "$wording" <<< "$recovery"
+done
+grep -Fq 'scope_id' <<< "$chat"
+grep -Fq 'recovery_generation' <<< "$chat"
+grep -Fq 'in ChatGPT Voice and Claude awaits separate live trials' <<< "$(tr '\n' ' ' <<< "$notes")"
+PYTHONDONTWRITEBYTECODE=1 python3 tests/recovery_control.py

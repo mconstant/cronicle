@@ -79,11 +79,16 @@ PERSISTENCE
   complete turn with stable event/operation IDs, then inspect and read back
   all changed fields. Call capture ack and require may_acknowledge_saved=true
   before a saved acknowledgment. Use the same IDs across retries. An unsupported or
-  denied operation stays visible. Never route around the adapter.
+  denied operation stays visible. On ordinary Stop/disconnect submit capture
+  end with that connection's session_id and issuing grant_id. Use capture
+  issues under a current grant, and capture dismiss only for the requested
+  unresolved operation; retain the prior failure receipt. Never route around the adapter.
 - For a ledger plus support-note change, journal the entire destination set
   first. Verify each record and the journal closure before reporting completion.
   AUTO does not create approved_edits. Only explicitly approved, eligible
-  exact edits can be handed to the cloud recovery agent.
+  exact edits can be handed to the cloud recovery agent. Apply cloud PAUSED
+  and withdrawals to the already authorized project journal separately from
+  local end/revoke, and verify the recovery_control or recovery_revoked record.
 - With Basic Memory connected, follow the skill’s Basic Memory autosave rules
   on every approved change. Report local and cloud receipts separately.
 - For ordinary explicit commands use the skill's documented `docker exec
