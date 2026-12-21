@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "criteria": {
+    "deduplicate": "Retain stable delivery identity across duplicate requests.",
+    "clarify-ledger": "Resolve the ambiguous target before writing a ledger entry.",
+    "offline-capture": "Distinguish queued capture from completed phone delivery."
+  }
+}
