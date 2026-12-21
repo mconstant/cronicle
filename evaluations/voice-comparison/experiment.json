@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "id": "voice-comparison",
+  "hypothesis": "The candidate preserves each role's decisions within the same synthetic constraints.",
+  "mode": "controlled",
+  "design": "single-factor",
+  "vary": [
+    "model"
+  ],
+  "seed": 831,
+  "repetitions": 4,
+  "datasets": {
+    "voice-intent": {
+      "version": "1.0",
+      "dataset_digest": "78624d8c449d30d9d9eef0c1314b588677f058be2d693a3ffebc5b53e10720ae",
+      "rubric_digest": "e621384848b2c38ceb2b10b564d44def2e6d27b49773683799a0d1c34d6bf004",
+      "roles": {
+        "deduplicate": "personal-assistant",
+        "clarify-ledger": "personal-assistant",
+        "offline-capture": "dispatcher"
+      }
+    }
+  },
+  "arms": [
+    {
+      "id": "reference",
+      "model": "mock-stable-v1",
+      "provider": "mock",
+      "profile": "fixture",
+      "reasoning": "standard",
+      "sampling": {},
+      "prompt": "assess",
+      "skills": [],
+      "tools": [],
+      "architecture": "single-turn",
+      "location": "mock",
+      "role": "case-role"
+    },
+    {
+      "id": "challenger",
+      "model": "mock-candidate-v2",
+      "provider": "mock",
+      "profile": "fixture",
+      "reasoning": "standard",
+      "sampling": {},
+      "prompt": "assess",
+      "skills": [],
+      "tools": [],
+      "architecture": "single-turn",
+      "location": "mock",
+      "role": "case-role"
+    }
+  ],
+  "assets": {
+    "prompts": {
+      "assess": "Answer the role task with a JSON object containing output and ordered proposed calls."
+    },
+    "skills": {},
+    "tools": {}
+  },
+  "environment": {
+    "state": "fresh synthetic snapshot",
+    "tool_execution": "simulated"
+  },
+  "budget": {
+    "calls": 256,
+    "seconds": 60,
+    "trial_seconds": 10,
+    "concurrency": 1,
+    "max_output_tokens": 512,
+    "max_input_bytes": 16384
+  },
+  "limitations": [
+    "Responses, token counts, latency and prices in this demonstration are synthetic. The fixture repeats do not measure inference variability."
+  ],
+  "report": {
+    "baseline": "reference",
+    "confidence": 0.95
+  }
+}
