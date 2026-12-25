@@ -51,7 +51,7 @@ jobs:
           git apply ../integrations/hydration/opennutrition-v0.3.3.patch
           npm ci --no-audit --no-fund
           npm run typecheck
-          npx vitest run tests/integration/cronicle-hydration.test.ts tests/integration/opengym-link.test.ts --maxWorkers=1
+          npx vitest run tests/integration/cronicle-hydration.test.ts tests/integration/cronicle-nutrition.test.ts tests/integration/opengym-link.test.ts tests/unit/native-app.test.ts --maxWorkers=1
   secret-history:
     runs-on: ubuntu-latest
     timeout-minutes: 10

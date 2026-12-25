@@ -124,7 +124,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/recovery_control.py
 
 # Exercise the hydration instructions as rendered in all three release prompts.
 for prompt in "$chat" "$standard" "$developer"; do
-    for term in 'check_connection' 'synthetic only' 'device verification'; do
+    for term in 'check_connection' 'synthetic only' 'device verification' 'get_nutrition_status' 'revise_entry'; do
         grep -Fq "$term" <<< "$prompt"
     done
 done

@@ -1,5 +1,8 @@
 # Hydration from ChatGPT
 
+The [conversational nutrition candidate](chatgpt-nutrition.md) adds separately granted tools to this private Sites path. The water-only installation and its grants continue to work.
+
+
 First discover the account, chat surface and available tools. Ask for discovery
 without submitting a drink. On a personal account, look under **Plugins →
 Personal → Created by you** for the private Sites plugin. On a workspace that

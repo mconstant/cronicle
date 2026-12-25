@@ -1,5 +1,6 @@
 """Outbound single-owner Sites worker. Never start it against a live diary without approval."""
 
+import argparse
 import asyncio
 import os
 import time
@@ -12,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from diary import DiaryFailure, https_setting, private_token, record_water, validate_date, water_token
+from diary import DiaryFailure, https_setting, nutrition_exchange, private_token, record_water, validate_date, water_token
 
 
 def fixed_origin(name):
@@ -58,13 +59,7 @@ def water_payload(job, now):
         raise ValueError("Unexpected job fields")
     if type(job["amount_ml"]) is not int or not 1 <= job["amount_ml"] <= 5000:
         raise ValueError("Invalid volume")
-    if type(job["lease_until"]) is not int or type(job["expires_at"]) is not int:
-        raise ValueError("Invalid deadlines")
-    if (
-        not now + 16000 < job["lease_until"] <= min(job["expires_at"], now + 65000)
-        or job["expires_at"] > now + 3605000
-    ):
-        raise ValueError("Lease is unsafe for a diary write")
+    validate_lease(job, now)
     day = date.fromisoformat(job["diary_date"])
     if day.isoformat() != job["diary_date"]:
         raise ValueError("Invalid date")
@@ -72,14 +67,25 @@ def water_payload(job, now):
     return {"request_id": job["request_id"], "date": day.isoformat(), "amount_ml": job["amount_ml"]}
 
 
-async def cycle(config, client):
+def validate_lease(job, now):
+    if type(job["lease_until"]) is not int or type(job["expires_at"]) is not int:
+        raise ValueError("Invalid deadlines")
+    if (
+        not now + 16000 < job["lease_until"] <= min(job["expires_at"], now + 65000)
+        or job["expires_at"] > now + 3605000
+    ):
+        raise ValueError("Lease is unsafe for a diary write")
+
+
+async def cycle(config, client, nutrition=False):
+    route = "/worker/nutrition" if nutrition else "/worker"
     headers = {
         "OAI-Sites-Authorization": "Bearer " + config.service,
         "X-Cronicle-Poller": config.poller,
         "X-Cronicle-Owner": config.owner,
     }
     response = await client.post(
-        config.site + "/worker/claim", json={}, headers=headers, follow_redirects=False
+        config.site + route + "/claim", json={}, headers=headers, follow_redirects=False
     )
     response.raise_for_status()
     claim = response.json()
@@ -89,33 +95,46 @@ async def cycle(config, client):
     if job is None:
         return False
     ack = {name: normalized_id(job[name]) for name in ("request_id", "lease_id")}
-    try:
-        payload = water_payload(job, int(time.time() * 1000))
-    except (ValueError, TypeError, KeyError, AttributeError):
-        ack["outcome"] = "needs_review"
-    else:
+    if nutrition:
+        ack.update(operation=job["operation"], phase=job["state"])
         try:
+            validate_lease(job, int(time.time() * 1000))
             async with asyncio.timeout(15):
-                receipt = await record_water(client, config.diary, config.token, payload)
-            ack.update(outcome="diary_recorded", entry_id=receipt["entry_id"])
+                ack.update(await nutrition_exchange(client, config, job))
         except DiaryFailure as exc:
             ack["outcome"] = exc.outcome
-        except TimeoutError:
+        except (ValueError, TypeError, KeyError, AttributeError):
+            ack["outcome"] = "needs_review"
+        except (httpx.HTTPError, TimeoutError):
             ack["outcome"] = "retry"
+    else:
+        try:
+            payload = water_payload(job, int(time.time() * 1000))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            ack["outcome"] = "needs_review"
+        else:
+            try:
+                async with asyncio.timeout(15):
+                    receipt = await record_water(client, config.diary, config.token, payload)
+                ack.update(outcome="diary_recorded", entry_id=receipt["entry_id"])
+            except DiaryFailure as exc:
+                ack["outcome"] = exc.outcome
+            except TimeoutError:
+                ack["outcome"] = "retry"
     result = await client.post(
-        config.site + "/worker/ack", json=ack, headers=headers, follow_redirects=False
+        config.site + route + "/ack", json=ack, headers=headers, follow_redirects=False
     )
     result.raise_for_status()
     return True
 
 
-async def run():
+async def run(nutrition=False):
     config = WorkerConfig.load()
     backoff = 5
     async with httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
         while True:
             try:
-                worked = await cycle(config, client)
+                worked = await cycle(config, client, nutrition)
                 backoff = 5
                 await asyncio.sleep(1 if worked else 15)
             except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
@@ -126,4 +145,6 @@ async def run():
 
 
 if __name__ == "__main__":
-    asyncio.run(run())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--nutrition", action="store_true", help="Consume the separately credentialed nutrition queue")
+    asyncio.run(run(parser.parse_args().nutrition))

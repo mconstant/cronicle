@@ -151,3 +151,5 @@ Apply only clear changes within the active scope and capture policy.
 See the [capability matrix](../docs/capabilities.md) for the Hermes
 versions, models and scenarios tested with this prompt, and for what
 remains untested.
+
+For conversational nutrition, load the skill's nutrition section and discover the private tools in this session. Use a separately granted nutrition operation for a consumed meal or beverage. Preserve reported facts, portion assumptions and the original receipt. A private Basic Memory draft needs its own authorized personal destination. Check Apple Health on the iPhone.

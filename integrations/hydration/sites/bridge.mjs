@@ -1,3 +1,4 @@
+import { nutrition } from './nutrition.mjs';
 // This entry is staged only for the explicitly selected bridge build.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const dayMs = 86400000;
@@ -200,7 +201,8 @@ export async function bridgeFetch(request, env, clock = Date.now) {
     }
     return reply({ site_scoped_owner_id: visitor });
   }
-  const serviceRoute = ['/worker/claim', '/worker/ack'].includes(path);
+  const nutritionRoute = ['/worker/nutrition/claim', '/worker/nutrition/ack'].includes(path);
+  const serviceRoute = nutritionRoute || ['/worker/claim', '/worker/ack'].includes(path);
   if (!serviceRoute && path !== '/mcp' && path !== '/') return reply({ error: 'Unknown route' }, 404);
   const ttl = Number(env.WATER_QUEUE_TTL_SECONDS);
   if (
@@ -219,7 +221,10 @@ export async function bridgeFetch(request, env, clock = Date.now) {
       visitor ||
       request.headers.has('oai-authenticated-user-email') ||
       request.headers.get('x-cronicle-owner') !== env.WATER_OWNER_ID ||
-      request.headers.get('x-cronicle-poller') !== env.WATER_POLLER_TOKEN
+      (nutritionRoute &&
+        (!env.NUTRITION_POLLER_TOKEN || env.NUTRITION_POLLER_TOKEN === env.WATER_POLLER_TOKEN)) ||
+      request.headers.get('x-cronicle-poller') !==
+        (nutritionRoute ? env.NUTRITION_POLLER_TOKEN : env.WATER_POLLER_TOKEN)
     )
       return reply({ error: 'Forbidden' }, 403);
   } else if (visitor !== env.WATER_OWNER_ID) return reply({ error: 'Forbidden' }, 403);
@@ -248,6 +253,7 @@ export async function bridgeFetch(request, env, clock = Date.now) {
     return reply({ error: 'Invalid JSON' }, 400);
   }
   try {
+    if (nutritionRoute) return await nutrition.service(env, path, body, clock());
     if (serviceRoute) return await service(env, path, body, clock());
     if (!isObject(body) || body.jsonrpc !== '2.0' || !['string', 'number'].includes(typeof body.id)) {
       return reply({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } }, 400);
@@ -259,10 +265,18 @@ export async function bridgeFetch(request, env, clock = Date.now) {
         result = { supportedVersions: ['2026-07-28'], capabilities: { tools: {} } };
         break;
       case 'tools/list':
-        result = { tools: env.WATER_STATUS_READ === 'approved' ? [logTool, statusTool] : [logTool] };
+        result = {
+          tools: [
+            logTool,
+            ...(env.WATER_STATUS_READ === 'approved' ? [statusTool] : []),
+            ...nutrition.tools(env)
+          ]
+        };
         break;
       case 'tools/call':
-        result = await toolCall(env, body.params, clock);
+        result = nutrition.recognizes(body.params?.name)
+          ? await nutrition.call(env, body.params, clock())
+          : await toolCall(env, body.params, clock);
         break;
       default:
         return reply({ ...envelope, error: { code: -32601, message: 'Unknown method' } });

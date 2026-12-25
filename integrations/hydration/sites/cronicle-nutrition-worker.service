@@ -1,0 +1,31 @@
+[Unit]
+Description=Cronicle outbound nutrition queue worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/cronicle-nutrition/worker.env
+LoadCredential=diary-token:/etc/cronicle-nutrition/diary-token
+LoadCredential=site-service:/etc/cronicle-nutrition/site-service
+LoadCredential=site-poller:/etc/cronicle-nutrition/site-poller
+RuntimeDirectory=cronicle-nutrition-runtime
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/install -m 0600 %d/site-service %t/cronicle-nutrition-runtime/site-service
+ExecStartPre=/usr/bin/install -m 0600 %d/site-poller %t/cronicle-nutrition-runtime/site-poller
+ExecStartPre=/usr/bin/install -m 0600 %d/diary-token %t/cronicle-nutrition-runtime/diary-token
+Environment=WATER_SERVICE_FILE=%t/cronicle-nutrition-runtime/site-service WATER_POLLER_FILE=%t/cronicle-nutrition-runtime/site-poller WATER_TOKEN_FILE=%t/cronicle-nutrition-runtime/diary-token
+ExecStart=/opt/cronicle-nutrition/venv/bin/python /opt/cronicle-nutrition/poller.py --nutrition
+Restart=on-failure
+RestartSec=15s
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

@@ -28,11 +28,18 @@ if args.bridge:
         for existing in target.rglob("*"):
             if existing.is_file():
                 expected = migrations / existing.relative_to(target)
+                if expected.name == "_journal.json" and expected.is_file():
+                    old = json.loads(existing.read_text())
+                    new = json.loads(expected.read_text())
+                    if isinstance(old.get("entries"), list) and old == {**new, "entries": new["entries"][:len(old["entries"])]}:
+                        continue
                 if not expected.is_file() or expected.read_bytes() != existing.read_bytes():
                     parser.error("Existing migration history differs from the bridge")
     shutil.copytree(migrations, target, dirs_exist_ok=True)
     settings["d1"] = "DB"
     source = Path(__file__).with_name("bridge.mjs").read_text()
+    nutrition = Path(__file__).with_name("nutrition.mjs").read_text()
+    source = source.replace("import { nutrition } from './nutrition.mjs';", nutrition.replace("export const nutrition =", "const nutrition ="))
     factory = "{fetch(request, env) { return bridgeFetch(request, env); }}"
 else:
     source = Path(__file__).with_name("worker.mjs").read_text()
