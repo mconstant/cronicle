@@ -18,8 +18,9 @@ Verify web text, iPhone text and voice independently.
 | Rehearsal cleanup | The operator removed the fixture row, verified zero remaining rows, restored the original private probe and detached D1. Sites listed zero database bindings and only the pre-existing owner-email setting. The former credentials received 403 on claim and both fixture routes. |
 | Stop/revocation | Removing the temporary settings and immediately redeploying the saved version still returned 200 with the old secret. A fresh build with the probe disabled at build time returned 410 from Vultr. The temporary settings were removed; the original Site service credential was not rotated. |
 | Diary network | Observed the existing loopback 13080 listener, Serve HTTPS 443 and Funnel off. The connection probe used no diary origin, token or hydration method. The subsequent private bridge deployment used D1 and an outbound worker. |
-| Diary and Apple Health | Existing adapter and upstream patch exercised with synthetic fixtures. Live diary receipt, visual diary check and physical Apple Health sample outstanding. |
-| Remaining gates | Local D1, lease/replay, capacity, expiry and pause fixtures passed. The hosted synthetic rehearsal passed. A subsequent approved installation verified backup restoration, private app health, worker stability across poll intervals and private MCP publication. Real diary delivery and physical iPhone verification require independent evidence. |
+| Live diary delivery | After activation, the worker acknowledged a live request with a validated OpenNutrition entry ID. The hosted row showed `diary_recorded` with amount, date and lease cleared. A visual check in the diary is a separate acceptance step. |
+| Physical Apple Health | Requires an iPhone check of the OpenNutrition source and the matching daily total. A diary receipt supplies no device evidence. |
+| Remaining gates | Local D1, lease/replay, capacity, expiry and pause fixtures passed. The hosted synthetic rehearsal passed. A subsequent approved installation verified backup restoration, private app health, worker stability across poll intervals and private MCP publication. See the independent live delivery and physical-device evidence above. |
 
 **Paste into a new personal ChatGPT web chat** after selecting the Site's plugin:
 
