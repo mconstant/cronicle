@@ -1,22 +1,71 @@
+diff --git a/drizzle/0022_cronicle_nutrition.sql b/drizzle/0022_cronicle_nutrition.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd86ad8e2eeee5fab1822ecce6f87c93d8204d69
+--- /dev/null
++++ b/drizzle/0022_cronicle_nutrition.sql
+@@ -0,0 +1,19 @@
++CREATE TABLE cronicle_records (
++  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
++  record_id uuid NOT NULL,
++  revision integer NOT NULL,
++  entry_ids jsonb NOT NULL,
++  fingerprint text NOT NULL,
++  removed boolean NOT NULL DEFAULT false,
++  PRIMARY KEY (user_id, record_id)
++);
++--> statement-breakpoint
++CREATE TABLE cronicle_requests (
++  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
++  request_id uuid NOT NULL,
++  record_id uuid NOT NULL,
++  operation text NOT NULL,
++  revision integer NOT NULL,
++  payload_hash text NOT NULL,
++  PRIMARY KEY (user_id, request_id)
++);
+diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
+index e623d5f1218921ab4a0751c0a9b2b23d56131ebe..8ea8628a5c0c7dbf5c7d4442caa32552f7e28ae6 100644
+--- a/drizzle/meta/_journal.json
++++ b/drizzle/meta/_journal.json
+@@ -155,6 +155,13 @@
+       "when": 1796712708367,
+       "tag": "0021_search_text_han_ext",
+       "breakpoints": true
++    },
++    {
++      "idx": 22,
++      "version": "7",
++      "when": 1798200000001,
++      "tag": "0022_cronicle_nutrition",
++      "breakpoints": true
+     }
+   ]
+ }
+\ No newline at end of file
 diff --git a/src/app/(app)/settings/sections.tsx b/src/app/(app)/settings/sections.tsx
-index bcab2ae..a3e5e71 100644
+index bcab2ae2469e14c480118b54a51eb518007365a1..43c2b8e489fcd9052c19e45e6126d3ac42fb7db6 100644
 --- a/src/app/(app)/settings/sections.tsx
 +++ b/src/app/(app)/settings/sections.tsx
-@@ -983,9 +983,10 @@ const EXPORTS: { path: string; title: MessageKey; tint: string }[] = [
+@@ -983,9 +983,15 @@ const EXPORTS: { path: string; title: MessageKey; tint: string }[] = [
  ]
  
  /** What a personal token may read, as the server allows it (SELF_GRANTABLE_SCOPES). Daily totals is the default. */
 -type TokenScope = 'summary:read' | 'coach:read'
-+type TokenScope = 'summary:read' | 'coach:read' | 'hydration:write'
++type TokenScope = 'summary:read' | 'coach:read' | 'hydration:write' | 'nutrition:search' | 'nutrition:day' | 'nutrition:log' | 'nutrition:revise' | 'nutrition:remove'
  const TOKEN_SCOPES: { scope: TokenScope; title: MessageKey; sub: MessageKey }[] = [
    { scope: 'summary:read', title: 'settings.scopeSummary', sub: 'settings.scopeSummarySub' },
++  { scope: 'nutrition:search', title: 'settings.nutrition_search', sub: 'settings.nutrition_search_sub' },
++  { scope: 'nutrition:day', title: 'settings.nutrition_day', sub: 'settings.nutrition_day_sub' },
++  { scope: 'nutrition:log', title: 'settings.nutrition_log', sub: 'settings.nutrition_log_sub' },
++  { scope: 'nutrition:revise', title: 'settings.nutrition_revise', sub: 'settings.nutrition_revise_sub' },
++  { scope: 'nutrition:remove', title: 'settings.nutrition_remove', sub: 'settings.nutrition_remove_sub' },
 +  { scope: 'hydration:write', title: 'settings.scopeWater', sub: 'settings.scopeWaterSub' },
    { scope: 'coach:read', title: 'settings.scopeCoach', sub: 'settings.scopeCoachSub' },
  ]
  
 diff --git a/src/app/api/v1/integration/hydration/route.ts b/src/app/api/v1/integration/hydration/route.ts
 new file mode 100644
-index 0000000..bbc8723
+index 0000000000000000000000000000000000000000..bbc8723c48fa833df17910ee807579e39524d79b
 --- /dev/null
 +++ b/src/app/api/v1/integration/hydration/route.ts
 @@ -0,0 +1,42 @@
@@ -62,11 +111,92 @@ index 0000000..bbc8723
 +  })
 +  return json(receipt, { status: 201 })
 +})
+diff --git a/src/app/api/v1/integration/nutrition/[operation]/route.ts b/src/app/api/v1/integration/nutrition/[operation]/route.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e65f57497b4363f89e0311c57f60123b28d41503
+--- /dev/null
++++ b/src/app/api/v1/integration/nutrition/[operation]/route.ts
+@@ -0,0 +1,24 @@
++import { z } from 'zod'
++import { ConversionError } from '@/lib/nutrients/units'
++import { withUser, type Params } from '@/server/api'
++import { body, HttpError, json, route } from '@/server/http'
++import { executeNutrition, operations, type Operation } from '@/modules/integration/nutrition'
++
++export const POST = route(async (req, ctx: Params<{ operation: string }>) => {
++  const { operation } = await ctx.params
++  if (!Object.hasOwn(operations, operation)) throw new HttpError(404, 'unknown_operation')
++  const op = operation as Operation
++  const { db, user, auth } = await withUser(req, operations[op])
++  if (auth.via !== 'token') throw new HttpError(403, 'token_required')
++  const { phase, args } = await body(
++    req,
++    z.strictObject({ phase: z.enum(['queued', 'diary_recorded']), args: z.unknown() }),
++  )
++  try {
++    return json(await executeNutrition(db, user, op, phase, args))
++  } catch (error) {
++    if (error instanceof HttpError || error instanceof z.ZodError || error instanceof ConversionError) throw error
++    // SQL exceptions can contain bound diary parameters. Omit them from the framework log.
++    throw new HttpError(503, 'nutrition_unconfirmed')
++  }
++})
+diff --git a/src/db/schema.ts b/src/db/schema.ts
+index 3925882ee168b3d52f53701c5dcac835d758549a..3dff79858fb80815637c31db9ccbd02765b149d3 100644
+--- a/src/db/schema.ts
++++ b/src/db/schema.ts
+@@ -386,7 +386,24 @@ export const recentSearches = pgTable(
+ 
+ // ------------------------------------------------------------------- recipes --
+ 
++export interface CroniclePortion {
++  recordId: string
++  reported: string
++  assumptions: string
++  provenance: string
++  confidence: 'low' | 'medium' | 'high'
++  drink?: {
++    volumePerBasis: number
++    waterPerBasis: number | null
++    method: 'plain_water' | 'nutrient' | 'composition' | 'fraction' | 'unknown'
++    containsCaffeine?: boolean
++    containsAlcohol?: boolean
++    composition?: { yield_ml: number; ingredients: { name: string; mass_g: number; water_g_per_100g: number }[] }
++  }
++}
++
+ export interface FoodSnapshot {
++  cronicle?: CroniclePortion
+   foodId: string | null
+   recipeId?: string | null
+   source: string
+@@ -776,3 +793,21 @@ export const idempotencyKeys = pgTable(
+   },
+   (t) => [primaryKey({ columns: [t.userId, t.key] })],
+ )
++
++export const cronicleRecords = pgTable('cronicle_records', {
++  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
++  recordId: uuid('record_id').notNull(),
++  revision: integer('revision').notNull(),
++  entryIds: jsonb('entry_ids').$type<string[]>().notNull(),
++  fingerprint: text('fingerprint').notNull(),
++  removed: boolean('removed').notNull().default(false),
++}, (t) => [primaryKey({ columns: [t.userId, t.recordId] })])
++
++export const cronicleRequests = pgTable('cronicle_requests', {
++  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
++  requestId: uuid('request_id').notNull(),
++  recordId: uuid('record_id').notNull(),
++  operation: text('operation').notNull(),
++  revision: integer('revision').notNull(),
++  payloadHash: text('payload_hash').notNull(),
++}, (t) => [primaryKey({ columns: [t.userId, t.requestId] })])
 diff --git a/src/i18n/de.ts b/src/i18n/de.ts
-index 5e202d1..91c52a0 100644
+index 5e202d19f98d539601cbdfe79f94c11d2f51a887..1115f1f89818cb6d0a207485ecb32f508fee9c98 100644
 --- a/src/i18n/de.ts
 +++ b/src/i18n/de.ts
-@@ -694,12 +694,14 @@ const de: Record<MessageKey, string> = {
+@@ -694,12 +694,24 @@ const de: Record<MessageKey, string> = {
    'settings.currentPassword': 'Aktuelles Passwort',
    'settings.newPassword': 'Neues Passwort',
    'settings.tokens': 'Verbundene Apps',
@@ -78,16 +208,26 @@ index 5e202d1..91c52a0 100644
    'settings.scopeSummarySub': 'Kalorien, Makros, Ballaststoffe, Gewicht und Fasten-Timer. Keine Lebensmittel.',
    'settings.scopeCoach': 'Coach-Ansicht',
    'settings.scopeCoachSub': 'Summen plus deine Lebensmittel, Tagesnotizen, Gewicht, Messungen und Check-ins. Nur lesen.',
++  'settings.nutrition_search': 'Lebensmittel und Rezepte suchen',
++  'settings.nutrition_search_sub': 'Katalog nach Name oder Barcode und eigene Rezepte durchsuchen',
++  'settings.nutrition_day': 'Tagebuchtag lesen',
++  'settings.nutrition_day_sub': 'Einträge und Summen eines Datums lesen',
++  'settings.nutrition_log': 'Ernährung eintragen',
++  'settings.nutrition_log_sub': 'Verzehrte Lebensmittel, Mahlzeiten und Getränke eintragen',
++  'settings.nutrition_revise': 'Ernährungseinträge ändern',
++  'settings.nutrition_revise_sub': 'Mit dieser Verbindung erstellte Einträge ersetzen',
++  'settings.nutrition_remove': 'Ernährungseinträge entfernen',
++  'settings.nutrition_remove_sub': 'Mit dieser Verbindung erstellte Einträge löschen',
 +  'settings.scopeWater': 'Wasser eintragen',
 +  'settings.scopeWaterSub': 'Trinkwasser ins Tagebuch eintragen',
    'pair.row': 'openGym verbinden',
    'pair.rowSub': 'Ein Code statt Token kopieren',
    'pair.localOnly': 'Braucht openNutrition auf deinem eigenen Server: openGym erreicht keine App, die nur auf diesem Handy läuft.',
 diff --git a/src/i18n/en.ts b/src/i18n/en.ts
-index 54b412f..23b7560 100644
+index 54b412f9e7d3b0a9dbe1d970a2d88d7ead9f1852..a40c16de7463f6057058a90bb8563790f34464dc 100644
 --- a/src/i18n/en.ts
 +++ b/src/i18n/en.ts
-@@ -693,12 +693,14 @@ const en = {
+@@ -693,12 +693,24 @@ const en = {
    'settings.currentPassword': 'Current password',
    'settings.newPassword': 'New password',
    'settings.tokens': 'Connected apps',
@@ -99,16 +239,26 @@ index 54b412f..23b7560 100644
    'settings.scopeSummarySub': 'Calories, macros, fibre, body weight and fasting timer. No foods.',
    'settings.scopeCoach': 'Coach view',
    'settings.scopeCoachSub': 'Totals plus the foods you ate, day notes, weight, measurements and check-ins. Read only.',
++  'settings.nutrition_search': 'Search foods and recipes',
++  'settings.nutrition_search_sub': 'Find catalogue foods by name or barcode and look up your recipes',
++  'settings.nutrition_day': 'Read a diary day',
++  'settings.nutrition_day_sub': 'Read entries and totals for a selected date',
++  'settings.nutrition_log': 'Add nutrition records',
++  'settings.nutrition_log_sub': 'Log consumed foods, meals and beverages',
++  'settings.nutrition_revise': 'Revise nutrition records',
++  'settings.nutrition_revise_sub': 'Replace records created by this connector',
++  'settings.nutrition_remove': 'Remove nutrition records',
++  'settings.nutrition_remove_sub': 'Delete records created by this connector',
 +  'settings.scopeWater': 'Log water',
 +  'settings.scopeWaterSub': 'Add plain water to your diary',
    'pair.row': 'Link openGym',
    'pair.rowSub': 'A code instead of copying a token',
    'pair.localOnly': 'Needs openNutrition on your own server: openGym cannot reach an app that runs on this phone only.',
 diff --git a/src/i18n/es.ts b/src/i18n/es.ts
-index 3701023..144452f 100644
+index 37010233e5aca23d93d365888152f5a8ffe61539..2289ad7d75a527266ff689873fcf3bb794b0c08b 100644
 --- a/src/i18n/es.ts
 +++ b/src/i18n/es.ts
-@@ -694,12 +694,14 @@ const es: Record<MessageKey, string> = {
+@@ -694,12 +694,24 @@ const es: Record<MessageKey, string> = {
    'settings.currentPassword': 'Contraseña actual',
    'settings.newPassword': 'Contraseña nueva',
    'settings.tokens': 'Apps conectadas',
@@ -120,16 +270,26 @@ index 3701023..144452f 100644
    'settings.scopeSummarySub': 'Calorías, macros, fibra, peso y temporizador de ayuno. Sin alimentos.',
    'settings.scopeCoach': 'Vista de coach',
    'settings.scopeCoachSub': 'Totales más lo que comiste, notas del día, peso, medidas y check-ins. Solo lectura.',
++  'settings.nutrition_search': 'Buscar alimentos y recetas',
++  'settings.nutrition_search_sub': 'Buscar en el catálogo por nombre o código de barras y consultar tus recetas',
++  'settings.nutrition_day': 'Leer un día del diario',
++  'settings.nutrition_day_sub': 'Leer las entradas y los totales de una fecha',
++  'settings.nutrition_log': 'Añadir registros de nutrición',
++  'settings.nutrition_log_sub': 'Registrar alimentos, comidas y bebidas consumidos',
++  'settings.nutrition_revise': 'Revisar registros de nutrición',
++  'settings.nutrition_revise_sub': 'Reemplazar registros creados por este conector',
++  'settings.nutrition_remove': 'Eliminar registros de nutrición',
++  'settings.nutrition_remove_sub': 'Borrar registros creados por este conector',
 +  'settings.scopeWater': 'Registrar agua',
 +  'settings.scopeWaterSub': 'Añadir agua al diario',
    'pair.row': 'Vincular openGym',
    'pair.rowSub': 'Un código en vez de copiar un token',
    'pair.localOnly': 'Necesita openNutrition en tu propio servidor: openGym no puede llegar a una app que solo funciona en este teléfono.',
 diff --git a/src/i18n/fr.ts b/src/i18n/fr.ts
-index 0d8d22f..bfd3cf6 100644
+index 0d8d22fa624298306a7dd2515955bbd51b2c3b0c..a7e155081fdd2b50493b860fae0fd3a26b4a9f68 100644
 --- a/src/i18n/fr.ts
 +++ b/src/i18n/fr.ts
-@@ -694,12 +694,14 @@ const fr: Record<MessageKey, string> = {
+@@ -694,12 +694,24 @@ const fr: Record<MessageKey, string> = {
    'settings.currentPassword': 'Mot de passe actuel',
    'settings.newPassword': 'Nouveau mot de passe',
    'settings.tokens': 'Apps connectées',
@@ -141,16 +301,26 @@ index 0d8d22f..bfd3cf6 100644
    'settings.scopeSummarySub': 'Calories, macros, fibres, poids et minuteur de jeûne. Aucun aliment.',
    'settings.scopeCoach': 'Vue coach',
    'settings.scopeCoachSub': 'Totaux plus les aliments mangés, notes du jour, poids, mesures et bilans. Lecture seule.',
++  'settings.nutrition_search': 'Rechercher des aliments et recettes',
++  'settings.nutrition_search_sub': 'Consulter le catalogue par nom ou code-barres et rechercher vos recettes',
++  'settings.nutrition_day': 'Lire une journée du journal',
++  'settings.nutrition_day_sub': 'Lire les entrées et les totaux à une date donnée',
++  'settings.nutrition_log': 'Ajouter des entrées de nutrition',
++  'settings.nutrition_log_sub': 'Enregistrer les aliments, repas et boissons consommés',
++  'settings.nutrition_revise': 'Modifier des entrées de nutrition',
++  'settings.nutrition_revise_sub': 'Remplacer les entrées créées par ce connecteur',
++  'settings.nutrition_remove': 'Supprimer des entrées de nutrition',
++  'settings.nutrition_remove_sub': 'Effacer les entrées créées par ce connecteur',
 +  'settings.scopeWater': 'Consigner de l’eau',
 +  'settings.scopeWaterSub': 'Ajouter de l’eau au journal',
    'pair.row': 'Relier openGym',
    'pair.rowSub': 'Un code au lieu de copier un jeton',
    'pair.localOnly': 'Nécessite openNutrition sur ton propre serveur : openGym ne peut pas joindre une app qui tourne seulement sur ce téléphone.',
 diff --git a/src/i18n/it.ts b/src/i18n/it.ts
-index 686cf40..4a7e2bc 100644
+index 686cf40d7834ce4947c20c1ebaf7635ada8267d8..2d1b74c537f2439b4d6d9b02f62159f52bddb19d 100644
 --- a/src/i18n/it.ts
 +++ b/src/i18n/it.ts
-@@ -694,12 +694,14 @@ const it: Record<MessageKey, string> = {
+@@ -694,12 +694,24 @@ const it: Record<MessageKey, string> = {
    'settings.currentPassword': 'Password attuale',
    'settings.newPassword': 'Nuova password',
    'settings.tokens': 'App collegate',
@@ -162,16 +332,26 @@ index 686cf40..4a7e2bc 100644
    'settings.scopeSummarySub': 'Calorie, macro, fibre, peso e timer del digiuno. Nessun alimento.',
    'settings.scopeCoach': 'Vista coach',
    'settings.scopeCoachSub': 'Totali più gli alimenti mangiati, note del giorno, peso, misure e check-in. Solo lettura.',
++  'settings.nutrition_search': 'Cerca alimenti e ricette',
++  'settings.nutrition_search_sub': 'Cerca nel catalogo per nome o codice a barre e consulta le tue ricette',
++  'settings.nutrition_day': 'Leggi un giorno del diario',
++  'settings.nutrition_day_sub': 'Leggi le voci e i totali di una data',
++  'settings.nutrition_log': 'Aggiungi voci nutrizionali',
++  'settings.nutrition_log_sub': 'Registra alimenti, pasti e bevande consumati',
++  'settings.nutrition_revise': 'Modifica voci nutrizionali',
++  'settings.nutrition_revise_sub': 'Sostituisci le voci create da questo connettore',
++  'settings.nutrition_remove': 'Rimuovi voci nutrizionali',
++  'settings.nutrition_remove_sub': 'Elimina le voci create da questo connettore',
 +  'settings.scopeWater': 'Registra acqua',
 +  'settings.scopeWaterSub': 'Aggiungi acqua al diario',
    'pair.row': 'Collega openGym',
    'pair.rowSub': 'Un codice invece di copiare un token',
    'pair.localOnly': "Serve openNutrition sul tuo server: openGym non può raggiungere un'app che gira solo su questo telefono.",
 diff --git a/src/i18n/pt.ts b/src/i18n/pt.ts
-index 3b48832..1a8bd49 100644
+index 3b488329da21683f6825cb03f2307aa0f0afcaad..82443ed369b7c6e2b2a9c4e3adad431a98204201 100644
 --- a/src/i18n/pt.ts
 +++ b/src/i18n/pt.ts
-@@ -694,12 +694,14 @@ const pt: Record<MessageKey, string> = {
+@@ -694,12 +694,24 @@ const pt: Record<MessageKey, string> = {
    'settings.currentPassword': 'Palavra-passe atual',
    'settings.newPassword': 'Nova palavra-passe',
    'settings.tokens': 'Apps ligadas',
@@ -183,16 +363,26 @@ index 3b48832..1a8bd49 100644
    'settings.scopeSummarySub': 'Calorias, macros, fibra, peso e temporizador de jejum. Sem alimentos.',
    'settings.scopeCoach': 'Vista de coach',
    'settings.scopeCoachSub': 'Totais mais os alimentos que comeste, notas do dia, peso, medidas e check-ins. Só leitura.',
++  'settings.nutrition_search': 'Pesquisar alimentos e receitas',
++  'settings.nutrition_search_sub': 'Consultar o catálogo por nome ou código de barras e procurar as suas receitas',
++  'settings.nutrition_day': 'Ler um dia do diário',
++  'settings.nutrition_day_sub': 'Ler os registos e totais de uma data',
++  'settings.nutrition_log': 'Adicionar registos de nutrição',
++  'settings.nutrition_log_sub': 'Registar alimentos, refeições e bebidas consumidos',
++  'settings.nutrition_revise': 'Alterar registos de nutrição',
++  'settings.nutrition_revise_sub': 'Substituir registos criados por este conector',
++  'settings.nutrition_remove': 'Remover registos de nutrição',
++  'settings.nutrition_remove_sub': 'Eliminar registos criados por este conector',
 +  'settings.scopeWater': 'Registar água',
 +  'settings.scopeWaterSub': 'Adicionar água ao diário',
    'pair.row': 'Ligar o openGym',
    'pair.rowSub': 'Um código em vez de copiar um token',
    'pair.localOnly': 'Precisa do openNutrition no teu próprio servidor: o openGym não consegue chegar a uma app que só corre neste telefone.',
 diff --git a/src/i18n/vi.ts b/src/i18n/vi.ts
-index d16ccac..06506a5 100644
+index d16ccacfca0a469851059fd03c38f6cf53192dfc..c263df27b8d2a1792fcf201823242b8e7af731d3 100644
 --- a/src/i18n/vi.ts
 +++ b/src/i18n/vi.ts
-@@ -685,12 +685,14 @@ const vi: Record<MessageKey, string> = {
+@@ -685,12 +685,24 @@ const vi: Record<MessageKey, string> = {
    'settings.currentPassword': 'Mật khẩu hiện tại',
    'settings.newPassword': 'Mật khẩu mới',
    'settings.tokens': 'Ứng dụng đã kết nối',
@@ -204,16 +394,26 @@ index d16ccac..06506a5 100644
    'settings.scopeSummarySub': 'Calo, macro, chất xơ, cân nặng và hẹn giờ nhịn ăn. Không có món ăn.',
    'settings.scopeCoach': 'Chế độ xem cho HLV',
    'settings.scopeCoachSub': 'Các tổng, kèm món bạn đã ăn, ghi chú ngày, cân nặng, số đo và check-in. Chỉ đọc.',
++  'settings.nutrition_search': 'Tìm thực phẩm và công thức',
++  'settings.nutrition_search_sub': 'Tra danh mục theo tên hoặc mã vạch và tìm công thức của bạn',
++  'settings.nutrition_day': 'Đọc một ngày trong nhật ký',
++  'settings.nutrition_day_sub': 'Đọc các mục và tổng lượng của ngày đã chọn',
++  'settings.nutrition_log': 'Thêm mục dinh dưỡng',
++  'settings.nutrition_log_sub': 'Ghi thực phẩm, bữa ăn và đồ uống đã dùng',
++  'settings.nutrition_revise': 'Sửa mục dinh dưỡng',
++  'settings.nutrition_revise_sub': 'Thay thế các mục do trình kết nối này tạo',
++  'settings.nutrition_remove': 'Xóa mục dinh dưỡng',
++  'settings.nutrition_remove_sub': 'Xóa các mục do trình kết nối này tạo',
 +  'settings.scopeWater': 'Ghi lượng nước',
 +  'settings.scopeWaterSub': 'Thêm nước lọc vào nhật ký',
    'pair.row': 'Liên kết openGym',
    'pair.rowSub': 'Dùng mã thay vì sao chép token',
    'pair.steps': 'Trong openGym, mở Cài đặt, Tích hợp, Ứng dụng anh em, openNutrition. Nhập địa chỉ này và mã.',
 diff --git a/src/i18n/zh-Hant.ts b/src/i18n/zh-Hant.ts
-index 4f9cec0..abe557a 100644
+index 4f9cec07fbd040648ff517a1e1aecbb66fc5716b..175a3ec89ea169f5690c10aa28c3aea16b154f80 100644
 --- a/src/i18n/zh-Hant.ts
 +++ b/src/i18n/zh-Hant.ts
-@@ -682,12 +682,14 @@ const zhHant: Record<MessageKey, string> = {
+@@ -682,12 +682,24 @@ const zhHant: Record<MessageKey, string> = {
    'settings.currentPassword': '目前的密碼',
    'settings.newPassword': '新密碼',
    'settings.tokens': '已連結的 App',
@@ -225,16 +425,26 @@ index 4f9cec0..abe557a 100644
    'settings.scopeSummarySub': '熱量、三大營養素、膳食纖維、體重與斷食計時。不含具體食物。',
    'settings.scopeCoach': '教練檢視',
    'settings.scopeCoachSub': '總量，外加你吃過的食物、每日備註、體重、身體圍度與打卡紀錄。唯讀。',
++  'settings.nutrition_search': '搜尋食物與食譜',
++  'settings.nutrition_search_sub': '依名稱或條碼搜尋目錄，也可查詢自己的食譜',
++  'settings.nutrition_day': '讀取一天的日誌',
++  'settings.nutrition_day_sub': '讀取所選日期的紀錄與總量',
++  'settings.nutrition_log': '新增營養紀錄',
++  'settings.nutrition_log_sub': '記錄已攝取的食物、餐點與飲品',
++  'settings.nutrition_revise': '修改營養紀錄',
++  'settings.nutrition_revise_sub': '取代此連接器建立的紀錄',
++  'settings.nutrition_remove': '移除營養紀錄',
++  'settings.nutrition_remove_sub': '刪除此連接器建立的紀錄',
 +  'settings.scopeWater': '記錄飲水',
 +  'settings.scopeWaterSub': '在日記中加入白開水',
    'pair.row': '連結 openGym',
    'pair.rowSub': '用代碼取代複製權杖',
    'pair.localOnly': '需要 openNutrition 架在你自己的伺服器上：openGym 連不到只在這支手機上執行的 App。',
 diff --git a/src/i18n/zh.ts b/src/i18n/zh.ts
-index e2eea39..0df16ca 100644
+index e2eea39a6bd4f5745284767215e10e7dff38b331..704c9d2b110e93e1da680741001b43386cddc86d 100644
 --- a/src/i18n/zh.ts
 +++ b/src/i18n/zh.ts
-@@ -697,12 +697,14 @@ const zh: Record<MessageKey, string> = {
+@@ -697,12 +697,24 @@ const zh: Record<MessageKey, string> = {
    'settings.currentPassword': '当前密码',
    'settings.newPassword': '新密码',
    'settings.tokens': '已连接应用',
@@ -246,24 +456,508 @@ index e2eea39..0df16ca 100644
    'settings.scopeSummarySub': '热量、宏量营养素、膳食纤维、体重和断食计时。不含具体食物。',
    'settings.scopeCoach': '教练视图',
    'settings.scopeCoachSub': '总计，外加你吃过的食物、每日备注、体重、身体围度和打卡记录。只读。',
++  'settings.nutrition_search': '搜索食物和食谱',
++  'settings.nutrition_search_sub': '按名称或条码搜索目录，也可查找自己的食谱',
++  'settings.nutrition_day': '读取一天的日记',
++  'settings.nutrition_day_sub': '读取所选日期的记录和总量',
++  'settings.nutrition_log': '添加营养记录',
++  'settings.nutrition_log_sub': '记录已食用的食物、餐食和饮料',
++  'settings.nutrition_revise': '修改营养记录',
++  'settings.nutrition_revise_sub': '替换此连接器创建的记录',
++  'settings.nutrition_remove': '移除营养记录',
++  'settings.nutrition_remove_sub': '删除此连接器创建的记录',
 +  'settings.scopeWater': '记录饮水',
 +  'settings.scopeWaterSub': '在日记中添加白水',
    'pair.row': '连接 openGym',
    'pair.rowSub': '用验证码代替复制令牌',
    'pair.localOnly': '需要 openNutrition 运行在你自己的服务器上：openGym 无法访问只在这台手机上运行的应用。',
+diff --git a/src/modules/analytics/service.ts b/src/modules/analytics/service.ts
+index d205b02d70ab98c038f9ea8bef2894bd3e6adcf2..bb315c6ea314cb8dd4b3ea8b147943024577d8ea 100644
+--- a/src/modules/analytics/service.ts
++++ b/src/modules/analytics/service.ts
+@@ -16,9 +16,6 @@ import { dayTargetsResolver } from '../account/dayTargets'
+ import { DRI_CODES, driStatus, referenceFor, referencePerson } from '@/lib/nutrients/dri'
+ import { DRINKS_SLOT, waterMl } from '../diary/service'
+ 
+-/** the portion labels of an entry's food in one string ("500 ml", "1 can"): tells a drink that is measured in grams */
+-const SERVING_LABELS = sql<string>`coalesce((select string_agg(s->>'label', ' ') from jsonb_array_elements(case when jsonb_typeof(${diaryEntries.snapshot}->'servings') = 'array' then ${diaryEntries.snapshot}->'servings' else '[]'::jsonb end) s), '')`
+-
+ export const rangeSchema = z
+   .object({ from: z.iso.date(), to: z.iso.date() })
+   .refine((r) => r.from <= r.to, 'from must be before to')
+@@ -95,7 +92,7 @@ function byDate<T extends { date: string }>(rows: T[]) {
+ 
+ export async function history(db: Db, user: User, from: string, to: string) {
+   const entries = await db
+-    .select({ date: diaryEntries.date, name: diaryEntries.name, servingLabels: SERVING_LABELS, mealSlot: diaryEntries.mealSlot, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, estimated: diaryEntries.estimated, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
++    .select({ date: diaryEntries.date, name: diaryEntries.name, snapshot: diaryEntries.snapshot, mealSlot: diaryEntries.mealSlot, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, estimated: diaryEntries.estimated, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
+     .from(diaryEntries)
+     .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
+   const intakes = await db
+@@ -193,7 +190,7 @@ export interface RingDay {
+  */
+ export async function rings(db: Db, user: User, from: string, to: string): Promise<RingDay[]> {
+   const entries = await db
+-    .select({ date: diaryEntries.date, name: diaryEntries.name, servingLabels: SERVING_LABELS, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, mealSlot: diaryEntries.mealSlot, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
++    .select({ date: diaryEntries.date, name: diaryEntries.name, snapshot: diaryEntries.snapshot, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, mealSlot: diaryEntries.mealSlot, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
+     .from(diaryEntries)
+     .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
+   const intakes = await db
+diff --git a/src/modules/diary/service.ts b/src/modules/diary/service.ts
+index 1e985a179972938f484f6bf32e4678215f7d55da..897f7f69350710767c877ebb35aa3c803b4068af 100644
+--- a/src/modules/diary/service.ts
++++ b/src/modules/diary/service.ts
+@@ -10,7 +10,7 @@ import { listMyServings, withMyServings } from '@/modules/foods/servings'
+ import { VOLUME_UNITS } from '@/lib/nutrients/units'
+ import type { Db } from '@/db'
+ import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
+-import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
++import { nutrientsFor, resolveToBasis, sumNutrients } from '@/lib/nutrients/calc'
+ import { cleanNutrients, type NutrientMap } from '@/lib/nutrients/registry'
+ import { HttpError, notFound } from '@/server/http'
+ import { localName } from '@/i18n/locales'
+@@ -61,7 +61,9 @@ export type AddEntryInput = z.infer<typeof addEntrySchema>
+ export const DRINKS_SLOT = 'drinks'
+ 
+ /** How much of an entry is liquid, in ml: from a volume unit, or from the ml a serving stands for. */
+-export function volumeMl(e: { amount: number; unit: string; equivalentQuantity: number | null; equivalentUnit: string | null }): number {
++export function volumeMl(e: { amount: number; unit: string; equivalentQuantity: number | null; equivalentUnit: string | null; snapshot?: FoodSnapshot | null }): number {
++  const drink = e.snapshot?.cronicle?.drink
++  if (drink && e.snapshot) return drink.volumePerBasis * resolveToBasis(e.snapshot, e)
+   const f = (VOLUME_UNITS as Record<string, number>)[e.unit]
+   if (f) return e.amount * f
+   if (e.equivalentUnit === 'ml' && e.equivalentQuantity) return e.equivalentQuantity
+@@ -70,6 +72,10 @@ export function volumeMl(e: { amount: number; unit: string; equivalentQuantity:
+ 
+ /** What counts toward the water goal: every drink except alcoholic ones (beer, wine, spirits). */
+ export function hydrationMl(e: Parameters<typeof volumeMl>[0] & { nutrients: NutrientMap }): number {
++  if (e.snapshot?.cronicle) {
++    const drink = e.snapshot.cronicle.drink
++    return drink?.waterPerBasis == null ? 0 : drink.waterPerBasis * resolveToBasis(e.snapshot, e)
++  }
+   return (e.nutrients.alcohol ?? 0) > 0 ? 0 : volumeMl(e)
+ }
+ 
+@@ -99,6 +105,7 @@ type WaterEntry = Parameters<typeof hydrationMl>[0] & { mealSlot: string; name?:
+  * (oil, cream, syrup, milk chocolate) is left out by how much energy it packs.
+  */
+ export function waterMl(e: WaterEntry): number {
++  if (e.snapshot?.cronicle) return hydrationMl(e)
+   if ((e.nutrients.alcohol ?? 0) > 0) return 0
+   let ml = volumeMl(e)
+   if (ml <= 0) {
+diff --git a/src/modules/foods/service.ts b/src/modules/foods/service.ts
+index c929c51b99bcc17d5771453dfdf97caf4b16f6ac..f050b160fbebf7a0f86fa861817a959fb15de7ab 100644
+--- a/src/modules/foods/service.ts
++++ b/src/modules/foods/service.ts
+@@ -377,7 +377,7 @@ export function clearBarcodeCaches() {
+   inflight.clear()
+ }
+ 
+-async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Food | null> {
++export async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Food | null> {
+   const rows = await db
+     .select({ food: foods })
+     .from(foodBarcodes)
+diff --git a/src/modules/integration/nutrition.ts b/src/modules/integration/nutrition.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a8b4b5335cb8eff6bc306a278f3b672fadfb7c4
+--- /dev/null
++++ b/src/modules/integration/nutrition.ts
+@@ -0,0 +1,375 @@
++// All mutations reserve the request, lock the record and update diary rows in one transaction.
++import { and, eq, ilike, inArray } from 'drizzle-orm'
++import { z } from 'zod'
++import type { Db } from '@/db'
++import {
++  cronicleRecords as records,
++  cronicleRequests as requests,
++  diaryEntries,
++  recipes,
++  type CroniclePortion,
++} from '@/db/schema'
++import { allBarcodeKeys, normalizeBarcode } from '@/lib/barcode'
++import { resolveToBasis } from '@/lib/nutrients/calc'
++import { NUTRIENT_CODES } from '@/lib/nutrients/registry'
++import { HttpError } from '@/server/http'
++import { sha256, type User } from '@/server/session'
++import { targetHistory, targetsOn } from '../account/service'
++import { addEntry, addEntrySchema, deleteEntry, getDay, volumeMl, waterMl, type DiaryEntry } from '../diary/service'
++import { getOwnRecipe, snapshotFromRecipe } from '../recipes/service'
++import { snapshotFromFood } from '../diary/snapshot'
++import { localBarcode, searchFoods, searchSchema } from '../foods/service'
++
++export const operations = {
++  search_foods: 'nutrition:search',
++  get_nutrition_day: 'nutrition:day',
++  log_meal: 'nutrition:log',
++  log_beverage: 'nutrition:log',
++  revise_entry: 'nutrition:revise',
++  remove_entry: 'nutrition:remove',
++} as const
++export type Operation = keyof typeof operations
++const id = z.uuid()
++const quantity = z.number().positive().max(100000)
++const itemSchema = z
++  .strictObject({
++    food_id: id.optional(),
++    recipe_id: id.optional(),
++    snapshot: z
++      .strictObject({
++        name: z.string().min(1).max(200),
++        basis: z.enum(['serving', 'g', 'ml']),
++        nutrients: z.record(
++          z.string().refine((k) => NUTRIENT_CODES.some((c) => c === k)),
++          z.number().min(0).max(100000),
++        ),
++      })
++      .optional(),
++    amount: quantity,
++    unit: z.string().min(1).max(64),
++    reported: z.string().min(1).max(400),
++    assumptions: z.string().max(400),
++    provenance: z.string().min(1).max(400),
++    confidence: z.enum(['low', 'medium', 'high']),
++    drink: z
++      .strictObject({
++        kind: z.enum(['plain_water', 'mixed']),
++        consumed_ml: quantity,
++        water_fraction: z.number().min(0).max(1).optional(),
++        contains_caffeine: z.boolean().optional(),
++        contains_alcohol: z.boolean().optional(),
++        composition: z
++          .strictObject({
++            yield_ml: quantity,
++            ingredients: z
++              .array(
++                z.strictObject({
++                  name: z.string().min(1).max(120),
++                  mass_g: quantity,
++                  water_g_per_100g: z.number().min(0).max(100),
++                }),
++              )
++              .min(1)
++              .max(24),
++          })
++          .optional(),
++      })
++      .optional(),
++  })
++  .refine((i) => [i.food_id, i.recipe_id, i.snapshot].filter(Boolean).length === 1, 'Choose one food source')
++const identity = { request_id: id, record_id: id }
++const meal = z.strictObject({
++  ...identity,
++  diary_date: z.iso.date(),
++  meal_slot: z.string().min(1).max(32),
++  items: z.array(itemSchema).min(1).max(32),
++})
++const expected_revision = z.int().positive().max(2147483646)
++const revise = meal.extend({ expected_revision })
++const remove = z.strictObject({ ...identity, expected_revision })
++const conflict = () => new HttpError(409, 'request_or_revision_conflict')
++
++function sorted(v: unknown): unknown {
++  if (Array.isArray(v)) return v.map(sorted)
++  if (v && typeof v === 'object' && !(v instanceof Date))
++    return Object.fromEntries(
++      Object.entries(v)
++        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
++        .map(([k, x]) => [k, sorted(x)]),
++    )
++  return v
++}
++const hash = (value: unknown) => sha256(JSON.stringify(sorted(value)))
++const fingerprint = (rows: DiaryEntry[]) =>
++  hash(rows.map((e) => ({ ...e, position: undefined })).sort((a, b) => a.id.localeCompare(b.id)))
++
++async function recordItems(db: Db, user: User, input: z.infer<typeof meal>) {
++  const rows: DiaryEntry[] = []
++  for (const i of input.items) {
++    const s = i.snapshot
++    const snap = s && {
++      name: s.name,
++      basisUnit: s.basis,
++      nutrients: s.nutrients,
++      source: 'cronicle',
++      attribution: i.provenance.slice(0, 300),
++      servings: s.basis === 'serving' ? [{ id: 'portion', label: 'serving', quantity: 1, unit: 'serving' }] : [],
++    }
++    const e = await addEntry(
++      db,
++      user,
++      addEntrySchema.parse({
++        date: input.diary_date,
++        mealSlot: input.meal_slot,
++        amount: i.amount,
++        unit: i.unit,
++        foodId: i.food_id,
++        recipeId: i.recipe_id,
++        snapshot: snap,
++        sourceKind: i.drink ? 'drink' : i.recipe_id ? 'recipe' : i.food_id ? 'search' : 'custom',
++        estimated: i.confidence !== 'high' || i.assumptions.length > 0,
++      }),
++    )
++    const evidence: CroniclePortion = {
++      recordId: input.record_id,
++      reported: i.reported,
++      assumptions: i.assumptions,
++      provenance: i.provenance,
++      confidence: i.confidence,
++    }
++    if (i.drink) {
++      const { consumed_ml, water_fraction, kind } = i.drink
++      const volume = volumeMl(e)
++      if (volume > 0 && Math.abs(volume - consumed_ml) > 0.5) throw new HttpError(400, 'inconsistent_consumed_volume')
++      const { composition, contains_alcohol, contains_caffeine } = i.drink
++      let water: number | null = null
++      let method: NonNullable<CroniclePortion['drink']>['method'] = 'unknown'
++      if (kind === 'plain_water') {
++        if (
++          (water_fraction !== undefined && water_fraction !== 1) ||
++          composition ||
++          contains_alcohol ||
++          contains_caffeine ||
++          (e.nutrients.alcohol ?? 0) > 0 ||
++          (e.nutrients.caffeine ?? 0) > 0
++        )
++          throw new HttpError(400, 'inconsistent_plain_water')
++        water = consumed_ml
++        method = 'plain_water'
++      } else if (e.nutrients.water !== undefined && e.nutrientFlags.water !== 'partial') {
++        water = e.nutrients.water
++        method = 'nutrient'
++      } else if (composition) {
++        const batchWater = composition.ingredients.reduce((sum, c) => sum + (c.mass_g * c.water_g_per_100g) / 100, 0)
++        water = (consumed_ml * batchWater) / composition.yield_ml
++        method = 'composition'
++      } else if (water_fraction !== undefined) {
++        water = consumed_ml * water_fraction
++        method = 'fraction'
++      }
++      if (water !== null && water > consumed_ml + 0.5) throw new HttpError(400, 'inconsistent_water_content')
++      const basis = resolveToBasis(e.snapshot, e)
++      evidence.drink = {
++        volumePerBasis: consumed_ml / basis,
++        waterPerBasis: water === null ? null : Math.min(water, consumed_ml) / basis,
++        method,
++        composition,
++        containsAlcohol: contains_alcohol,
++        containsCaffeine: contains_caffeine,
++      }
++    }
++    const snapshot = { ...e.snapshot, cronicle: evidence }
++    const [saved] = await db
++      .update(diaryEntries)
++      .set({ snapshot })
++      .where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.id, e.id)))
++      .returning()
++    rows.push(saved)
++  }
++  return rows
++}
++
++async function readDay(db: Db, user: User, raw: unknown) {
++  const a = z
++    .strictObject({ request_id: id, diary_date: z.iso.date(), offset: z.int().min(0).max(1000000).default(0) })
++    .parse(raw)
++  const d = await getDay(db, user, a.diary_date)
++  const all = [...d.meals.flatMap((m) => m.entries), ...d.drinks.entries].sort((a, b) => a.id.localeCompare(b.id))
++  const page = all.slice(a.offset, a.offset + 8)
++  const ids = page.flatMap((e) => (e.snapshot.cronicle ? [e.snapshot.cronicle.recordId] : []))
++  const versions = ids.length
++    ? await db
++        .select()
++        .from(records)
++        .where(and(eq(records.userId, user.id), inArray(records.recordId, ids)))
++    : []
++  const result = {
++    diary_date: a.diary_date,
++    day_version: hash([all.map((e) => [e.id, e.updatedAt]), d.totals.combined, d.drinks.ml]),
++    totals: d.totals.combined,
++    water_ml: d.drinks.ml,
++    unknown_water_entries: all.filter((e) => e.snapshot.cronicle?.drink?.waterPerBasis === null).length,
++    goal_ml: targetsOn(await targetHistory(db, user.id), a.diary_date)?.water ?? null,
++    meal_slots: d.meals.map((m) => ({ id: m.id, name: m.name })),
++    next_offset: a.offset + page.length < all.length ? a.offset + page.length : null,
++    items: page.map((e) => {
++      const meta = e.snapshot.cronicle
++      const record = versions.find((r) => r.entryIds.includes(e.id) && !r.removed)
++      return {
++        entry_id: e.id,
++        record_id: record?.recordId ?? null,
++        revision: record?.revision ?? null,
++        name: e.name,
++        amount: e.amount,
++        unit: e.unit,
++        meal_slot: e.mealSlot,
++        nutrients: e.nutrients,
++        nutrient_flags: e.nutrientFlags,
++        estimated: e.estimated,
++        food_id: e.foodId,
++        recipe_id: e.recipeId,
++        source_id: e.snapshot.sourceId,
++        provenance: meta?.provenance ?? e.snapshot.source,
++        reported: meta?.reported,
++        assumptions: meta?.assumptions,
++        confidence: meta?.confidence,
++        consumed_ml: meta?.drink || e.mealSlot === 'drinks' ? volumeMl(e) : undefined,
++        water_ml: meta?.drink?.waterPerBasis === null ? null : waterMl(e),
++        water_method: meta?.drink?.method,
++        contains_caffeine:
++          e.nutrients.caffeine === undefined ? meta?.drink?.containsCaffeine : e.nutrients.caffeine > 0,
++        contains_alcohol: e.nutrients.alcohol === undefined ? meta?.drink?.containsAlcohol : e.nutrients.alcohol > 0,
++        caffeine_mg: e.nutrients.caffeine,
++        alcohol_g: e.nutrients.alcohol,
++        possible_diuretic:
++          meta?.drink &&
++          (meta.drink.containsCaffeine ||
++            meta.drink.containsAlcohol ||
++            (e.nutrients.caffeine ?? 0) > 0 ||
++            (e.nutrients.alcohol ?? 0) > 0)
++            ? true
++            : undefined,
++      }
++    }),
++  }
++  return { request_id: a.request_id, operation: 'get_nutrition_day', state: 'read_back_verified', result }
++}
++
++export async function executeNutrition(db: Db, user: User, op: Operation, phase: string, raw: unknown) {
++  if (op === 'get_nutrition_day') {
++    return db.transaction((tx) => readDay(tx as unknown as Db, user, raw), {
++      isolationLevel: 'repeatable read',
++      accessMode: 'read only',
++    })
++  }
++  if (op === 'search_foods') {
++    const a = z
++      .strictObject({
++        request_id: id,
++        query: z.string().trim().min(1).max(120),
++        source: z.enum(['catalogue', 'usda', 'recipes']).default('catalogue'),
++      })
++      .parse(raw)
++    if (a.source === 'recipes') {
++      const term = a.query.replace(/[\\%_]/g, '\\$&')
++      const matches = await db
++        .select({ id: recipes.id })
++        .from(recipes)
++        .where(and(eq(recipes.userId, user.id), ilike(recipes.name, '%' + term + '%')))
++        .orderBy(recipes.name, recipes.id)
++        .limit(8)
++      const items = await Promise.all(
++        matches.map(async (m) => {
++          const r = await getOwnRecipe(db, user.id, m.id)
++          return snapshotFromRecipe(r.recipe, r.ingredients)
++        }),
++      )
++      return { request_id: a.request_id, operation: op, state: 'read_back_verified', result: { items } }
++    }
++    const code = normalizeBarcode(a.query)
++    const match = code && (await localBarcode(db, user.id, allBarcodeKeys(code)))
++    const foods = code
++      ? match && (a.source !== 'usda' || match.source === 'usda')
++        ? [match]
++        : []
++      : (
++          await searchFoods(
++            db,
++            user.id,
++            searchSchema.parse({ q: a.query, pageSize: 8, source: a.source === 'usda' ? 'usda' : undefined }),
++            user.locale,
++          )
++        ).items
++    return {
++      request_id: a.request_id,
++      operation: op,
++      state: 'read_back_verified',
++      result: { items: foods.map((f) => ({ ...snapshotFromFood(f), barcode: f.barcode })) },
++    }
++  }
++  const input = op === 'remove_entry' ? remove.parse(raw) : op === 'revise_entry' ? revise.parse(raw) : meal.parse(raw)
++  if (
++    'items' in input &&
++    ((op === 'log_beverage' && (input.meal_slot !== 'drinks' || input.items.length !== 1)) ||
++      (input.meal_slot === 'drinks' && input.items.some((i) => !i.drink)))
++  )
++    throw new HttpError(400, 'invalid_drink')
++  const previous = 'expected_revision' in input ? input.expected_revision : 0
++  const revision = previous + 1
++  const userId = user.id,
++    recordId = input.record_id
++  const receipt = { request_id: input.request_id, record_id: recordId, operation: op, revision }
++  const payloadHash = hash(input)
++  return db.transaction(async (tx) => {
++    const conn = tx as unknown as Db
++    const requestWhere = and(eq(requests.userId, userId), eq(requests.requestId, input.request_id))
++    const recordWhere = and(eq(records.userId, userId), eq(records.recordId, recordId))
++    let fresh = false
++    if (phase === 'queued') {
++      fresh =
++        (
++          await tx
++            .insert(requests)
++            .values({ userId, recordId, requestId: input.request_id, operation: op, revision, payloadHash })
++            .onConflictDoNothing()
++            .returning({ id: requests.requestId })
++        ).length > 0
++    }
++    if (!fresh) {
++      const [saved] = await tx.select().from(requests).where(requestWhere)
++      if (!saved || saved.payloadHash !== payloadHash || saved.operation !== op) throw conflict()
++      if (phase === 'queued') return { ...receipt, state: 'diary_recorded' }
++    }
++    if (fresh && previous === 0) {
++      const inserted = await tx
++        .insert(records)
++        .values({ userId, recordId, revision: 0, entryIds: [], fingerprint: fingerprint([]) })
++        .onConflictDoNothing()
++        .returning({ id: records.recordId })
++      if (!inserted.length) throw conflict()
++    }
++    const [r] = await tx.select().from(records).where(recordWhere).for('update')
++    if (!r || r.revision !== (fresh ? previous : revision) || (fresh && r.removed)) throw conflict()
++    const actual = r.entryIds.length
++      ? await tx
++          .select()
++          .from(diaryEntries)
++          .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, r.entryIds)))
++          .for('update')
++      : []
++    if (fingerprint(actual) !== r.fingerprint) throw conflict()
++    if (!fresh) return { ...receipt, state: 'read_back_verified' }
++    for (const e of actual) await deleteEntry(conn, userId, e.id)
++    const added = 'items' in input ? await recordItems(conn, user, input) : []
++    await tx
++      .update(records)
++      .set({
++        revision,
++        removed: op === 'remove_entry',
++        entryIds: op === 'remove_entry' ? r.entryIds : added.map((e) => e.id),
++        fingerprint: fingerprint(added),
++      })
++      .where(recordWhere)
++    return { ...receipt, state: 'diary_recorded' }
++  })
++}
 diff --git a/src/modules/integration/service.ts b/src/modules/integration/service.ts
-index 55342bf..defe16b 100644
+index 55342bf93d76e3ae24bc8af7c9fbd84f5d54755b..4900645ae97d9b032c1199e20db622a69ad1721f 100644
 --- a/src/modules/integration/service.ts
 +++ b/src/modules/integration/service.ts
-@@ -16,6 +16,7 @@ import { DRINKS_SLOT } from '../diary/service'
+@@ -16,6 +16,12 @@ import { DRINKS_SLOT } from '../diary/service'
  import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
  
  export const SCOPES = {
++  'nutrition:search': 'Search catalogue foods and your recipes',
++  'nutrition:day': 'Read one nutrition diary day',
++  'nutrition:log': 'Add nutrition records',
++  'nutrition:revise': 'Revise connector nutrition records',
++  'nutrition:remove': 'Remove connector nutrition records',
 +  'hydration:write': 'Add plain water to your diary',
    'summary:read': 'Daily nutrition totals, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
    'coach:read': 'A coach\'s read-only view: daily totals, the foods eaten, day notes, body weight, measurements, check-ins and openGym sessions with lift trends (no photos, nothing can be changed)',
  } as const
-@@ -24,9 +25,9 @@ export type Scope = keyof typeof SCOPES
+@@ -24,9 +30,9 @@ export type Scope = keyof typeof SCOPES
  /**
   * The scopes a person may put on a token they create themselves in Settings (POST /me/tokens).
   * An explicit list, not "every key of SCOPES": a scope added later for some other flow is not
@@ -271,13 +965,13 @@ index 55342bf..defe16b 100644
 + * self-grantable until it is listed here. The water grant is restricted to the dedicated hydration route.
   */
 -export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read'] as const satisfies readonly Scope[]
-+export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'hydration:write'] as const satisfies readonly Scope[]
++export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'hydration:write', 'nutrition:search', 'nutrition:day', 'nutrition:log', 'nutrition:revise', 'nutrition:remove'] as const satisfies readonly Scope[]
  
  export const tokenSchema = z.object({
    name: z.string().trim().min(1).max(60),
 diff --git a/tests/integration/cronicle-hydration.test.ts b/tests/integration/cronicle-hydration.test.ts
 new file mode 100644
-index 0000000..fc18945
+index 0000000000000000000000000000000000000000..fc189459837988ab302e79881c852b5a6f0a8d7b
 --- /dev/null
 +++ b/tests/integration/cronicle-hydration.test.ts
 @@ -0,0 +1,36 @@
@@ -316,4 +1010,260 @@ index 0000000..fc18945
 +  expect(actual.json.drinks.entries).toHaveLength(2)
 +  expect((await call(revoke, 'DELETE', '/x', { cookie, params: { id: writer.record.id } })).status).toBeLessThan(300)
 +  expect((await log()).status).toBe(401)
++})
+diff --git a/tests/integration/cronicle-nutrition.test.ts b/tests/integration/cronicle-nutrition.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..53eb33ffe81d68dc26da5dc0f3d8b65bab6c6ac4
+--- /dev/null
++++ b/tests/integration/cronicle-nutrition.test.ts
+@@ -0,0 +1,250 @@
++import { afterAll, beforeAll, expect, it } from 'vitest'
++import { call, freshDb, signUp } from '../helpers'
++import { POST as grant } from '@/app/api/v1/me/tokens/route'
++import { POST as nutrition } from '@/app/api/v1/integration/nutrition/[operation]/route'
++import { GET as diary } from '@/app/api/v1/diary/[date]/route'
++import { PATCH as edit } from '@/app/api/v1/diary/entries/[id]/route'
++import { upsertFoods } from '@/modules/foods/service'
++import { POST as createRecipe } from '@/app/api/v1/recipes/route'
++import { PUT as targets } from '@/app/api/v1/me/targets/route'
++import { dayHealthValues, fingerprint } from '@/lib/client/appleHealth'
++
++let h: Awaited<ReturnType<typeof freshDb>>
++let cookie: string
++let headers: Record<string, string>
++const day = '2026-01-01'
++const uuid = () => crypto.randomUUID()
++const portion = {
++  amount: 0.5,
++  unit: 'serving',
++  reported: 'shared one portion',
++  assumptions: 'equal split',
++  confidence: 'medium',
++  provenance: 'synthetic label per serving',
++  snapshot: { name: 'Fixture A', basis: 'serving', nutrients: { energy: 240, protein: 12, sodium: 80 } },
++}
++const meal = () => ({ request_id: uuid(), record_id: uuid(), diary_date: day, meal_slot: 'lunch', items: [portion] })
++const post = (operation: string, args: unknown, phase = 'queued', credential = headers) =>
++  call(nutrition, 'POST', '/x', { headers: credential, params: { operation }, body: { phase, args } })
++async function token(scopes: string[], session = cookie) {
++  const r = await call(grant, 'POST', '/x', { cookie: session, body: { name: 'synthetic', scopes } })
++  expect(r.status).toBe(201)
++  return { authorization: 'Bearer ' + r.json.token }
++}
++beforeAll(async () => {
++  h = await freshDb()
++  cookie = (await signUp('fixture')).cookie
++  headers = await token(['nutrition:log', 'nutrition:revise', 'nutrition:remove', 'nutrition:day', 'nutrition:search'])
++})
++afterAll(() => h.close())
++it('uses per-operation grants and owner ownership for reads and mutations', async () => {
++  const a = meal()
++  const water = await token(['hydration:write'])
++  const reader = await token(['nutrition:day'])
++  for (const op of ['log_meal', 'log_beverage', 'revise_entry', 'remove_entry', 'search_foods', 'get_nutrition_day'])
++    expect((await post(op, a, 'queued', water)).status).toBe(403)
++  expect((await post('log_meal', a, 'queued', reader)).status).toBe(403)
++  expect((await post('log_meal', a, 'queued', {})).status).toBe(401)
++  expect((await post('log_meal', a)).status).toBe(200)
++  const other = await token(['nutrition:remove'], (await signUp('second')).cookie)
++  expect(
++    (await post('remove_entry', { request_id: uuid(), record_id: a.record_id, expected_revision: 1 }, 'queued', other))
++      .status,
++  ).toBe(409)
++})
++it('atomically logs fractional multi-item meals, fences concurrent revisions and detects native edits', async () => {
++  const a = meal()
++  a.items.push({ ...portion, amount: 1, snapshot: { ...portion.snapshot, name: 'Fixture B' } })
++  const [first, replay] = await Promise.all([post('log_meal', a), post('log_meal', a)])
++  expect(first.json.state).toBe('diary_recorded')
++  expect(replay.json).toEqual(first.json)
++  expect((await post('log_meal', a, 'diary_recorded')).json.state).toBe('read_back_verified')
++  expect((await post('log_meal', { ...a, items: [portion] })).status).toBe(409)
++  const read = async () => (await post('get_nutrition_day', { request_id: uuid(), diary_date: day })).json.result
++  const before = await read()
++  const mine = before.items.filter((x: { record_id: string }) => x.record_id === a.record_id)
++  expect(mine).toHaveLength(2)
++  expect(mine.find((x: { amount: number }) => x.amount === 0.5).nutrients).toEqual({
++    energy: 120,
++    protein: 6,
++    sodium: 40,
++  })
++  const changes = await Promise.all(
++    [1, 2].map((amount) =>
++      post('revise_entry', { ...a, request_id: uuid(), expected_revision: 1, items: [{ ...portion, amount }] }),
++    ),
++  )
++  expect(changes.map((r) => r.status).sort()).toEqual([200, 409])
++  const entry = (await read()).items.find((x: { record_id: string }) => x.record_id === a.record_id)
++  const changed = await call(edit, 'PATCH', '/x', { cookie, params: { id: entry.entry_id }, body: { amount: 3 } })
++  expect(changed.status).toBe(200)
++  expect(
++    (await post('remove_entry', { request_id: uuid(), record_id: a.record_id, expected_revision: 2 })).status,
++  ).toBe(409)
++})
++it('keeps consumed volume, measured water and unknown nutrients distinct through phone export and correction', async () => {
++  const a = {
++    ...meal(),
++    diary_date: '2026-01-02',
++    meal_slot: 'drinks',
++    items: [
++      {
++        ...portion,
++        amount: 120,
++        unit: 'ml',
++        drink: { kind: 'mixed', consumed_ml: 120, water_fraction: 0.5 },
++        snapshot: {
++          name: 'Synthetic drink',
++          basis: 'ml',
++          nutrients: { water: 85, caffeine: 10, protein: 2, alcohol: 1 },
++        },
++      },
++    ],
++  }
++  const dayPayload = async () => (await call(diary, 'GET', '/x', { cookie, params: { date: a.diary_date } })).json
++  expect((await post('log_beverage', a)).status).toBe(200)
++  const d = await dayPayload()
++  expect(d.drinks.entries).toHaveLength(1)
++  expect(d.drinks.entries[0].ml).toBe(120)
++  expect(d.drinks.ml).toBe(102)
++  expect(dayHealthValues(d)).toEqual({ water: 102, protein: 2.4, caffeine: 12 })
++  const change = {
++    ...a,
++    request_id: uuid(),
++    expected_revision: 1,
++    items: [{ ...a.items[0], amount: 200, drink: { kind: 'mixed', consumed_ml: 200 } }],
++  }
++  expect((await post('revise_entry', change)).json.revision).toBe(2)
++  expect((await post('revise_entry', change, 'diary_recorded')).json.state).toBe('read_back_verified')
++  const updated = await dayPayload()
++  expect(updated.drinks.entries).toHaveLength(1)
++  expect(dayHealthValues(updated).water).toBe(170)
++  await post('revise_entry', change)
++  expect(fingerprint(dayHealthValues(await dayPayload()))).toBe(fingerprint(dayHealthValues(updated)))
++  const remove = { request_id: uuid(), record_id: a.record_id, expected_revision: 2 }
++  expect((await post('remove_entry', remove)).json.revision).toBe(3)
++  expect((await post('remove_entry', remove, 'diary_recorded')).json.state).toBe('read_back_verified')
++  expect(dayHealthValues(await dayPayload())).toEqual({})
++  expect((await post('log_beverage', { ...a, request_id: uuid() })).status).toBe(409)
++})
++it('rolls back the whole meal on an unresolved source and preserves missing water', async () => {
++  const a = meal()
++  expect(
++    (await post('log_meal', { ...a, items: [portion, { ...portion, snapshot: undefined, food_id: uuid() }] })).status,
++  ).toBe(404)
++  expect((await post('log_meal', a)).status).toBe(200)
++  const drink = {
++    ...meal(),
++    diary_date: '2026-01-03',
++    meal_slot: 'drinks',
++    items: [{ ...portion, drink: { kind: 'mixed', consumed_ml: 90 } }],
++  }
++  expect((await post('log_beverage', drink)).status).toBe(200)
++  const read = (await post('get_nutrition_day', { request_id: uuid(), diary_date: drink.diary_date })).json.result
++  expect(read.items[0].water_ml).toBeNull()
++  expect(read.items[0].consumed_ml).toBe(90)
++  expect(read.unknown_water_entries).toBe(1)
++  const search = await post('search_foods', { request_id: uuid(), query: 'synthetic-no-such-food' })
++  expect(search.json.result.items).toEqual([])
++})
++
++it('looks up a barcode, USDA food and private recipe, then logs a shared recipe portion once', async () => {
++  const [food] = await upsertFoods(h.db, [
++    {
++      source: 'usda',
++      sourceId: 'fixture',
++      name: 'Fixture grain',
++      brand: null,
++      category: null,
++      barcode: '4006381333931',
++      barcodeAliases: [],
++      basisUnit: 'g',
++      nutrients: { energy: 200, protein: 15 },
++      nutrientFlags: {},
++      density: null,
++      servings: [],
++      defaultServingId: null,
++      packageQuantity: null,
++      packageUnit: null,
++      ingredientsText: null,
++      imageUrl: null,
++      imageLicense: null,
++      license: 'CC0-1.0',
++      attribution: 'Synthetic',
++      sourceUrl: null,
++      language: 'en',
++      qualityFlags: [],
++      sourceUpdatedAt: null,
++    },
++  ])
++  const search = async (query: string, source: string) =>
++    (await post('search_foods', { request_id: uuid(), query, source })).json.result.items
++  expect((await search('4006381333931', 'catalogue'))[0].foodId).toBe(food.id)
++  expect((await search('Fixture grain', 'usda'))[0].nutrients.energy).toBe(200)
++  const r = await call(createRecipe, 'POST', '/x', {
++    cookie,
++    body: { name: 'Fixture batch', servings: 2, ingredients: [{ foodId: food.id, amount: 100, unit: 'g' }] },
++  })
++  const recipeId = r.json.recipe.id
++  expect((await search('Fixture batch', 'recipes'))[0].recipeId).toBe(recipeId)
++  const a = {
++    ...meal(),
++    diary_date: '2026-01-04',
++    items: [
++      { ...portion, snapshot: undefined, recipe_id: recipeId },
++      { ...portion, snapshot: undefined, food_id: food.id, amount: 10, unit: 'g' },
++    ],
++  }
++  expect((await post('log_meal', a)).status).toBe(200)
++  const read = (await post('get_nutrition_day', { request_id: uuid(), diary_date: a.diary_date })).json.result
++  expect(read.totals.totals.energy).toBe(70)
++  expect(read.items).toHaveLength(2)
++})
++it('uses batch water mass and the consumed share once, preserves plain water, and reads the personal goal', async () => {
++  const date = '2026-01-05'
++  expect(
++    (await call(targets, 'PUT', '/x', { cookie, body: { effectiveFrom: date, targets: { water: 1800 } } })).status,
++  ).toBe(200)
++  const drink = {
++    kind: 'mixed',
++    consumed_ml: 100,
++    contains_caffeine: true,
++    composition: {
++      yield_ml: 400,
++      ingredients: [
++        { name: 'fixture liquid', mass_g: 300, water_g_per_100g: 90 },
++        { name: 'fixture powder', mass_g: 40, water_g_per_100g: 5 },
++      ],
++    },
++  }
++  const a = { ...meal(), diary_date: date, items: [{ ...portion, drink }] }
++  expect((await post('log_meal', a)).status).toBe(200)
++  expect(
++    (
++      await post('log_beverage', {
++        ...meal(),
++        meal_slot: 'drinks',
++        diary_date: date,
++        items: [
++          {
++            ...portion,
++            snapshot: { name: 'Plain water', basis: 'ml', nutrients: {} },
++            unit: 'ml',
++            amount: 140,
++            drink: { kind: 'plain_water', consumed_ml: 140 },
++          },
++        ],
++      })
++    ).status,
++  ).toBe(200)
++  const read = (await post('get_nutrition_day', { request_id: uuid(), diary_date: date })).json.result
++  expect(read.water_ml).toBe(208)
++  expect(read.goal_ml).toBe(1800)
++  expect(read.items.find((e: { record_id: string }) => e.record_id === a.record_id)).toMatchObject({
++    possible_diuretic: true,
++    water_method: 'composition',
++    consumed_ml: 100,
++    water_ml: 68,
++  })
++  expect(dayHealthValues((await call(diary, 'GET', '/x', { cookie, params: { date } })).json).water).toBe(208)
 +})

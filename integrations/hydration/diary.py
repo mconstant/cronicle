@@ -83,3 +83,41 @@ async def record_water(client, origin, token, payload):
             "Diary receipt unconfirmed. Retry with the same request ID and values.", "retry"
         ) from None
     return {"diary": "recorded", **payload, "entry_id": receipt["entry_id"], "healthkit": "unverified"}
+
+
+NUTRITION_READS = {"search_foods", "get_nutrition_day"}
+NUTRITION_WRITES = {"log_meal", "log_beverage", "revise_entry", "remove_entry"}
+
+
+async def nutrition_exchange(client, config, job):
+    """Accept only a response bound to this operation, record, revision and phase."""
+    op, phase, args = job["operation"], job["state"], job["payload"]
+    if op not in NUTRITION_READS | NUTRITION_WRITES or phase not in {"queued", "diary_recorded"}:
+        raise ValueError("Unknown nutrition job")
+    if args["request_id"] != job["request_id"]:
+        raise ValueError("Mismatched request")
+    response = await client.post(
+        config.diary + "/api/v1/integration/nutrition/" + op,
+        json={"phase": phase, "args": args}, headers={"Authorization": "Bearer " + config.token},
+        follow_redirects=False,
+    )
+    if response.status_code == 409:
+        raise DiaryFailure("Revision or request conflict", "conflict")
+    if response.status_code in (400, 401, 403, 404, 422):
+        raise DiaryFailure("Diary declined operation", "failed" if phase == "queued" else "needs_review")
+    response.raise_for_status()
+    r = response.json()
+    expected = "read_back_verified" if op in NUTRITION_READS or phase == "diary_recorded" else "diary_recorded"
+    if r.get("operation") != op or r.get("request_id") != args["request_id"] or r.get("state") != expected:
+        raise ValueError("Unconfirmed receipt")
+    if op in NUTRITION_READS:
+        result = r["result"]
+        if not isinstance(result, dict) or not isinstance(result.get("items"), list):
+            raise ValueError("Invalid read result")
+        if op == "get_nutrition_day" and result.get("diary_date") != args["diary_date"]:
+            raise ValueError("Mismatched day")
+        return {"outcome": expected, "result": result}
+    rev = args.get("expected_revision", 0) + 1
+    if r.get("record_id") != args["record_id"] or type(r.get("revision")) is not int or r["revision"] != rev:
+        raise ValueError("Mismatched record or revision")
+    return {"outcome": expected, "revision": rev}

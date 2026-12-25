@@ -11,20 +11,21 @@ from poller import WorkerConfig, cycle
 
 
 async def main():
-    site_port, diary_port, phase = sys.argv[1:]
+    site_port, diary_port, phase, *queue = sys.argv[1:]
+    nutrition = queue == ["nutrition"]
     config = WorkerConfig(
         "https://site.invalid",
         "https://diary.invalid",
         "owner",
         "service-fixture",
-        "poll-fixture",
+        "nutrition-poll-fixture" if nutrition else "poll-fixture",
         "on_fixture",
     )
     async with httpx.AsyncClient(trust_env=False) as local:
 
         async def route(req):
             ports = {"site.invalid": int(site_port), "diary.invalid": int(diary_port)}
-            if phase == "lose-ack" and req.url.host == "site.invalid" and req.url.path == "/worker/ack":
+            if phase == "lose-ack" and req.url.host == "site.invalid" and req.url.path.endswith("/ack"):
                 raise httpx.ReadTimeout("Simulated crash after diary write")
             return await local.post(
                 f"http://127.0.0.1:{ports[req.url.host]}{req.url.path}",
@@ -34,7 +35,7 @@ async def main():
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(route)) as client:
             try:
-                worked = await cycle(config, client)
+                worked = await cycle(config, client, nutrition)
             except httpx.ReadTimeout:
                 if phase != "lose-ack":
                     raise
