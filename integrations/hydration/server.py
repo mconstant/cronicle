@@ -89,9 +89,9 @@ def build_server():
                                              headers={"Authorization": "Bearer " + diary_token})
             response.raise_for_status()
             receipt = response.json()
-            if (not isinstance(receipt, dict) or any(receipt.get(k) != v for k, v in payload.items())
-                    or not UUID(receipt["entry_id"])):
+            if not isinstance(receipt, dict) or any(receipt.get(k) != v for k, v in payload.items()):
                 raise ValueError
+            UUID(receipt["entry_id"])
         except httpx.HTTPStatusError as exc:
             raise ValueError(f"Diary returned HTTP {exc.response.status_code}. Retain the request ID.") from None
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
