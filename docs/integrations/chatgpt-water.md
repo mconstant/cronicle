@@ -8,7 +8,7 @@ Verify web text, iPhone text and voice independently.
 
 ## Sites capability matrix
 
-| Gate | Evidence from the synthetic trial, December 25, 2026 |
+| Gate | Evidence from the synthetic trial and subsequent installation, December 25, 2026 |
 | --- | --- |
 | Account and audience | One Cloudflare Site registered and privately published. Native access policy listed one owner, no groups or external visitors. Retain the ID in the owner's Site settings and private source checkout. |
 | Native MCP | Sites returned an associated plugin ID and MCP resource. The tested manifest declares `"capabilities": ["mcp"]`. Stateless JSON-RPC `POST /mcp` serves `server/discover` (2026-07-28), `tools/list` and `tools/call`. Worker fixtures list only `check_connection`. |
@@ -17,9 +17,9 @@ Verify web text, iPhone text and voice independently.
 | Hosted queue and Vultr fixture | The signed-in owner queued the fixed synthetic request. D1 showed one queued row. Vultr claimed and acknowledged it over outbound HTTPS (both 200). Its isolated loopback SQLite diary had exactly one entry. The entry ID matched the D1 receipt, and D1 had cleared the amount and date. |
 | Rehearsal cleanup | The operator removed the fixture row, verified zero remaining rows, restored the original private probe and detached D1. Sites listed zero database bindings and only the pre-existing owner-email setting. The former credentials received 403 on claim and both fixture routes. |
 | Stop/revocation | Removing the temporary settings and immediately redeploying the saved version still returned 200 with the old secret. A fresh build with the probe disabled at build time returned 410 from Vultr. The temporary settings were removed; the original Site service credential was not rotated. |
-| Diary network | Observed the existing loopback 13080 listener, Serve HTTPS 443 and Funnel off. The probe has no diary origin, token, storage binding or hydration method. |
+| Diary network | Observed the existing loopback 13080 listener, Serve HTTPS 443 and Funnel off. The connection probe used no diary origin, token or hydration method. The subsequent private bridge deployment used D1 and an outbound worker. |
 | Diary and Apple Health | Existing adapter and upstream patch exercised with synthetic fixtures. Live diary receipt, visual diary check and physical Apple Health sample outstanding. |
-| Remaining gates | Local D1, lease/replay, capacity, expiry and pause fixtures passed. The hosted synthetic rehearsal passed. Privacy consent, live deployment approval, live drink approval and phone verification remain open. No production worker is installed by this workflow. |
+| Remaining gates | Local D1, lease/replay, capacity, expiry and pause fixtures passed. The hosted synthetic rehearsal passed. A subsequent approved installation verified backup restoration, private app health, worker stability across poll intervals and private MCP publication. Real diary delivery and physical iPhone verification require independent evidence. |
 
 **Paste into a new personal ChatGPT web chat** after selecting the Site's plugin:
 
@@ -84,8 +84,7 @@ database. In the hosted trial, Sites applied the queue migration and the signed-
 owner submitted one fixed request through a temporary fixture-only entry point.
 The production worker code ran once on Vultr with the real Site transport and
 a fixture diary. The hosted trial exercised normal delivery. Lost-ack replay
-was tested locally. A persistent worker, live diary write and physical Apple
-Health sample still require separate verification.
+was tested locally. After the rehearsal, an approved persistent worker stayed active across poll intervals. A real diary write and a physical Apple Health sample each require their own verification.
 
 #### Privacy decision before live data
 

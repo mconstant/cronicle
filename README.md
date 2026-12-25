@@ -53,7 +53,7 @@ with medical advice. Generated images and files go to Drive by campaign.
 
 ## Log water from ChatGPT
 
-Start by checking which tools your account and chat surface can use. The owner verified the personal Sites connection on web text. The hosted D1 queue delivered one synthetic request to an isolated diary on Vultr. The private Site has returned to its connection probe. The v1.15.0 remote MCP adapter can record water after authorized setup. Verify a diary write in OpenNutrition and its daily total separately on the iPhone. [Setup and activation](docs/integrations/chatgpt-water.md)
+Start by checking which tools your account and chat surface can use. The owner verified the personal Sites connection on web text. The hosted D1 queue delivered one synthetic request to an isolated diary on Vultr. A subsequent approved installation verified the persistent outbound worker and private Site deployment. The v1.15.0 remote MCP adapter can record water after authorized setup. Verify a diary write in OpenNutrition and its daily total separately on the iPhone. [Setup and activation](docs/integrations/chatgpt-water.md)
 
 ## Keep your records between sessions
 
