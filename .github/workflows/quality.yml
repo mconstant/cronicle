@@ -11,6 +11,33 @@ permissions:
   contents: read
 
 jobs:
+  hydration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Check the MCP tool and owner authorization with synthetic requests
+        working-directory: integrations/hydration
+        run: |
+          python3 -m venv "$RUNNER_TEMP/water-sdk"
+          "$RUNNER_TEMP/water-sdk/bin/pip" install -r requirements.txt
+          "$RUNNER_TEMP/water-sdk/bin/python" -m unittest -q
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: DuarteSantos8/openNutrition
+          ref: 11bf5ffd7c344a3994f5ac42febbeaecec4bea31
+          path: upstream-water
+          persist-credentials: false
+      - name: Test scoped water logging and replay in an isolated OpenNutrition database
+        working-directory: upstream-water
+        run: |
+          git apply ../integrations/hydration/opennutrition-v0.3.3.patch
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npx vitest run tests/integration/cronicle-hydration.test.ts tests/integration/opengym-link.test.ts --maxWorkers=1
   secret-history:
     runs-on: ubuntu-latest
     timeout-minutes: 10
