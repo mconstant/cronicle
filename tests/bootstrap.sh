@@ -121,3 +121,10 @@ grep -Fq 'scope_id' <<< "$chat"
 grep -Fq 'recovery_generation' <<< "$chat"
 grep -Fq 'in ChatGPT Voice and Claude awaits separate live trials' <<< "$(tr '\n' ' ' <<< "$notes")"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/recovery_control.py
+
+# Exercise the hydration instructions as rendered in all three release prompts.
+for prompt in "$chat" "$standard" "$developer"; do
+    for term in 'check_connection' 'synthetic only' 'device verification'; do
+        grep -Fq "$term" <<< "$prompt"
+    done
+done

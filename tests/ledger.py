@@ -807,6 +807,16 @@ class LedgerTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    @unittest.skipUnless(os.environ.get("CRONICLE_SKILLS"), "Skills not mounted.")
+    def test_packaged_hydration_instructions(self):
+        for name in ("cronicle", "cronicle-chat"):
+            with self.subTest(skill=name):
+                skill = Path(os.environ["CRONICLE_SKILLS"]) / name / "SKILL.md"
+                section = " ".join(skill.read_text().split("### ChatGPT hydration writes")[1].split())
+                for phrase in ("check_connection", "synthetic only", "explicitly consumed",
+                               "original UUID", "queued", "matching diary receipt", "device verification"):
+                    self.assertIn(phrase, section)
+
     def interval_payload(self, *intervals, tasks=()):
         ids = {"intervals": [row["id"] for row in intervals]}
         if tasks:

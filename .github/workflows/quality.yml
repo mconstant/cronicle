@@ -19,6 +19,11 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+      - name: Test the synthetic Sites Worker and release prompts
+        run: |
+          node --test integrations/hydration/sites/probe.test.mjs
+          bash tests/bootstrap.sh
+          CRONICLE_SKILLS="$PWD/skills" python3 tests/ledger.py LedgerTest.test_packaged_hydration_instructions
       - name: Check the MCP tool and owner authorization with synthetic requests
         working-directory: integrations/hydration
         run: |
