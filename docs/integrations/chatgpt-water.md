@@ -14,10 +14,12 @@ Verify web text, iPhone text and voice independently.
 | Native MCP | Sites returned an associated plugin ID and MCP resource. The tested manifest declares `"capabilities": ["mcp"]`. Stateless JSON-RPC `POST /mcp` serves `server/discover` (2026-07-28), `tools/list` and `tools/call`. Worker fixtures list only `check_connection`. |
 | Chat surfaces | The owner reported that the requested personal ChatGPT web text connection check passed. This was a synthetic tool call. iPhone text and voice are unverified. |
 | Actual Vultr host | Outbound verified TLS POST returned HTTP 200 and the exact random nonce. Anonymous and poller-only probes got 401. Service-only and wrong-poller probes got 403. Service identity calling MCP got 401. The Worker unit test rejects a different verified email; an actual second-account login is untested. |
+| Hosted queue and Vultr fixture | The signed-in owner queued the fixed synthetic request. D1 showed one queued row. Vultr claimed and acknowledged it over outbound HTTPS (both 200). Its isolated loopback SQLite diary had exactly one entry. The entry ID matched the D1 receipt, and D1 had cleared the amount and date. |
+| Rehearsal cleanup | The operator removed the fixture row, verified zero remaining rows, restored the original private probe and detached D1. Sites listed zero database bindings and only the pre-existing owner-email setting. The former credentials received 403 on claim and both fixture routes. |
 | Stop/revocation | Removing the temporary settings and immediately redeploying the saved version still returned 200 with the old secret. A fresh build with the probe disabled at build time returned 410 from Vultr. The temporary settings were removed; the original Site service credential was not rotated. |
 | Diary network | Observed the existing loopback 13080 listener, Serve HTTPS 443 and Funnel off. The probe has no diary origin, token, storage binding or hydration method. |
 | Diary and Apple Health | Existing adapter and upstream patch exercised with synthetic fixtures. Live diary receipt, visual diary check and physical Apple Health sample outstanding. |
-| Remaining gates | Local D1, lease/replay, capacity, expiry and pause fixtures passed. Hosted queue rehearsal, privacy decision, deployment approval, live drink approval and phone verification remain open. No production worker is installed by this workflow. |
+| Remaining gates | Local D1, lease/replay, capacity, expiry and pause fixtures passed. The hosted synthetic rehearsal passed. Privacy consent, live deployment approval, live drink approval and phone verification remain open. No production worker is installed by this workflow. |
 
 **Paste into a new personal ChatGPT web chat** after selecting the Site's plugin:
 
@@ -78,8 +80,12 @@ The local D1 rehearsal stages the Worker, applies its migration and runs the
 Python worker against a fixture diary. After one write, it drops the ack and
 expires the lease. A retry with the original UUID, date and mL returns the same
 entry. Separate tests exercise the upstream v0.3.3 patch against an isolated
-database. Hosted D1 migration, an installed worker, a live diary entry and an
-iPhone Health sample require separate evidence.
+database. In the hosted trial, Sites applied the queue migration and the signed-in
+owner submitted one fixed request through a temporary fixture-only entry point.
+The production worker code ran once on Vultr with the real Site transport and
+a fixture diary. The hosted trial exercised normal delivery. Lost-ack replay
+was tested locally. A persistent worker, live diary write and physical Apple
+Health sample still require separate verification.
 
 #### Privacy decision before live data
 
