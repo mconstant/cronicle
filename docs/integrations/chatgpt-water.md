@@ -134,8 +134,13 @@ limits and later pricing need review before deployment. [Sites terms](https://op
    owner's exact private HTTPS diary origin. Put the water-only diary token,
    existing Site service token, and narrow poller secret into the mode-0600
    files referenced by the [opt-in unit](../../integrations/hydration/sites/cronicle-water-worker.service).
-   The unit uses a dynamic unprivileged user and systemd credentials. Check
-   the unit with `systemd-analyze verify` on the target before enabling it.
+   The dynamic service user copies each systemd credential into a mode-0700
+   runtime directory at startup. The copies have mode 0600 even when systemd
+   supplies the source with group-read permission. Check the unit with
+   `systemd-analyze verify` on the target before enabling it. After startup,
+   run `systemctl show cronicle-water-worker -p MainPID -p NRestarts -p ActiveState`
+   twice, at least 30 seconds apart. Confirm an active worker with a stable
+   nonzero PID and restart count.
    For a hosted synthetic rehearsal use a fixture diary and fixture diary token.
 4. Check the worker's service status, authenticated Site status, queue state,
    private diary health, loopback binding and Serve 443. A healthy process

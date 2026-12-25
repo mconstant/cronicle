@@ -10,7 +10,12 @@ EnvironmentFile=/etc/cronicle-water/worker.env
 LoadCredential=diary-token:/etc/cronicle-water/diary-token
 LoadCredential=site-service:/etc/cronicle-water/site-service
 LoadCredential=site-poller:/etc/cronicle-water/site-poller
-Environment=WATER_TOKEN_FILE=%d/diary-token WATER_SERVICE_FILE=%d/site-service WATER_POLLER_FILE=%d/site-poller
+RuntimeDirectory=cronicle-water-runtime
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/install -m 0600 %d/site-service %t/cronicle-water-runtime/site-service
+ExecStartPre=/usr/bin/install -m 0600 %d/site-poller %t/cronicle-water-runtime/site-poller
+ExecStartPre=/usr/bin/install -m 0600 %d/diary-token %t/cronicle-water-runtime/diary-token
+Environment=WATER_SERVICE_FILE=%t/cronicle-water-runtime/site-service WATER_POLLER_FILE=%t/cronicle-water-runtime/site-poller WATER_TOKEN_FILE=%t/cronicle-water-runtime/diary-token
 ExecStart=/opt/cronicle-water/venv/bin/python /opt/cronicle-water/poller.py
 Restart=on-failure
 RestartSec=15s
