@@ -2,6 +2,10 @@
 
 import unittest
 from datetime import datetime
+from pathlib import Path
+import shlex
+import subprocess
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -10,6 +14,42 @@ from poller import cycle, WorkerConfig
 
 
 class PollerTest(unittest.IsolatedAsyncioTestCase):
+    def test_unit_loads_private_runtime_credentials(self):
+        from diary import private_token
+
+        unit = Path(__file__).parent / "sites/cronicle-water-worker.service"
+        directives = [line.split("=", 1) for line in unit.read_text().splitlines() if "=" in line]
+        runtime_dir = dict(directives)["RuntimeDirectory"]
+        self.assertEqual(dict(directives)["RuntimeDirectoryMode"], "0700")
+        expected = {
+            "WATER_TOKEN_FILE": "diary-token",
+            "WATER_POLLER_FILE": "site-poller",
+            "WATER_SERVICE_FILE": "site-service",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / runtime_dir).mkdir(mode=0o700)
+            credentials = base / "credentials"
+            credentials.mkdir()
+            for name in expected.values():
+                source = credentials / name
+                source.write_text("fixture-" + name)
+                source.chmod(0o440)
+                with self.assertRaises(ValueError):
+                    private_token(source)
+
+            env = {}
+            for key, value in directives:
+                expanded = value.replace("%d/", str(credentials) + "/").replace("%t/", tmp + "/")
+                if key == "ExecStartPre":
+                    subprocess.run(shlex.split(expanded), check=True)
+                elif key == "Environment":
+                    env.update(item.split("=", 1) for item in shlex.split(expanded))
+            for variable, name in expected.items():
+                path = Path(env[variable])
+                self.assertEqual(path.parent, base / runtime_dir)
+                self.assertEqual(private_token(path), "fixture-" + name)
+
     async def test_lost_ack_reuses_upstream_key(self):
         import json
         from time import time

@@ -165,7 +165,7 @@ jobs:
     if: github.ref_type == 'tag'
     needs: [publish, watch]
     env:
-      CLI_CHAT_ONLY_TAG: v1.16.0
+      CLI_CHAT_ONLY_TAG: v1.16.1
     runs-on: ubuntu-latest
     permissions:
       contents: write
