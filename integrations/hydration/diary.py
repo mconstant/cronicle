@@ -1,0 +1,85 @@
+"""Shared v1.15 water-only operation and receipt validation."""
+
+import os
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+from uuid import UUID
+
+import httpx
+
+
+def https_setting(name):
+    value = os.environ[name]
+    url = urlsplit(value)
+    if (
+        url.scheme != "https"
+        or not url.hostname
+        or url.username
+        or url.password
+        or url.query
+        or url.fragment
+    ):
+        raise ValueError(f"{name} must be a fixed HTTPS URL")
+    return value
+
+
+def private_token(path):
+    if path.stat().st_mode & 0o077:
+        raise ValueError("Make the credential file private (chmod 600)")
+    value = path.read_text().strip()
+    if not value or any(ch.isspace() for ch in value):
+        raise ValueError("Invalid credential file")
+    return value
+
+
+def water_token():
+    token = private_token(Path(os.environ["WATER_TOKEN_FILE"]))
+    if not token.startswith("on_"):
+        raise ValueError("Enter an OpenNutrition token in the private file")
+    return token
+
+
+def validate_date(day, zone):
+    today = datetime.now(zone).date()
+    if not today - timedelta(days=6) <= day <= today:
+        raise ValueError("Choose a local date within the past six days or today")
+
+
+class DiaryFailure(ValueError):
+    def __init__(self, message, outcome):
+        super().__init__(message)
+        self.outcome = outcome
+
+
+async def record_water(client, origin, token, payload):
+    try:
+        response = await client.post(
+            origin + "/api/v1/integration/hydration",
+            json=payload,
+            headers={"Authorization": "Bearer " + token},
+            follow_redirects=False,
+        )
+        response.raise_for_status()
+        receipt = response.json()
+        if (
+            not isinstance(receipt, dict)
+            or type(receipt.get("amount_ml")) is not int
+            or any(receipt.get(k) != v for k, v in payload.items())
+        ):
+            raise ValueError
+        UUID(receipt["entry_id"])
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        if code in (400, 401, 403, 404, 422):
+            outcome = "failed"
+        elif code >= 500 or code in (408, 429):
+            outcome = "retry"
+        else:
+            outcome = "needs_review"
+        raise DiaryFailure(f"Diary returned HTTP {code}. Retain the request ID.", outcome) from None
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        raise DiaryFailure(
+            "Diary receipt unconfirmed. Retry with the same request ID and values.", "retry"
+        ) from None
+    return {"diary": "recorded", **payload, "entry_id": receipt["entry_id"], "healthkit": "unverified"}

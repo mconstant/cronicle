@@ -666,6 +666,8 @@ explicitly consumed plain water that the owner asks to record. Clarify
 ambiguous volume, units or local date. Plans, quotes, goals and ambient
 observations never authorize a write. On an uncertain response, retain the
 original UUID, amount and date. Report a queued request as pending. Confirm a
-save only with a matching diary receipt. Apple Health requires device verification
+save only with a matching diary receipt. If the owner has enabled
+`get_water_log_status`, look up the original request UUID. For needs_review,
+reconcile in the private diary before any further attempt. Apple Health requires device verification
 of the OpenNutrition source and matching daily total. Keep raw drinks out of
 ledger entries, Basic Memory, ambient capture, exports, issues and shared notes.

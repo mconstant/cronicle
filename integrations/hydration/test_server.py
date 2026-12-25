@@ -57,7 +57,7 @@ class WaterMCP(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(receipt["entry_id"], record["entry_id"])
                         self.assertEqual(receipt["healthkit"], "unverified")
                         send.assert_awaited_once_with(str(request.url), json={k: v for k, v in record.items() if k != "entry_id"},
-                                                      headers={"Authorization": "Bearer on_fixture"})
+                                                      headers={"Authorization": "Bearer on_fixture"}, follow_redirects=False)
                     with patch("server.httpx.AsyncClient.post", side_effect=httpx.ReadTimeout("fixture")):
                         result = await client.request("POST", "/mcp", json=rpc)
                         self.assertTrue(result.json()["result"]["isError"])

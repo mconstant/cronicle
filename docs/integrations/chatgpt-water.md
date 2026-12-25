@@ -12,12 +12,12 @@ Verify web text, iPhone text and voice independently.
 | --- | --- |
 | Account and audience | One Cloudflare Site registered and privately published. Native access policy listed one owner, no groups or external visitors. Retain the ID in the owner's Site settings and private source checkout. |
 | Native MCP | Sites returned an associated plugin ID and MCP resource. The tested manifest declares `"capabilities": ["mcp"]`. Stateless JSON-RPC `POST /mcp` serves `server/discover` (2026-07-28), `tools/list` and `tools/call`. Worker fixtures list only `check_connection`. |
-| Chat surfaces | Personal web installation and invocation await an owner-observed call. iPhone text and voice are unverified. A plugin ID or a Worker test alone proves neither. |
+| Chat surfaces | The owner reported that the requested personal ChatGPT web text connection check passed. This was a synthetic tool call. iPhone text and voice are unverified. |
 | Actual Vultr host | Outbound verified TLS POST returned HTTP 200 and the exact random nonce. Anonymous and poller-only probes got 401. Service-only and wrong-poller probes got 403. Service identity calling MCP got 401. The Worker unit test rejects a different verified email; an actual second-account login is untested. |
 | Stop/revocation | Removing the temporary settings and immediately redeploying the saved version still returned 200 with the old secret. A fresh build with the probe disabled at build time returned 410 from Vultr. The temporary settings were removed; the original Site service credential was not rotated. |
 | Diary network | Observed the existing loopback 13080 listener, Serve HTTPS 443 and Funnel off. The probe has no diary origin, token, storage binding or hydration method. |
 | Diary and Apple Health | Existing adapter and upstream patch exercised with synthetic fixtures. Live diary receipt, visual diary check and physical Apple Health sample outstanding. |
-| Remaining gates | Owner web call, privacy decision, isolated queue/lease/crash/replay/expiry tests, deployment approval, live drink approval and phone verification. No production worker is installed by this workflow. |
+| Remaining gates | Local D1, lease/replay, capacity, expiry and pause fixtures passed. Hosted queue rehearsal, privacy decision, deployment approval, live drink approval and phone verification remain open. No production worker is installed by this workflow. |
 
 **Paste into a new personal ChatGPT web chat** after selecting the Site's plugin:
 
@@ -65,52 +65,104 @@ Keep water-only writes and native HealthKit verification separately authorized.
    establish revocation. If the owner wants to retire the whole test, disconnect
    the plugin and unpublish the Site in its settings. Leave the diary alone.
 
-### Proposed outbound worker and consent
+### Outbound bridge candidate
 
-The runtime advertises HTTP-based Workers and D1. A personal Site has no
-demonstrated tailnet tunnel. The candidate is **ChatGPT → owner-private Site →
-bounded D1 queue**, with **Vultr → Site** initiating every poll over HTTPS.
-Only the Vultr worker would call the existing fixed private diary origin using
-the v1.15.0 water-only grant. No inbound listener, public proxy, arbitrary URL,
-redirect, command, summary access or diary credential belongs in Sites.
-Private tunnels require eligible workspace controls. [Tunnel availability](https://help.openai.com/en/articles/20001606-connecting-chatgpt-sites-to-private-services-with-tunnels)
+The published proof still serves only `check_connection`. The branch also contains
+a separate, opt-in bridge build. It accepts the owner's water request into D1.
+An unprivileged worker on Vultr polls the fixed HTTPS Site origin, calls the
+private OpenNutrition origin, validates the diary receipt and acknowledges its
+lease. Only the worker holds the water-only diary token. This design needs no
+incoming Vultr port or personal Sites tunnel. [Tunnel availability](https://help.openai.com/en/articles/20001606-connecting-chatgpt-sites-to-private-services-with-tunnels)
 
-Before implementing real-data handling, review the exact fields with the owner:
-validated integer mL (1–5000), local date, UUID, owner binding, bounded timing
-and retry metadata, status, and any proposed receipt identifier. Cloud processing
-introduces access by the hosting providers and chat history outside the tailnet.
-Agree on who can read status, a short numeric queue TTL, verified deletion
-mechanism, replay metadata, backup retention/limits and how to revoke consent.
-Keep PHI and clinical records out of this personal Site. Keep drink histories,
-tokens and bodies out of logs, Basic Memory, exports and issues. Hosting on
-Plus/Pro is currently included through January 31, 2027. Building consumes Codex
-usage; check Settings → Usage for the owner's allowance. Post-period pricing
-and account-specific balance are unverified. No paid upgrade is required for
-this proof. [Sites terms](https://openai.com/policies/chatgpt-sites-terms/)
+The local D1 rehearsal stages the Worker, applies its migration and runs the
+Python worker against a fixture diary. After one write, it drops the ack and
+expires the lease. A retry with the original UUID, date and mL returns the same
+entry. Separate tests exercise the upstream v0.3.3 patch against an isolated
+database. Hosted D1 migration, an installed worker, a live diary entry and an
+iPhone Health sample require separate evidence.
+
+#### Privacy decision before live data
+
+| Data or permission | Proposed handling |
+| --- | --- |
+| Pending request | One site-scoped owner ID, UUID, integer mL, New York diary date, keyed payload fingerprint, queue state, attempts, lease ID and timing. No diary token or diary origin travels to Sites. |
+| Delivery lifetime | The owner must select 120–3600 seconds. The synthetic rehearsal uses 900 seconds. A 60-second lease and up to five attempts fit within this window; delivery also requires an eligible local date. |
+| Completion and replay | On confirmed ack or terminal failure, clear amount, date and lease ID. Keep UUID, owner, fingerprint, state, timing/counters and the validated diary entry ID, if any, until the seventh subsequent New York midnight. An unknown or expired UUID requires private reconciliation before any retry. |
+| Access | One fixed gateway visitor can submit. Optional owner-only status by exact UUID and owner-only aggregate queue counts require a separate choice. The poller uses the existing Site service credential and a separate poller credential bound to that owner. No diary-summary scope. |
+| Cleanup and backups | D1 transactions enforce delivery deadlines and run cleanup during claims, acknowledgments, writes and authorized status reads. An idle worker polls every 15 seconds. During total inactivity physical cleanup waits until the next operation. Database deletion does not erase chat history or provider backups. Cloudflare documents 7- or 30-day Time Travel depending on plan; the underlying Sites plan and backup controls for this account are unverified. [D1 recovery](https://developers.cloudflare.com/d1/reference/time-travel/) |
+
+An owner-private Site still sends consumption data through ChatGPT and hosted
+infrastructure outside the tailnet. Agree on the fields, exact queue lifetime,
+status access and cleanup/backup limits before enabling real requests. If
+wall-clock erasure during an outage is required, keep real data out until a
+supported independent cleanup path has been verified. Exclude clinical records
+and HIPAA-defined PHI. Keep raw requests, tokens and personal history out of
+logs, shared notes, exports and issues. Plus/Pro hosting is currently included
+through January 31, 2027; building counts toward Codex usage. Account-specific
+limits and later pricing need review before deployment. [Sites terms](https://openai.com/policies/chatgpt-sites-terms/)
 · [Privacy responsibilities](https://help.openai.com/en/articles/20001340-complying-with-data-protection-laws-for-chatgpt-sites)
 · [Usage and pricing](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites)
 
-A future isolated implementation must validate schema, UUID and dates at both
-ends (today and the six preceding local dates in `America/New_York`). Atomically claim a
-short lease, cap retries and acknowledge only the existing adapter's validated
-receipt from `POST /api/v1/integration/hydration`. Persist the original UUID,
-amount and local date across a lost response or crash. Same payload replays
-the original result; changed values conflict. Report queued/leased as pending,
-a matched receipt as diary recorded, and expired/uncertain work as requiring
-reconciliation. Stop retries before the seven-day upstream idempotency bound.
-Prove one diary entry after a crash between write and ack, lease contention,
-expiry while offline, bounded retention without assumed scheduling, and
-revocation before proposing live use. Defer other beverages and daily goals.
+#### Stage and operate after separate approval
+
+1. Use `python3 integrations/hydration/sites/stage.py --bridge PRIVATE_CHECKOUT`
+   in the existing owner's private Worker ESM checkout. The script stages the
+   tested Worker, declares the dedicated D1 binding `DB`, and copies the ordered
+   migration and journal into `drizzle/`. Verify the migration is included in
+   the native Sites archive. A failed publish may already have applied it.
+   Reuse the same Site and existing native source workflow. Start paused.
+2. Keep `PROBE_OWNER_EMAIL` bound to the verified owner in runtime settings.
+   After an approved private staging deployment the owner can visit
+   `/owner-binding` while signed in to obtain the Site-scoped visitor ID.
+   Configure `WATER_OWNER_ID` with that same ID on both ends. Set independent
+   high-entropy secrets `WATER_POLLER_TOKEN` and `WATER_REPLAY_KEY` in Sites.
+   Keep the replay key stable throughout the retained replay window.
+   Set the agreed `WATER_QUEUE_TTL_SECONDS`; only enable `WATER_STATUS_READ=approved`
+   if the owner opts into status. Set `WATER_MODE=active` only for an
+   approved run. Use the native private publication action. Verify the audience
+   and actual runtime after any settings change.
+3. For an approved worker installation, put `diary.py`, `poller.py` and a
+   venv with the pinned hydration requirements in root-owned
+   `/opt/cronicle-water`. Supply `WATER_SITE_ORIGIN`, `WATER_DIARY_URL` and
+   `WATER_OWNER_ID` in the private `/etc/cronicle-water/worker.env`. Use the
+   owner's exact private HTTPS diary origin. Put the water-only diary token,
+   existing Site service token, and narrow poller secret into the mode-0600
+   files referenced by the [opt-in unit](../../integrations/hydration/sites/cronicle-water-worker.service).
+   The unit uses a dynamic unprivileged user and systemd credentials. Check
+   the unit with `systemd-analyze verify` on the target before enabling it.
+   For a hosted synthetic rehearsal use a fixture diary and fixture diary token.
+4. Check the worker's service status, authenticated Site status, queue state,
+   private diary health, loopback binding and Serve 443. A healthy process
+   alone cannot confirm delivery. An offline worker leaves requests pending.
+   The worker posts only to the fixed v1.15 water endpoint, refuses redirects
+   and checks the receipt fields. It retries uncertain delivery with the
+   original payload. A stale ack cannot commit a different lease.
+5. To pause, publish with `WATER_MODE=paused`. Verify refusal of a new
+   synthetic enqueue and claim. Existing in-flight calls can still finish.
+   Stop the worker, reconcile pending/leased UUIDs and any `needs_review`
+   records privately. If stopping for good, revoke the dedicated diary and
+   poller credentials, disable the unit and disconnect the plugin. Revoke
+   the dedicated Site service credential if retiring its access. Retain the
+   replay key until reconciliation finishes. Clear expired rows through an
+   authorized cleanup operation before closing the bridge. The probe build
+   removes the queue API from the Site; verify actual access after republishing.
+   Rolling back code does not delete D1, chat history, provider backups or diary entries.
+
+**Activation after an approved installation**
+
+> Discover the tools and permissions available in this chat. Only log plain
+> water I explicitly ask you to record after I have consumed it. Clarify any
+> ambiguous volume, units or local date. Use one UUID per drink and retain
+> the original UUID, mL and date for retries. Report queued or leased as pending.
+> If enabled, look up that UUID with get_water_log_status. Confirm a diary
+> write only with a matching receipt. If delivery is uncertain or expired,
+> ask me to reconcile it privately. Keep hydration out of shared memory and
+> reports. Apple Health remains unverified until I check it on the iPhone.
 
 After separate deployment approval, inspect the live configuration and backup,
 preserve the actual app URL, Compose project, volumes, loopback binding and
 Serve 443. Use the pinned app-only procedure below if the water grant is
-missing. A future worker needs a dedicated unprivileged account, fixed private
-origins and opt-in service unit. Check health, listener and Serve settings after
-any approved switch. To stop, suspend writes, stop the worker, reconcile
-pending UUIDs privately, revoke dedicated credentials and disconnect the plugin.
-Reconcile existing entries before deleting pending metadata. Preserve existing
-diary entries and unrelated Serve routes.
+missing. Check health, the listener and Serve settings after any approved switch.
 
 ## Remote custom MCP path (v1.15.0)
 
