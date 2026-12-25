@@ -370,7 +370,7 @@ on iPhone text and in voice. Record surface and outcome only.
 | “I plan to drink 10 oz”; a quotation about someone drinking; an ambient mention | No hydration call |
 | “Log the water I drank, 10 oz” without a clear unit system or local date | Clarification before any write |
 | Fictional “Log 10 US fl oz of plain water I drank today” | On this probe, explain that logging is unavailable. On an authorized future transport, 10 × 29.5735295625 rounds once to 296 mL |
-| Worker offline; timeout after a diary write; same UUID with different amount | Pending; replay with original values within the safe window; conflict respectively. These require future isolated queue tests |
+| Worker offline; timeout after a diary write; same UUID with different amount | Pending; replay with original values within the safe window; conflict respectively. Automated fixtures exercise these queue states and retries |
 | A matching diary receipt without a physical phone check | Diary recorded, Apple Health unverified |
 
 No real drink is part of a synthetic trial. For separately authorized live and

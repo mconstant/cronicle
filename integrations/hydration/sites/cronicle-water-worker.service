@@ -1,0 +1,26 @@
+[Unit]
+Description=Cronicle outbound water queue worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/cronicle-water/worker.env
+LoadCredential=diary-token:/etc/cronicle-water/diary-token
+LoadCredential=site-service:/etc/cronicle-water/site-service
+LoadCredential=site-poller:/etc/cronicle-water/site-poller
+Environment=WATER_TOKEN_FILE=%d/diary-token WATER_SERVICE_FILE=%d/site-service WATER_POLLER_FILE=%d/site-poller
+ExecStart=/opt/cronicle-water/venv/bin/python /opt/cronicle-water/poller.py
+Restart=on-failure
+RestartSec=15s
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

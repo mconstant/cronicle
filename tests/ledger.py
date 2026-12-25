@@ -814,7 +814,7 @@ class LedgerTest(unittest.TestCase):
                 skill = Path(os.environ["CRONICLE_SKILLS"]) / name / "SKILL.md"
                 section = " ".join(skill.read_text().split("### ChatGPT hydration writes")[1].split())
                 for phrase in ("check_connection", "synthetic only", "explicitly consumed",
-                               "original UUID", "queued", "matching diary receipt", "device verification"):
+                               "original UUID", "queued", "matching diary receipt", "get_water_log_status", "needs_review", "device verification"):
                     self.assertIn(phrase, section)
 
     def interval_payload(self, *intervals, tasks=()):

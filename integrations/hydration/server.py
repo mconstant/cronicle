@@ -1,8 +1,7 @@
 """Single-owner ChatGPT water logger. Serve only through a private MCP tunnel."""
 import asyncio
 import os
-from datetime import date, datetime, timedelta
-from pathlib import Path
+from datetime import date
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -10,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import jwt
+from diary import https_setting, record_water, validate_date, water_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
@@ -18,14 +18,6 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 SCOPE = "hydration:write"
-
-
-def https_setting(name):
-    value = os.environ[name]
-    url = urlsplit(value)
-    if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
-        raise ValueError(f"{name} must be a fixed HTTPS URL")
-    return value
 
 
 class OwnerVerifier:
@@ -59,12 +51,7 @@ def build_server():
     hosts = ["127.0.0.1:8785", urlsplit(resource).netloc]
     diary = https_setting("WATER_DIARY_URL").rstrip("/")
     zone = ZoneInfo(os.environ["WATER_TIMEZONE"])
-    token_path = Path(os.environ["WATER_TOKEN_FILE"])
-    if token_path.stat().st_mode & 0o077:
-        raise ValueError("Make the water token file private (chmod 600)")
-    diary_token = token_path.read_text().strip()
-    if not diary_token.startswith("on_") or any(ch.isspace() for ch in diary_token):
-        raise ValueError("Enter an OpenNutrition token in the private file")
+    diary_token = water_token()
 
     server = FastMCP("Cronicle water", host="127.0.0.1", port=8785, stateless_http=True, json_response=True,
                      transport_security=TransportSecuritySettings(allowed_hosts=hosts),
@@ -79,24 +66,10 @@ def build_server():
         """Record an explicitly requested drink of plain water. Ask if amount, units or local date are unclear.
         Use one new UUID per distinct drink and reuse it with the same date and mL for all retries.
         Success confirms only the diary write. HealthKit sync occurs on the iPhone."""
-        today = datetime.now(zone).date()
-        if not today - timedelta(days=6) <= diary_date <= today:
-            raise ValueError("Choose a local date within the past six days or today")
+        validate_date(diary_date, zone)
         payload = {"amount_ml": amount_ml, "date": diary_date.isoformat(), "request_id": str(request_id)}
-        try:
-            async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
-                response = await client.post(diary + "/api/v1/integration/hydration", json=payload,
-                                             headers={"Authorization": "Bearer " + diary_token})
-            response.raise_for_status()
-            receipt = response.json()
-            if not isinstance(receipt, dict) or any(receipt.get(k) != v for k, v in payload.items()):
-                raise ValueError
-            UUID(receipt["entry_id"])
-        except httpx.HTTPStatusError as exc:
-            raise ValueError(f"Diary returned HTTP {exc.response.status_code}. Retain the request ID.") from None
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
-            raise ValueError("Diary receipt unconfirmed. Retry with the same request ID and values.") from None
-        return {"diary": "recorded", **payload, "entry_id": receipt["entry_id"], "healthkit": "unverified"}
+        async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
+            return await record_water(client, diary, diary_token, payload)
 
     return server
 

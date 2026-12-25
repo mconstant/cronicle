@@ -19,9 +19,13 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
       - name: Test the synthetic Sites Worker and release prompts
         run: |
-          node --test integrations/hydration/sites/probe.test.mjs
+          node --test integrations/hydration/sites/*.test.mjs
           bash tests/bootstrap.sh
           CRONICLE_SKILLS="$PWD/skills" python3 tests/ledger.py LedgerTest.test_packaged_hydration_instructions
       - name: Check the MCP tool and owner authorization with synthetic requests
@@ -30,6 +34,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/water-sdk"
           "$RUNNER_TEMP/water-sdk/bin/pip" install -r requirements.txt
           "$RUNNER_TEMP/water-sdk/bin/python" -m unittest -q
+      - name: Rehearse lost acknowledgment with local D1 and the outbound Python worker
+        run: |
+          npm install --prefix "$RUNNER_TEMP/water-emulator" --no-audit --no-fund miniflare@4.20260730.0
+          NODE_PATH="$RUNNER_TEMP/water-emulator/node_modules" TEST_PYTHON="$RUNNER_TEMP/water-sdk/bin/python" \
+            node integrations/hydration/sites/d1-replay.cjs
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: DuarteSantos8/openNutrition

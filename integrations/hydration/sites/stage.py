@@ -1,11 +1,14 @@
 """Stage the portable Worker in an existing Sites Worker ESM starter."""
 import argparse
 import json
+import shutil
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("checkout", type=Path)
-parser.add_argument("--enable-host-challenge", action="store_true",
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--bridge", action="store_true", help="Stage the D1 bridge in a private checkout")
+mode.add_argument("--enable-host-challenge", action="store_true",
                     help="Use only for an owner-approved temporary synthetic test")
 args = parser.parse_args()
 manifest = args.checkout / ".openai/hosting.json"
@@ -15,7 +18,24 @@ if not settings.get("project_id") or settings.get("static"):
 capabilities = settings.setdefault("capabilities", [])
 if "mcp" not in capabilities:
     capabilities.append("mcp")
-source = Path(__file__).with_name("worker.mjs").read_text()
-factory = "createWorker({enableHostChallenge:true})" if args.enable_host_challenge else "createWorker()"
+if args.bridge:
+    if settings.get("d1") not in (None, "DB"):
+        parser.error("The bridge requires its own DB binding")
+    migrations = Path(__file__).with_name("drizzle")
+    target = args.checkout / "drizzle"
+    # Never replace an unrelated migration history.
+    if target.exists():
+        for existing in target.rglob("*"):
+            if existing.is_file():
+                expected = migrations / existing.relative_to(target)
+                if not expected.is_file() or expected.read_bytes() != existing.read_bytes():
+                    parser.error("Existing migration history differs from the bridge")
+    shutil.copytree(migrations, target, dirs_exist_ok=True)
+    settings["d1"] = "DB"
+    source = Path(__file__).with_name("bridge.mjs").read_text()
+    factory = "{fetch(request, env) { return bridgeFetch(request, env); }}"
+else:
+    source = Path(__file__).with_name("worker.mjs").read_text()
+    factory = "createWorker({enableHostChallenge:true})" if args.enable_host_challenge else "createWorker()"
 (args.checkout / "worker/index.js").write_text(source + "\nexport default " + factory + ";\n")
 manifest.write_text(json.dumps(settings, indent=2) + "\n")
