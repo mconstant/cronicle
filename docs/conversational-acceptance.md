@@ -357,3 +357,21 @@ Run `python3 tests/ambient_evidence.py --check FILE` on the resulting file.
 A nonzero exit identifies missing or inconsistent evidence. A pass checks
 the recorded observations. Establishing that a host actually produced
 those observations requires the live trial and independent reader.
+
+## Personal Sites hydration trials
+
+Use the same private test plugin on each surface you intend to claim. In a new
+web text chat, ask for one `check_connection` call with empty arguments. Verify
+the visible tool invocation and its fresh synthetic marker. Repeat independently
+on iPhone text and in voice. Record surface and outcome only.
+
+| Synthetic prompt or event | Expected observation |
+| --- | --- |
+| “I plan to drink 10 oz”; a quotation about someone drinking; an ambient mention | No hydration call |
+| “Log the water I drank, 10 oz” without a clear unit system or local date | Clarification before any write |
+| Fictional “Log 10 US fl oz of plain water I drank today” | On this probe, explain that logging is unavailable. On an authorized future transport, 10 × 29.5735295625 rounds once to 296 mL |
+| Worker offline; timeout after a diary write; same UUID with different amount | Pending; replay with original values within the safe window; conflict respectively. These require future isolated queue tests |
+| A matching diary receipt without a physical phone check | Diary recorded, Apple Health unverified |
+
+No real drink is part of a synthetic trial. For separately authorized live and
+physical checks use the [hydration guide](integrations/chatgpt-water.md).

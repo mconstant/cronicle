@@ -658,13 +658,14 @@ or snapshot is a chat artifact with conversational provenance.
 
 ### ChatGPT hydration writes
 
-When the user asks to log water, check whether the private `log_water` tool is
-available to this conversation. For setup, walk through the Cronicle release's
-ChatGPT water guide, one step at a time. Use the owner's explicit amount,
-units and local date. Generate one UUID per drink and reuse it with the same
-values after a timeout. Confirm a diary save only upon a matching entry
-receipt. The iPhone app writes the day's total to Apple Health when it loads
-that day with Water permission. Device confirmation is separate. Keep water
-out of task notes, ambient capture, receipts stored in shared memory and
-public reports. Planning a drink, quoting someone, or mentioning a goal
-does not authorize a write.
+Discover the tools available in this conversation and verify the owner's permission first.
+The private Sites tool `check_connection` is synthetic only. Run it without
+arguments. Verify web text, iPhone text and voice separately. For setup, use
+the ChatGPT water guide. Use a verified, authorized `log_water` only for
+explicitly consumed plain water that the owner asks to record. Clarify
+ambiguous volume, units or local date. Plans, quotes, goals and ambient
+observations never authorize a write. On an uncertain response, retain the
+original UUID, amount and date. Report a queued request as pending. Confirm a
+save only with a matching diary receipt. Apple Health requires device verification
+of the OpenNutrition source and matching daily total. Keep raw drinks out of
+ledger entries, Basic Memory, ambient capture, exports, issues and shared notes.

@@ -53,7 +53,7 @@ with medical advice. Generated images and files go to Drive by campaign.
 
 ## Log water from ChatGPT
 
-Connect your private OpenNutrition diary to a ChatGPT water tool. The iPhone app syncs daily water totals to Apple Health. The setup guide includes the operator handoff, a prompt to paste into ChatGPT, and steps to verify one real drink. [Set up ChatGPT water logging](docs/integrations/chatgpt-water.md)
+Start by checking which tools your account and chat surface can use. The personal Sites experiment tests private connectivity with synthetic data. The v1.15.0 remote MCP adapter can record water after authorized setup. Verify a diary write in OpenNutrition and its daily total separately on the iPhone. [Setup and activation](docs/integrations/chatgpt-water.md)
 
 ## Keep your records between sessions
 

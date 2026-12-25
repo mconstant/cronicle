@@ -21,7 +21,7 @@ fi
 cat <<NOTES
 ## Log water from ChatGPT
 
-Use the [guided setup and ChatGPT activation prompt]($source_url/docs/integrations/chatgpt-water.md) to connect a private OpenNutrition diary. This release includes the single-owner MCP adapter and a water-only permission patch for OpenNutrition v0.3.3. The iPhone app delivers the daily Water sample after you grant permission and open that diary day. Workspace enrollment and the phone check are part of setup.
+Check the account and chat surface first. The owner-private Sites probe accepts only a synthetic connection check. The v1.15.0 remote MCP adapter supports water-only writes after separate setup and consent. A matching diary receipt verifies the diary. Check the OpenNutrition daily total on the iPhone for Apple Health evidence. [Setup and activation prompt]($source_url/docs/integrations/chatgpt-water.md)
 
 ## Automatic Basic Memory saves
 
@@ -137,6 +137,10 @@ check before enabling recovery, recording approved_edits or confirming
 enforcement. Verify the template and outstanding runs. A legacy worker can
 still act after a journal pause.
 For the full write protocol load $source_url/skills/cronicle-chat/SKILL.md#writing.
+
+For hydration, discover tools and permissions in this chat first.
+The Sites tool check_connection is synthetic only. Keep drinks out of shared
+notes. A diary receipt confirms a diary write. Apple Health needs device verification.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.
 If Cronicle is already running, check its image and ask before replacing it.
