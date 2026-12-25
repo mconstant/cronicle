@@ -42,6 +42,8 @@ Against a disposable checkout at `11bf5ffd7c344a3994f5ac42febbeaecec4bea31`, app
 npx vitest run tests/integration/cronicle-nutrition.test.ts tests/integration/cronicle-hydration.test.ts tests/integration/diary.test.ts tests/integration/opengym-link.test.ts tests/unit/native-app.test.ts --maxWorkers=1
 ```
 
+To exercise all seven tools across the complete local transport, copy `sites/combined-diary.test.ts` from the hydration integration to `tests/integration/cronicle-transport.test.ts` in that disposable upstream checkout. Set CANDIDATE_SITES to the absolute Cronicle hydration/sites directory, NODE_PATH to the same Miniflare node_modules, and TEST_PYTHON to the hydration virtual environment's Python. Run `npx vitest run tests/integration/cronicle-transport.test.ts --maxWorkers=1`. It uses a temporary D1 database, a synthetic user and loopback HTTP on ephemeral ports.
+
 | Conversation rehearsal using synthetic data | Expected action |
 | --- | --- |
 | “Log this plate” with an unlabeled food photo | Identify visible components, ask how much was eaten and about the highest-impact hidden ingredients. Keep an unresolved portion in draft. |
