@@ -1,0 +1,319 @@
+diff --git a/src/app/(app)/settings/sections.tsx b/src/app/(app)/settings/sections.tsx
+index bcab2ae..a3e5e71 100644
+--- a/src/app/(app)/settings/sections.tsx
++++ b/src/app/(app)/settings/sections.tsx
+@@ -983,9 +983,10 @@ const EXPORTS: { path: string; title: MessageKey; tint: string }[] = [
+ ]
+ 
+ /** What a personal token may read, as the server allows it (SELF_GRANTABLE_SCOPES). Daily totals is the default. */
+-type TokenScope = 'summary:read' | 'coach:read'
++type TokenScope = 'summary:read' | 'coach:read' | 'hydration:write'
+ const TOKEN_SCOPES: { scope: TokenScope; title: MessageKey; sub: MessageKey }[] = [
+   { scope: 'summary:read', title: 'settings.scopeSummary', sub: 'settings.scopeSummarySub' },
++  { scope: 'hydration:write', title: 'settings.scopeWater', sub: 'settings.scopeWaterSub' },
+   { scope: 'coach:read', title: 'settings.scopeCoach', sub: 'settings.scopeCoachSub' },
+ ]
+ 
+diff --git a/src/app/api/v1/integration/hydration/route.ts b/src/app/api/v1/integration/hydration/route.ts
+new file mode 100644
+index 0000000..bbc8723
+--- /dev/null
++++ b/src/app/api/v1/integration/hydration/route.ts
+@@ -0,0 +1,42 @@
++// Cronicle hydration integration for openNutrition v0.3.3 (AGPL-3.0).
++import { and, eq } from 'drizzle-orm'
++import { z } from 'zod'
++import type { Db } from '@/db'
++import { idempotencyKeys } from '@/db/schema'
++import { DRINKS, drinkEntry } from '@/lib/client/drinks'
++import { addEntry, addEntrySchema } from '@/modules/diary/service'
++import { withUser } from '@/server/api'
++import { body, HttpError, json, route } from '@/server/http'
++
++const inputSchema = z.strictObject({
++  date: z.iso.date(),
++  amount_ml: z.number().int().min(1).max(5000),
++  request_id: z.uuid(),
++})
++const receiptSchema = inputSchema.extend({ entry_id: z.uuid() })
++
++export const POST = route(async (req) => {
++  const { db, user, auth } = await withUser(req, 'hydration:write')
++  if (auth.via !== 'token') throw new HttpError(403, 'token_required', 'Use a water token')
++  const input = await body(req, inputSchema)
++  const key = 'cronicle-water:' + input.request_id
++  const receipt = await db.transaction(async (tx) => {
++    const where = and(eq(idempotencyKeys.userId, user.id), eq(idempotencyKeys.key, key))
++    const reserved = await tx.insert(idempotencyKeys)
++      .values({ userId: user.id, key, status: 0 }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
++    if (!reserved.length) {
++      const [row] = await tx.select({ response: idempotencyKeys.response }).from(idempotencyKeys).where(where)
++      const previous = receiptSchema.parse(row.response)
++      if (previous.amount_ml !== input.amount_ml || previous.date !== input.date) {
++        throw new HttpError(409, 'request_conflict', 'This request already recorded another amount or date')
++      }
++      return previous
++    }
++    const water = drinkEntry(DRINKS[0], input.amount_ml, input.date, 'Water', 'Cronicle')
++    const entry = await addEntry(tx as unknown as Db, user, addEntrySchema.parse(water))
++    const saved = { ...input, entry_id: entry.id }
++    await tx.update(idempotencyKeys).set({ status: 201, response: saved }).where(where)
++    return saved
++  })
++  return json(receipt, { status: 201 })
++})
+diff --git a/src/i18n/de.ts b/src/i18n/de.ts
+index 5e202d1..91c52a0 100644
+--- a/src/i18n/de.ts
++++ b/src/i18n/de.ts
+@@ -694,12 +694,14 @@ const de: Record<MessageKey, string> = {
+   'settings.currentPassword': 'Aktuelles Passwort',
+   'settings.newPassword': 'Neues Passwort',
+   'settings.tokens': 'Verbundene Apps',
+-  'settings.tokensHint': 'Mit einem Token kann eine andere App deine Daten lesen. Jedes sieht nur, was du dafür ausgewählt hast.',
+-  'settings.tokenScopes': 'Was es lesen darf',
++  'settings.tokensHint': 'Jedes Token gewährt einer App nur die ausgewählten Berechtigungen.',
++  'settings.tokenScopes': 'Berechtigungen',
+   'settings.scopeSummary': 'Tagessummen',
+   'settings.scopeSummarySub': 'Kalorien, Makros, Ballaststoffe, Gewicht und Fasten-Timer. Keine Lebensmittel.',
+   'settings.scopeCoach': 'Coach-Ansicht',
+   'settings.scopeCoachSub': 'Summen plus deine Lebensmittel, Tagesnotizen, Gewicht, Messungen und Check-ins. Nur lesen.',
++  'settings.scopeWater': 'Wasser eintragen',
++  'settings.scopeWaterSub': 'Trinkwasser ins Tagebuch eintragen',
+   'pair.row': 'openGym verbinden',
+   'pair.rowSub': 'Ein Code statt Token kopieren',
+   'pair.localOnly': 'Braucht openNutrition auf deinem eigenen Server: openGym erreicht keine App, die nur auf diesem Handy läuft.',
+diff --git a/src/i18n/en.ts b/src/i18n/en.ts
+index 54b412f..23b7560 100644
+--- a/src/i18n/en.ts
++++ b/src/i18n/en.ts
+@@ -693,12 +693,14 @@ const en = {
+   'settings.currentPassword': 'Current password',
+   'settings.newPassword': 'New password',
+   'settings.tokens': 'Connected apps',
+-  'settings.tokensHint': 'Tokens let another app read your data. Each one only sees what you picked for it.',
+-  'settings.tokenScopes': 'What it can read',
++  'settings.tokensHint': 'Each token gives an app only the permissions you select.',
++  'settings.tokenScopes': 'Permissions',
+   'settings.scopeSummary': 'Daily totals',
+   'settings.scopeSummarySub': 'Calories, macros, fibre, body weight and fasting timer. No foods.',
+   'settings.scopeCoach': 'Coach view',
+   'settings.scopeCoachSub': 'Totals plus the foods you ate, day notes, weight, measurements and check-ins. Read only.',
++  'settings.scopeWater': 'Log water',
++  'settings.scopeWaterSub': 'Add plain water to your diary',
+   'pair.row': 'Link openGym',
+   'pair.rowSub': 'A code instead of copying a token',
+   'pair.localOnly': 'Needs openNutrition on your own server: openGym cannot reach an app that runs on this phone only.',
+diff --git a/src/i18n/es.ts b/src/i18n/es.ts
+index 3701023..144452f 100644
+--- a/src/i18n/es.ts
++++ b/src/i18n/es.ts
+@@ -694,12 +694,14 @@ const es: Record<MessageKey, string> = {
+   'settings.currentPassword': 'Contraseña actual',
+   'settings.newPassword': 'Contraseña nueva',
+   'settings.tokens': 'Apps conectadas',
+-  'settings.tokensHint': 'Los tokens permiten que otra app lea tus datos. Cada uno solo ve lo que elegiste para él.',
+-  'settings.tokenScopes': 'Qué puede leer',
++  'settings.tokensHint': 'Cada token concede solo los permisos seleccionados.',
++  'settings.tokenScopes': 'Permisos',
+   'settings.scopeSummary': 'Totales diarios',
+   'settings.scopeSummarySub': 'Calorías, macros, fibra, peso y temporizador de ayuno. Sin alimentos.',
+   'settings.scopeCoach': 'Vista de coach',
+   'settings.scopeCoachSub': 'Totales más lo que comiste, notas del día, peso, medidas y check-ins. Solo lectura.',
++  'settings.scopeWater': 'Registrar agua',
++  'settings.scopeWaterSub': 'Añadir agua al diario',
+   'pair.row': 'Vincular openGym',
+   'pair.rowSub': 'Un código en vez de copiar un token',
+   'pair.localOnly': 'Necesita openNutrition en tu propio servidor: openGym no puede llegar a una app que solo funciona en este teléfono.',
+diff --git a/src/i18n/fr.ts b/src/i18n/fr.ts
+index 0d8d22f..bfd3cf6 100644
+--- a/src/i18n/fr.ts
++++ b/src/i18n/fr.ts
+@@ -694,12 +694,14 @@ const fr: Record<MessageKey, string> = {
+   'settings.currentPassword': 'Mot de passe actuel',
+   'settings.newPassword': 'Nouveau mot de passe',
+   'settings.tokens': 'Apps connectées',
+-  'settings.tokensHint': 'Les jetons permettent à une autre app de lire tes données. Chacun ne voit que ce que tu as choisi.',
+-  'settings.tokenScopes': 'Ce qu\'il peut lire',
++  'settings.tokensHint': 'Chaque jeton accorde uniquement les autorisations sélectionnées.',
++  'settings.tokenScopes': 'Autorisations',
+   'settings.scopeSummary': 'Totaux du jour',
+   'settings.scopeSummarySub': 'Calories, macros, fibres, poids et minuteur de jeûne. Aucun aliment.',
+   'settings.scopeCoach': 'Vue coach',
+   'settings.scopeCoachSub': 'Totaux plus les aliments mangés, notes du jour, poids, mesures et bilans. Lecture seule.',
++  'settings.scopeWater': 'Consigner de l’eau',
++  'settings.scopeWaterSub': 'Ajouter de l’eau au journal',
+   'pair.row': 'Relier openGym',
+   'pair.rowSub': 'Un code au lieu de copier un jeton',
+   'pair.localOnly': 'Nécessite openNutrition sur ton propre serveur : openGym ne peut pas joindre une app qui tourne seulement sur ce téléphone.',
+diff --git a/src/i18n/it.ts b/src/i18n/it.ts
+index 686cf40..4a7e2bc 100644
+--- a/src/i18n/it.ts
++++ b/src/i18n/it.ts
+@@ -694,12 +694,14 @@ const it: Record<MessageKey, string> = {
+   'settings.currentPassword': 'Password attuale',
+   'settings.newPassword': 'Nuova password',
+   'settings.tokens': 'App collegate',
+-  'settings.tokensHint': 'I token permettono a un\'altra app di leggere i tuoi dati. Ognuno vede solo quello che hai scelto.',
+-  'settings.tokenScopes': 'Cosa può leggere',
++  'settings.tokensHint': 'Ogni token concede solo i permessi selezionati.',
++  'settings.tokenScopes': 'Autorizzazioni',
+   'settings.scopeSummary': 'Totali giornalieri',
+   'settings.scopeSummarySub': 'Calorie, macro, fibre, peso e timer del digiuno. Nessun alimento.',
+   'settings.scopeCoach': 'Vista coach',
+   'settings.scopeCoachSub': 'Totali più gli alimenti mangiati, note del giorno, peso, misure e check-in. Solo lettura.',
++  'settings.scopeWater': 'Registra acqua',
++  'settings.scopeWaterSub': 'Aggiungi acqua al diario',
+   'pair.row': 'Collega openGym',
+   'pair.rowSub': 'Un codice invece di copiare un token',
+   'pair.localOnly': "Serve openNutrition sul tuo server: openGym non può raggiungere un'app che gira solo su questo telefono.",
+diff --git a/src/i18n/pt.ts b/src/i18n/pt.ts
+index 3b48832..1a8bd49 100644
+--- a/src/i18n/pt.ts
++++ b/src/i18n/pt.ts
+@@ -694,12 +694,14 @@ const pt: Record<MessageKey, string> = {
+   'settings.currentPassword': 'Palavra-passe atual',
+   'settings.newPassword': 'Nova palavra-passe',
+   'settings.tokens': 'Apps ligadas',
+-  'settings.tokensHint': 'Os tokens deixam outra app ler os teus dados. Cada um só vê o que escolheste para ele.',
+-  'settings.tokenScopes': 'O que pode ler',
++  'settings.tokensHint': 'Cada token concede apenas as permissões selecionadas.',
++  'settings.tokenScopes': 'Permissões',
+   'settings.scopeSummary': 'Totais diários',
+   'settings.scopeSummarySub': 'Calorias, macros, fibra, peso e temporizador de jejum. Sem alimentos.',
+   'settings.scopeCoach': 'Vista de coach',
+   'settings.scopeCoachSub': 'Totais mais os alimentos que comeste, notas do dia, peso, medidas e check-ins. Só leitura.',
++  'settings.scopeWater': 'Registar água',
++  'settings.scopeWaterSub': 'Adicionar água ao diário',
+   'pair.row': 'Ligar o openGym',
+   'pair.rowSub': 'Um código em vez de copiar um token',
+   'pair.localOnly': 'Precisa do openNutrition no teu próprio servidor: o openGym não consegue chegar a uma app que só corre neste telefone.',
+diff --git a/src/i18n/vi.ts b/src/i18n/vi.ts
+index d16ccac..06506a5 100644
+--- a/src/i18n/vi.ts
++++ b/src/i18n/vi.ts
+@@ -685,12 +685,14 @@ const vi: Record<MessageKey, string> = {
+   'settings.currentPassword': 'Mật khẩu hiện tại',
+   'settings.newPassword': 'Mật khẩu mới',
+   'settings.tokens': 'Ứng dụng đã kết nối',
+-  'settings.tokensHint': 'Token cho phép ứng dụng khác đọc dữ liệu của bạn. Mỗi token chỉ thấy những gì bạn đã chọn.',
+-  'settings.tokenScopes': 'Được đọc gì',
++  'settings.tokensHint': 'Mỗi mã chỉ cấp các quyền bạn chọn.',
++  'settings.tokenScopes': 'Quyền',
+   'settings.scopeSummary': 'Tổng mỗi ngày',
+   'settings.scopeSummarySub': 'Calo, macro, chất xơ, cân nặng và hẹn giờ nhịn ăn. Không có món ăn.',
+   'settings.scopeCoach': 'Chế độ xem cho HLV',
+   'settings.scopeCoachSub': 'Các tổng, kèm món bạn đã ăn, ghi chú ngày, cân nặng, số đo và check-in. Chỉ đọc.',
++  'settings.scopeWater': 'Ghi lượng nước',
++  'settings.scopeWaterSub': 'Thêm nước lọc vào nhật ký',
+   'pair.row': 'Liên kết openGym',
+   'pair.rowSub': 'Dùng mã thay vì sao chép token',
+   'pair.steps': 'Trong openGym, mở Cài đặt, Tích hợp, Ứng dụng anh em, openNutrition. Nhập địa chỉ này và mã.',
+diff --git a/src/i18n/zh-Hant.ts b/src/i18n/zh-Hant.ts
+index 4f9cec0..abe557a 100644
+--- a/src/i18n/zh-Hant.ts
++++ b/src/i18n/zh-Hant.ts
+@@ -682,12 +682,14 @@ const zhHant: Record<MessageKey, string> = {
+   'settings.currentPassword': '目前的密碼',
+   'settings.newPassword': '新密碼',
+   'settings.tokens': '已連結的 App',
+-  'settings.tokensHint': '權杖可讓其他 App 讀取你的資料。每個權杖只看得到你為它選擇的內容。',
+-  'settings.tokenScopes': '可讀取的內容',
++  'settings.tokensHint': '每個權杖只會授予你選取的權限。',
++  'settings.tokenScopes': '權限',
+   'settings.scopeSummary': '每日總量',
+   'settings.scopeSummarySub': '熱量、三大營養素、膳食纖維、體重與斷食計時。不含具體食物。',
+   'settings.scopeCoach': '教練檢視',
+   'settings.scopeCoachSub': '總量，外加你吃過的食物、每日備註、體重、身體圍度與打卡紀錄。唯讀。',
++  'settings.scopeWater': '記錄飲水',
++  'settings.scopeWaterSub': '在日記中加入白開水',
+   'pair.row': '連結 openGym',
+   'pair.rowSub': '用代碼取代複製權杖',
+   'pair.localOnly': '需要 openNutrition 架在你自己的伺服器上：openGym 連不到只在這支手機上執行的 App。',
+diff --git a/src/i18n/zh.ts b/src/i18n/zh.ts
+index e2eea39..0df16ca 100644
+--- a/src/i18n/zh.ts
++++ b/src/i18n/zh.ts
+@@ -697,12 +697,14 @@ const zh: Record<MessageKey, string> = {
+   'settings.currentPassword': '当前密码',
+   'settings.newPassword': '新密码',
+   'settings.tokens': '已连接应用',
+-  'settings.tokensHint': '令牌允许其他应用读取你的数据。每个令牌只能看到你为它选择的内容。',
+-  'settings.tokenScopes': '可读取的内容',
++  'settings.tokensHint': '每个令牌仅授予你选择的权限。',
++  'settings.tokenScopes': '权限',
+   'settings.scopeSummary': '每日总计',
+   'settings.scopeSummarySub': '热量、宏量营养素、膳食纤维、体重和断食计时。不含具体食物。',
+   'settings.scopeCoach': '教练视图',
+   'settings.scopeCoachSub': '总计，外加你吃过的食物、每日备注、体重、身体围度和打卡记录。只读。',
++  'settings.scopeWater': '记录饮水',
++  'settings.scopeWaterSub': '在日记中添加白水',
+   'pair.row': '连接 openGym',
+   'pair.rowSub': '用验证码代替复制令牌',
+   'pair.localOnly': '需要 openNutrition 运行在你自己的服务器上：openGym 无法访问只在这台手机上运行的应用。',
+diff --git a/src/modules/integration/service.ts b/src/modules/integration/service.ts
+index 55342bf..defe16b 100644
+--- a/src/modules/integration/service.ts
++++ b/src/modules/integration/service.ts
+@@ -16,6 +16,7 @@ import { DRINKS_SLOT } from '../diary/service'
+ import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
+ 
+ export const SCOPES = {
++  'hydration:write': 'Add plain water to your diary',
+   'summary:read': 'Daily nutrition totals, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
+   'coach:read': 'A coach\'s read-only view: daily totals, the foods eaten, day notes, body weight, measurements, check-ins and openGym sessions with lift trends (no photos, nothing can be changed)',
+ } as const
+@@ -24,9 +25,9 @@ export type Scope = keyof typeof SCOPES
+ /**
+  * The scopes a person may put on a token they create themselves in Settings (POST /me/tokens).
+  * An explicit list, not "every key of SCOPES": a scope added later for some other flow is not
+- * self-grantable until it is listed here. Both are read-only; nothing here can change data.
++ * self-grantable until it is listed here. The water grant is restricted to the dedicated hydration route.
+  */
+-export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read'] as const satisfies readonly Scope[]
++export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'hydration:write'] as const satisfies readonly Scope[]
+ 
+ export const tokenSchema = z.object({
+   name: z.string().trim().min(1).max(60),
+diff --git a/tests/integration/cronicle-hydration.test.ts b/tests/integration/cronicle-hydration.test.ts
+new file mode 100644
+index 0000000..fc18945
+--- /dev/null
++++ b/tests/integration/cronicle-hydration.test.ts
+@@ -0,0 +1,36 @@
++import { afterAll, beforeAll, expect, it } from 'vitest'
++import { call, freshDb, signUp } from '../helpers'
++import { POST as grant } from '@/app/api/v1/me/tokens/route'
++import { DELETE as revoke } from '@/app/api/v1/me/tokens/[id]/route'
++import { POST as water } from '@/app/api/v1/integration/hydration/route'
++import { POST as add } from '@/app/api/v1/diary/entries/route'
++import { GET as day } from '@/app/api/v1/diary/[date]/route'
++
++let h: Awaited<ReturnType<typeof freshDb>>
++beforeAll(async () => { h = await freshDb() })
++afterAll(() => h.close())
++
++it('restricts grants, records each drink once and reports the volume the phone syncs', async () => {
++  const { cookie } = await signUp('owner')
++  const getToken = (scope: string) => call(grant, 'POST', '/x', { cookie, body: { name: 'fixture', scopes: [scope] } })
++  const writer = (await getToken('hydration:write')).json
++  const headers = { authorization: 'Bearer ' + writer.token }
++  const body = { amount_ml: 250, date: '2026-01-01', request_id: crypto.randomUUID() }
++  const log = (data = body) => call(water, 'POST', '/x', { headers, body: data })
++  expect((await call(water, 'POST', '/x', { body })).status).toBe(401)
++  expect((await call(water, 'POST', '/x', { cookie, body })).status).toBe(403)
++  const reader = (await getToken('summary:read')).json
++  expect((await call(water, 'POST', '/x', { headers: { authorization: 'Bearer ' + reader.token }, body })).status).toBe(403)
++  expect((await call(add, 'POST', '/x', { headers, body })).status).toBe(403)
++  expect((await log({ ...body, amount_ml: -1 })).status).toBe(400)
++  const [one, replay] = await Promise.all([log(), log()])
++  expect(one.status).toBe(201)
++  expect(replay.json).toEqual(one.json)
++  expect((await log({ ...body, amount_ml: 500 })).status).toBe(409)
++  expect((await log({ ...body, request_id: crypto.randomUUID() })).json.entry_id).not.toBe(one.json.entry_id)
++  const actual = await call(day, 'GET', '/x', { cookie, params: { date: body.date } })
++  expect(actual.json.drinks.ml).toBe(500)
++  expect(actual.json.drinks.entries).toHaveLength(2)
++  expect((await call(revoke, 'DELETE', '/x', { cookie, params: { id: writer.record.id } })).status).toBeLessThan(300)
++  expect((await log()).status).toBe(401)
++})

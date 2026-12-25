@@ -19,6 +19,10 @@ if [[ "$version" != "$actual" ]]; then
 fi
 
 cat <<NOTES
+## Log water from ChatGPT
+
+Use the [guided setup and ChatGPT activation prompt]($source_url/docs/integrations/chatgpt-water.md) to connect a private OpenNutrition diary. This release includes the single-owner MCP adapter and a water-only permission patch for OpenNutrition v0.3.3. The iPhone app delivers the daily Water sample after you grant permission and open that diary day. Workspace enrollment and the phone check are part of setup.
+
 ## Automatic Basic Memory saves
 
 The executable capture adapter persists supported changes in an active

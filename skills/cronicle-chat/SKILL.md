@@ -655,3 +655,16 @@ In Independent Human Work, use only this chat's administrative ledger. If I
 request export, include total, completed count, milestone targets, currency,
 amounts, expected effort, and whether the restriction is active. A summary
 or snapshot is a chat artifact with conversational provenance.
+
+### ChatGPT hydration writes
+
+When the user asks to log water, check whether the private `log_water` tool is
+available to this conversation. For setup, walk through the Cronicle release's
+ChatGPT water guide, one step at a time. Use the owner's explicit amount,
+units and local date. Generate one UUID per drink and reuse it with the same
+values after a timeout. Confirm a diary save only upon a matching entry
+receipt. The iPhone app writes the day's total to Apple Health when it loads
+that day with Water permission. Device confirmation is separate. Keep water
+out of task notes, ambient capture, receipts stored in shared memory and
+public reports. Planning a drink, quoting someone, or mentioning a goal
+does not authorize a write.

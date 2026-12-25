@@ -51,6 +51,10 @@ mindfulness and better sleep. They are never stored raw and never come
 with medical advice. Generated images and files go to Drive by campaign.
 [Notes format](docs/notes-format.md)
 
+## Log water from ChatGPT
+
+Connect your private OpenNutrition diary to a ChatGPT water tool. The iPhone app syncs daily water totals to Apple Health. The setup guide includes the operator handoff, a prompt to paste into ChatGPT, and steps to verify one real drink. [Set up ChatGPT water logging](docs/integrations/chatgpt-water.md)
+
 ## Keep your records between sessions
 
 
