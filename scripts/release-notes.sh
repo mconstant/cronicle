@@ -21,7 +21,7 @@ fi
 cat <<NOTES
 ## Log water from ChatGPT
 
-Check the account and chat surface first. The owner verified the synthetic Sites check in web text. The outbound queue and worker passed a local D1 replay rehearsal. Hosted bridge deployment requires separate approval. The v1.15.0 remote MCP adapter supports water-only writes after separate setup and consent. A matching diary receipt verifies the diary. Check the OpenNutrition daily total on the iPhone for Apple Health evidence. [Setup and activation prompt]($source_url/docs/integrations/chatgpt-water.md)
+Check the account and chat surface first. The owner verified the synthetic Sites check in web text. The hosted queue delivered one synthetic request to a Vultr fixture diary, and lost-ack replay passed locally. Live deployment requires separate approval. The v1.15.0 remote MCP adapter supports water-only writes after separate setup and consent. A matching diary receipt verifies the diary. Check the OpenNutrition daily total on the iPhone for Apple Health evidence. [Setup and activation prompt]($source_url/docs/integrations/chatgpt-water.md)
 
 ## Automatic Basic Memory saves
 
