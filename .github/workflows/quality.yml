@@ -50,8 +50,15 @@ jobs:
         run: |
           git apply ../integrations/hydration/opennutrition-v0.3.3.patch
           npm ci --no-audit --no-fund
+          cp ../integrations/hydration/sites/combined-diary.test.ts tests/integration/cronicle-transport.test.ts
           npm run typecheck
           npx vitest run tests/integration/cronicle-hydration.test.ts tests/integration/cronicle-nutrition.test.ts tests/integration/opengym-link.test.ts tests/unit/native-app.test.ts --maxWorkers=1
+      - name: Exercise the seven nutrition tools through D1, Python and the migrated diary
+        working-directory: upstream-water
+        run: |
+          CANDIDATE_SITES="$GITHUB_WORKSPACE/integrations/hydration/sites" \
+            TEST_PYTHON="$RUNNER_TEMP/water-sdk/bin/python" NODE_PATH="$RUNNER_TEMP/water-emulator/node_modules" \
+            npx vitest run tests/integration/cronicle-transport.test.ts --maxWorkers=1
   secret-history:
     runs-on: ubuntu-latest
     timeout-minutes: 10
