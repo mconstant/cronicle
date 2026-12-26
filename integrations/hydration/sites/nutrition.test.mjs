@@ -25,6 +25,7 @@ const item = {
 function nutritionFixture() {
   const f = fixture();
   f.sql.exec(readFileSync(new URL('./drizzle/0001_nutrition_jobs.sql', import.meta.url), 'utf8'));
+  f.sql.exec(readFileSync(new URL('./drizzle/0002_repair_jobs.sql', import.meta.url), 'utf8'));
   f.env.NUTRITION_TOOLS = tools.join(',');
   f.env.NUTRITION_POLLER_TOKEN = 'nutrition-fixture';
   const headers = { ...f.poller, 'x-cronicle-poller': 'nutrition-fixture' };
@@ -156,4 +157,142 @@ test('consumption and local dates are checked before queuing', async () => {
     ).isError,
     true
   );
+});
+
+test('preserves basis-level evidence and the reported local consumption time through the queue', async () => {
+  const f = nutritionFixture();
+  const consumption_time = {
+    local_time: '13:15',
+    timezone: 'America/New_York',
+    approximate: true,
+    reported: 'about 1:15 PM'
+  };
+  const snapshot = {
+    name: 'Fixture cocoa',
+    basis: 'g',
+    nutrients: { caffeine: 10 },
+    field_evidence: {
+      caffeine: { source: 'fixture label', method: 'per 100 g', confidence: 'high', state: 'confirmed' }
+    }
+  };
+  const args = { ...f.args, consumption_time, items: [{ ...item, snapshot }] };
+  assert.equal((await f.call('log_meal', args)).structuredContent?.state, 'queued');
+  assert.deepEqual((await f.claimNutrition()).payload, args);
+  for (const invalid of [
+    { ...consumption_time, timezone: 'Missing/Zone' },
+    { ...consumption_time, local_time: '26:30' }
+  ])
+    assert.ok(
+      (await f.call('log_meal', { ...args, request_id: crypto.randomUUID(), consumption_time: invalid }))
+        .isError
+    );
+  const invalid = { ...snapshot, nutrients: { made_up_code: 7 } };
+  assert.ok(
+    (
+      await f.call('log_meal', {
+        ...f.args,
+        request_id: crypto.randomUUID(),
+        items: [{ ...item, snapshot: invalid }]
+      })
+    ).isError
+  );
+});
+
+test('enrichment and rollback need explicit grants and preserve the submitted component identity', async () => {
+  const f = nutritionFixture();
+  const op = 'enrich_nutrition_entry';
+  const e = {
+    state: 'estimated',
+    source: 'fixture',
+    method: 'matched preparation',
+    confidence: 'medium',
+    low: 2,
+    high: 5
+  };
+  const args = {
+    record_id: f.args.record_id,
+    request_id: crypto.randomUUID(),
+    expected_revision: 1,
+    changes: [{ entry_id: crypto.randomUUID(), nutrients: { fibre: 4 }, field_evidence: { fibre: e } }]
+  };
+  assert.ok((await f.call(op, args)).isError);
+  f.env.NUTRITION_TOOLS += ',enrich_nutrition_entry,rollback_nutrition_enrichment';
+  assert.equal((await f.call(op, args)).structuredContent?.state, 'queued');
+  assert.deepEqual((await f.claimNutrition()).payload, args);
+  const rollback = {
+    record_id: args.record_id,
+    request_id: crypto.randomUUID(),
+    expected_revision: 2,
+    target_request_id: args.request_id
+  };
+  assert.equal((await f.call('rollback_nutrition_enrichment', rollback)).structuredContent?.state, 'queued');
+});
+
+test('private repair credential is date scoped and cannot inspect ordinary owner receipts or create consumption', async () => {
+  const f = nutritionFixture();
+  f.env.NUTRITION_REPAIR_DATE = f.args.diary_date;
+  f.env.NUTRITION_REPAIR_TOKEN = 'repair-fixture';
+  const headers = { 'x-cronicle-owner': f.env.WATER_OWNER_ID, 'x-cronicle-repair': 'repair-fixture' };
+  const post = (name, args, h = headers) => f.post('/worker/nutrition/repair', { name, arguments: args }, h);
+  assert.equal((await post('capabilities', {}, f.headers)).status, 403);
+  assert.equal((await post('capabilities', {}, { ...headers, ...f.owner })).status, 403);
+  assert.equal((await post('log_meal', f.args)).status, 403);
+  assert.equal(
+    (await post('get_nutrition_day', { request_id: crypto.randomUUID(), diary_date: '2026-01-01' })).status,
+    403
+  );
+  await f.call('get_nutrition_day', { request_id: f.args.request_id, diary_date: f.args.diary_date });
+  const read = await post('get_nutrition_status', { request_id: f.args.request_id });
+  assert.equal((await read.json()).structuredContent.state, 'unknown');
+  const queued = await post('get_nutrition_day', {
+    request_id: crypto.randomUUID(),
+    diary_date: f.args.diary_date
+  });
+  assert.equal((await queued.json()).structuredContent.state, 'queued');
+});
+
+test('repair result access expires when the approved local date changes', async () => {
+  const f = nutritionFixture();
+  f.env.NUTRITION_REPAIR_DATE = f.args.diary_date;
+  f.env.NUTRITION_REPAIR_TOKEN = 'repair-fixture';
+  const headers = { 'x-cronicle-owner': f.env.WATER_OWNER_ID, 'x-cronicle-repair': 'repair-fixture' };
+  const post = (name, args) => f.post('/worker/nutrition/repair', { name, arguments: args }, headers);
+  const args = { request_id: f.args.request_id, diary_date: f.args.diary_date };
+  await post('get_nutrition_day', args);
+  const job = await f.claimNutrition();
+  await f.ackNutrition(job, 'read_back_verified', { result: { diary_date: args.diary_date, items: [] } });
+  f.env.NUTRITION_REPAIR_DATE = '2025-01-01';
+  const receipt = (await (await post('get_nutrition_status', { request_id: args.request_id })).json())
+    .structuredContent;
+  assert.deepEqual(receipt, { state: 'unknown' });
+});
+
+test('the historical grant preserves energy and macros even when they are absent', async () => {
+  const f = nutritionFixture();
+  f.env.NUTRITION_REPAIR_DATE = f.args.diary_date;
+  f.env.NUTRITION_REPAIR_TOKEN = 'repair-fixture';
+  f.env.NUTRITION_TOOLS += ',enrich_nutrition_entry';
+  const headers = { 'x-cronicle-owner': f.env.WATER_OWNER_ID, 'x-cronicle-repair': 'repair-fixture' };
+  for (const code of ['water', 'energy', 'protein', 'fat', 'carbohydrate', 'alcohol']) {
+    const args = {
+      request_id: crypto.randomUUID(),
+      record_id: crypto.randomUUID(),
+      diary_date: f.args.diary_date,
+      expected_revision: 1,
+      changes: [
+        {
+          entry_id: crypto.randomUUID(),
+          nutrients: { [code]: 12 },
+          field_evidence: {
+            [code]: { source: 'fixture', method: 'label', confidence: 'high', state: 'confirmed' }
+          }
+        }
+      ]
+    };
+    assert.equal(
+      (await f.post('/worker/nutrition/repair', { name: 'enrich_nutrition_entry', arguments: args }, headers))
+        .status,
+      403
+    );
+  }
 });

@@ -10,11 +10,99 @@ export const nutrition = (() => {
     required,
     additionalProperties: false
   });
-  const snapshot = object({
-    name: string(200),
-    basis: { enum: ['serving', 'ml', 'g'] },
-    nutrients: { type: 'object', additionalProperties: { type: 'number', minimum: 0, maximum: 100000 } }
+  // Kept in sync with the pinned diary registry by the combined transport evaluation.
+  const codes = [
+    'energy',
+    'protein',
+    'carbohydrate',
+    'fat',
+    'fibre',
+    'sugars',
+    'added_sugars',
+    'starch',
+    'saturated_fat',
+    'monounsaturated_fat',
+    'polyunsaturated_fat',
+    'trans_fat',
+    'omega3_ala',
+    'omega3_epa',
+    'omega3_dha',
+    'cholesterol',
+    'sodium',
+    'potassium',
+    'calcium',
+    'magnesium',
+    'phosphorus',
+    'iron',
+    'zinc',
+    'copper',
+    'manganese',
+    'selenium',
+    'iodine',
+    'vitamin_a',
+    'vitamin_b1',
+    'vitamin_b2',
+    'vitamin_b3',
+    'vitamin_b5',
+    'vitamin_b6',
+    'vitamin_b7',
+    'vitamin_b9',
+    'vitamin_b12',
+    'vitamin_c',
+    'vitamin_d',
+    'vitamin_e',
+    'vitamin_k',
+    'water',
+    'alcohol',
+    'caffeine',
+    'creatine'
+  ];
+  const nutrientValue = { type: 'number', minimum: 0, maximum: 100000 };
+  const nutrientMap = (value) => ({
+    type: 'object',
+    propertyNames: { enum: codes },
+    additionalProperties: value
   });
+  const nutrients = nutrientMap(nutrientValue);
+  const field_evidence = nutrientMap(
+    object(
+      {
+        state: {
+          enum: [
+            'confirmed',
+            'sourced',
+            'estimated',
+            'partial',
+            'unknown',
+            'not_applicable',
+            'declared_zero',
+            'trace'
+          ]
+        },
+        source: string(120),
+        method: string(120),
+        confidence: { enum: ['low', 'medium', 'high'] },
+        low: nutrientValue,
+        high: nutrientValue
+      },
+      ['state', 'source', 'method', 'confidence']
+    )
+  );
+  const consumption_time = object({
+    local_time: { type: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' },
+    timezone: string(100),
+    approximate: { type: 'boolean' },
+    reported: string(120)
+  });
+  const snapshot = object(
+    {
+      name: string(200),
+      basis: { enum: ['serving', 'ml', 'g'] },
+      nutrients,
+      field_evidence
+    },
+    ['name', 'basis', 'nutrients']
+  );
   const ingredient = object({
     name: string(120),
     mass_g: quantity,
@@ -46,7 +134,10 @@ export const nutrition = (() => {
       assumptions: { type: 'string', maxLength: 400 },
       provenance: string(400),
       confidence: { enum: ['low', 'medium', 'high'] },
-      drink
+      portion_estimated: { type: 'boolean' },
+      portion_range: object({ low: nutrientValue, high: quantity }),
+      drink,
+      consumption_time
     },
     ['amount', 'unit', 'reported', 'assumptions', 'provenance', 'confidence']
   );
@@ -55,24 +146,44 @@ export const nutrition = (() => {
     record_id: uuid,
     diary_date: date,
     meal_slot: string(32),
+    consumption_time,
     items: { type: 'array', minItems: 1, maxItems: 32, items: item }
   };
   const revision = { type: 'integer', minimum: 1, maximum: 2147483646 };
+  const entryRequired = ['request_id', 'record_id', 'diary_date', 'meal_slot', 'items'];
   const definitions = {
     search_foods: [
       object({ request_id: uuid, query: string(120), source: { enum: ['catalogue', 'usda', 'recipes'] } }, [
         'request_id',
         'query'
       ]),
-      'Search the private catalogue by food name or barcode, or select USDA or owner recipes. Poll the original request for its result.'
+      'Search by barcode, exact product, ingredients, USDA or owner recipes. Verify formulation, preparation, serving and match relevance before using any nutrient. Poll the original request for its result.'
+    ],
+    preview_nutrition_enrichment: [
+      object(
+        {
+          request_id: uuid,
+          query: string(120),
+          name: string(200),
+          brand: string(120),
+          food_id: uuid,
+          recipe_id: uuid,
+          source: { enum: ['catalogue', 'usda', 'recipes'] },
+          captured_from: string(100),
+          basis: { enum: ['serving', 'g', 'ml'] },
+          known_nutrients: nutrients
+        },
+        ['request_id', 'query', 'name', 'basis', 'known_nutrients']
+      ),
+      'Preview missing fields for an unsaved component using one exact food_id or recipe_id selected from search_foods. Send the catalogue name, serving basis and capturedFrom for serving/recipe matches. Review evidence and conflicts before logging.'
     ],
     log_meal: [
-      object(entry),
-      'Queue one consumed food or meal. Each item has one food_id, recipe_id or snapshot. Supply nutrients per full serving or per 100 g/ml, and the consumed amount.'
+      object(entry, entryRequired),
+      'Queue one consumed food or meal. Each item has one food_id, recipe_id or snapshot. Capture all credibly supported nutrients including numeric caffeine in food. Use field_evidence per original serving or 100 g/mL. Supply actual consumed amount once and local consumption_time when known.'
     ],
     log_beverage: [
-      object(entry),
-      'Queue one beverage in the drinks slot. Supply actual consumed_ml. Prefer measured water in nutrients; otherwise supply an evidenced water_fraction.'
+      object(entry, entryRequired),
+      'Queue one beverage in the drinks slot. Supply actual consumed_ml. Use snapshot.nutrients.caffeine in mg per declared basis when supported. A caffeine flag alone leaves dose unresolved. Include all supported nutrients and evidence. Record actual water content separately from volume.'
     ],
     get_nutrition_status: [
       object({ request_id: uuid }),
@@ -80,21 +191,53 @@ export const nutrition = (() => {
     ],
     get_nutrition_day: [
       object(
-        { request_id: uuid, diary_date: date, offset: { type: 'integer', minimum: 0, maximum: 1000000 } },
+        {
+          request_id: uuid,
+          diary_date: date,
+          offset: { type: 'integer', minimum: 0, maximum: 1000000 },
+          expected_day_version: string(64)
+        },
         ['request_id', 'diary_date']
       ),
-      'Read diary totals and one page of entries. Use next_offset with a new request to continue.'
+      'Read combined totals, field coverage, numeric caffeine and unresolved sources, water, times and one page of entries. Use next_offset with a new request to continue.'
     ],
     revise_entry: [
-      object({ ...entry, expected_revision: revision }),
+      object({ ...entry, expected_revision: revision }, [...entryRequired, 'expected_revision']),
       'Replace the complete record at the expected revision. For cumulative intake send the new total.'
+    ],
+    enrich_nutrition_entry: [
+      object(
+        {
+          request_id: uuid,
+          record_id: uuid,
+          expected_revision: revision,
+          diary_date: date,
+          changes: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 32,
+            items: object({ entry_id: uuid, nutrients, field_evidence })
+          }
+        },
+        ['request_id', 'record_id', 'expected_revision', 'changes']
+      ),
+      'Add missing, evidenced nutrients in place at the expected revision. Each change uses the existing component ID and its original nutrition basis. Read every affected value back.'
+    ],
+    rollback_nutrition_enrichment: [
+      object({ request_id: uuid, record_id: uuid, expected_revision: revision, target_request_id: uuid }),
+      'Conditionally undo one enrichment at its exact resulting revision using the stored before-image.'
     ],
     remove_entry: [
       object({ request_id: uuid, record_id: uuid, expected_revision: revision }),
       'Remove one connector record at the expected revision.'
     ]
   };
-  const reads = new Set(['search_foods', 'get_nutrition_day', 'get_nutrition_status']);
+  const reads = new Set([
+    'search_foods',
+    'preview_nutrition_enrichment',
+    'get_nutrition_day',
+    'get_nutrition_status'
+  ]);
   const allowed = (env, name) =>
     Boolean(
       env.NUTRITION_POLLER_TOKEN &&
@@ -115,6 +258,7 @@ export const nutrition = (() => {
         !Array.isArray(v) &&
         (s.required ?? []).every((k) => Object.hasOwn(v, k)) &&
         Object.entries(v).every(([k, value]) => {
+          if (s.propertyNames && !valid(s.propertyNames, k)) return false;
           const prop = Object.hasOwn(s.properties ?? {}, k) ? s.properties[k] : s.additionalProperties;
           return prop && valid(prop, value);
         })
@@ -129,6 +273,7 @@ export const nutrition = (() => {
     if (s.type === 'string') {
       if (typeof v !== 'string' || v.length < (s.minLength ?? 0) || v.length > (s.maxLength ?? 128))
         return false;
+      if (s.pattern && !new RegExp(s.pattern).test(v)) return false;
       if (s.format === 'uuid')
         return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
       if (s.format === 'date')
@@ -188,7 +333,7 @@ export const nutrition = (() => {
       ...(result ? { result: JSON.parse(result) } : {})
     };
   }
-  async function call(env, { name, arguments: args }, now) {
+  async function call(env, { name, arguments: args }, now, repair = false) {
     if (!allowed(env, name) || !valid(definitions[name][0], args))
       return error('Tool unavailable or invalid arguments.');
     const owner = env.WATER_OWNER_ID;
@@ -202,22 +347,42 @@ export const nutrition = (() => {
     if (name === 'get_nutrition_status') {
       const batch = await env.DB.batch([...cmds, select]);
       const row = batch.at(-1).results[0];
-      return success(receipt(row && allowed(env, row.operation) ? row : null));
+      return success(
+        receipt(
+          row && (!repair || row.repair_date === env.NUTRITION_REPAIR_DATE) && allowed(env, row.operation)
+            ? row
+            : null
+        )
+      );
     }
     if (
+      (name === 'preview_nutrition_enrichment' &&
+        [args.food_id, args.recipe_id].filter(Boolean).length !== 1) ||
       args.items?.some((i) => [i.snapshot, i.food_id, i.recipe_id].filter(Boolean).length !== 1) ||
       (name === 'log_beverage' &&
         (args.meal_slot !== 'drinks' || args.items.length !== 1 || !args.items[0].drink)) ||
       (args.meal_slot === 'drinks' && args.items.some((i) => !i.drink))
     )
       return error('Specify the food source and consumed beverage portion.');
-    const today = new Intl.DateTimeFormat('en-CA', {
-      timeZone: env.NUTRITION_TIMEZONE || 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(now);
-    if (args.diary_date > today) return error('Choose a consumed local calendar date.');
+    if (args.diary_date) {
+      const defaultZone = args.consumption_time?.timezone || env.NUTRITION_TIMEZONE || 'America/New_York';
+      const zones = new Set((args.items ?? []).map((item) => item.consumption_time?.timezone ?? defaultZone));
+      if (!zones.size || args.consumption_time) zones.add(defaultZone);
+      for (const timeZone of zones) {
+        if (!/^[A-Za-z][A-Za-z0-9_+/-]*$/.test(timeZone)) return error('Use an IANA consumption timezone.');
+        try {
+          const today = new Intl.DateTimeFormat('en-CA', {
+            timeZone,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+          }).format(now);
+          if (args.diary_date > today) return error('Choose a consumed local calendar date.');
+        } catch {
+          return error('Use an IANA consumption timezone.');
+        }
+      }
+    }
     const payload = JSON.stringify(canonical(args));
     if (new TextEncoder().encode(payload).length > 32768)
       return error('Split this request into smaller meals.');
@@ -234,8 +399,8 @@ export const nutrition = (() => {
     const expiry = now + Number(env.WATER_QUEUE_TTL_SECONDS) * 1000;
     const insert = sql(
       env,
-      `INSERT INTO nutrition_jobs(owner,request_id,operation,payload_tag,payload,record_id,available_at,expires_at,purge_at)
-      SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM nutrition_jobs)<512 ON CONFLICT DO NOTHING`,
+      `INSERT INTO nutrition_jobs(owner,request_id,operation,payload_tag,payload,record_id,available_at,expires_at,purge_at,repair_date)
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM nutrition_jobs)<512 ON CONFLICT DO NOTHING`,
       owner,
       args.request_id,
       name,
@@ -244,11 +409,12 @@ export const nutrition = (() => {
       args.record_id ?? null,
       now,
       expiry,
-      now + 7 * 86400000
+      now + 7 * 86400000,
+      repair ? env.NUTRITION_REPAIR_DATE : null
     );
     const batch = await env.DB.batch([...cmds, insert, select]);
     const row = batch.at(-1).results[0];
-    if (!row || row.payload_tag !== tag)
+    if (!row || row.payload_tag !== tag || (repair && row.repair_date !== env.NUTRITION_REPAIR_DATE))
       return error('Request conflict or queue full. Retain the original UUID.');
     return success(receipt(row));
   }
@@ -267,13 +433,14 @@ export const nutrition = (() => {
         env,
         `UPDATE nutrition_jobs SET lease_id=?,available_at=min(expires_at,?),attempts=attempts+1
         WHERE owner=? AND request_id=(SELECT request_id FROM nutrition_jobs WHERE owner=? AND operation IN (${ops.map(() => '?').join(',')})
-        AND state IN ('queued','diary_recorded') AND available_at<=? AND expires_at>? AND attempts<5 ORDER BY available_at,rowid LIMIT 1)
+        AND (repair_date IS NULL OR repair_date=?) AND state IN ('queued','diary_recorded') AND available_at<=? AND expires_at>? AND attempts<5 ORDER BY available_at,rowid LIMIT 1)
         RETURNING request_id,operation,state,payload,lease_id,available_at AS lease_until,expires_at`,
         crypto.randomUUID(),
         now + 60000,
         owner,
         owner,
         ...ops,
+        env.NUTRITION_REPAIR_TOKEN ? (env.NUTRITION_REPAIR_DATE ?? null) : null,
         now,
         now + 20000
       );
@@ -292,7 +459,7 @@ export const nutrition = (() => {
     if (
       !(verified || recorded || ['retry', 'failed', 'needs_review', 'conflict'].includes(outcome)) ||
       (recorded && read) ||
-      (verified && read && (!encoded || encoded.length > 100000)) ||
+      (verified && read && (!encoded || new TextEncoder().encode(encoded).length > 100000)) ||
       (!read && (verified || recorded) && !valid(revision, rev))
     )
       return response({ error: 'Invalid outcome' }, 400);
@@ -336,6 +503,41 @@ export const nutrition = (() => {
   }
   return {
     recognizes,
+    async repair(env, body, now) {
+      const ops = [
+        'get_nutrition_day',
+        'get_nutrition_status',
+        'search_foods',
+        'enrich_nutrition_entry'
+      ].filter((op) => allowed(env, op));
+      if (body?.name === 'capabilities')
+        return response(
+          success({
+            version: '1',
+            site_version: '1.17.0',
+            owner_id: env.WATER_OWNER_ID,
+            timezone: env.NUTRITION_TIMEZONE || 'America/New_York',
+            diary_date: env.NUTRITION_REPAIR_DATE,
+            tools: ops
+          })
+        );
+      if (
+        !ops.includes(body?.name) ||
+        (['get_nutrition_day', 'enrich_nutrition_entry'].includes(body.name) &&
+          body.arguments?.diary_date !== env.NUTRITION_REPAIR_DATE)
+      )
+        return response({ error: 'Forbidden' }, 403);
+      const protectedCodes = ['energy', 'protein', 'carbohydrate', 'fat', 'water', 'alcohol'];
+      if (
+        body.name === 'enrich_nutrition_entry' &&
+        Array.isArray(body.arguments?.changes) &&
+        body.arguments.changes.some((change) =>
+          protectedCodes.some((code) => Object.hasOwn(change?.nutrients ?? {}, code))
+        )
+      )
+        return response({ error: 'Protected historical nutrient' }, 403);
+      return response(await call(env, body, now, true));
+    },
     call,
     service,
     tools: (env) =>
@@ -347,7 +549,7 @@ export const nutrition = (() => {
           description,
           annotations: {
             readOnlyHint: reads.has(name),
-            destructiveHint: ['revise_entry', 'remove_entry'].includes(name),
+            destructiveHint: ['revise_entry', 'remove_entry', 'rollback_nutrition_enrichment'].includes(name),
             idempotentHint: true,
             openWorldHint: false
           }

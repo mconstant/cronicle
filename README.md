@@ -55,7 +55,7 @@ with medical advice. Generated images and files go to Drive by campaign.
 
 Start by checking which tools your account and chat surface can use. The owner verified the personal Sites connection on web text. The hosted D1 queue delivered one synthetic request to an isolated diary on Vultr. A subsequent approved installation verified the persistent outbound worker and private Site deployment. The v1.15.0 remote MCP adapter can record water after authorized setup. Verify a diary write in OpenNutrition and its daily total separately on the iPhone. [Setup and activation](docs/integrations/chatgpt-water.md)
 
-The feature branch adds meal, beverage, day and correction tools with separate nutrition grants. [Nutrition setup, acceptance and rollback](docs/integrations/chatgpt-nutrition.md)
+The nutrition candidate tracks food and beverage caffeine, nutrient evidence, local consumption times and coverage. A revision-checked enrichment can fill missing nutrients in an existing record. [Evidence, deployment and rollback](docs/integrations/nutrition-intelligence.md). [Nutrition setup, acceptance and rollback](docs/integrations/chatgpt-nutrition.md)
 
 ## Keep your records between sessions
 

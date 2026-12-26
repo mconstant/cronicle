@@ -817,6 +817,17 @@ class LedgerTest(unittest.TestCase):
                                "original UUID", "queued", "matching diary receipt", "get_water_log_status", "needs_review", "device verification"):
                     self.assertIn(phrase, section)
 
+    @unittest.skipUnless(os.environ.get("CRONICLE_SKILLS"), "Skills not mounted.")
+    def test_packaged_nutrition_intelligence(self):
+        for name in ("cronicle", "cronicle-chat"):
+            text = (Path(os.environ["CRONICLE_SKILLS"]) / name / "SKILL.md").read_text()
+            for term in ("snapshot.nutrients.caffeine", "field_evidence", "enrich_nutrition_entry",
+                         "preview_nutrition_enrichment", "consumption_time", "known subtotal",
+                         "unresolved sources", "three eighths", "I might have coffee",
+                         "only speak when directly addressed"):
+                with self.subTest(skill=name, term=term):
+                    self.assertIn(term, text)
+
     def interval_payload(self, *intervals, tasks=()):
         ids = {"intervals": [row["id"] for row in intervals]}
         if tasks:

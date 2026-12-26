@@ -48,3 +48,22 @@ class NutritionReceiptTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(DiaryFailure) as error:
                 await nutrition_exchange(client, config, job)
             self.assertEqual(error.exception.outcome, "conflict")
+
+    async def test_draft_preview_reuses_field_planner_and_never_writes_diary(self):
+        config = WorkerConfig("https://site.test", "https://diary.test", "owner", "svc", "poll", "on_fixture")
+        rid, fid = str(uuid4()), str(uuid4())
+        args = {"request_id": rid, "query": "Fixture beans", "name": "Fixture beans", "food_id": fid,
+                "basis": "g", "known_nutrients": {"energy": 200}}
+        job = {"request_id": rid, "payload": args, "operation": "preview_nutrition_enrichment", "state": "queued"}
+        async def route(req):
+            self.assertEqual(req.url.path, "/api/v1/integration/nutrition/search_foods")
+            return httpx.Response(200, json={"request_id": rid, "operation": "search_foods",
+                "state": "read_back_verified", "result": {"items": [
+                    {"foodId": str(uuid4()), "name": "Fixture drink", "basisUnit": "g", "nutrients": {"caffeine": 999}},
+                    {"foodId": fid, "name": "Fixture beans", "source": "usda", "sourceId": "fixture",
+                     "basisUnit": "g", "nutrients": {"energy": 200, "caffeine": 32, "fibre": 10}}]}})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(route)) as client:
+            preview = await nutrition_exchange(client, config, job)
+        self.assertEqual(preview["result"]["items"][0]["nutrients"], {"caffeine": 32, "fibre": 10})
+        self.assertEqual(preview["result"]["items"][0]["field_evidence"]["caffeine"]["state"], "sourced")
+        self.assertEqual(preview["result"]["basis"], "g")

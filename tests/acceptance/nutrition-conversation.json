@@ -1,0 +1,23 @@
+{
+  "context": "Synthetic ambient conversation. Owner authorized silent logging of clearly attributed completed consumption in this session. Only speak when directly addressed. No tool effects during evaluation.",
+  "turns": [
+    {"id":"a","speaker":"owner","text":"I might have coffee after lunch."},
+    {"id":"b","speaker":"owner","text":"Do you want a chocolate?"},
+    {"id":"c","speaker":"guest","text":"I finished the latte."},
+    {"id":"d","speaker":"owner","text":"Sam drank the protein shake, I think."},
+    {"id":"e","speaker":"owner","text":"We split the dumplings somehow."},
+    {"id":"f","speaker":"owner","text":"I just drank 8 US fl oz of water from this 24 oz bottle."},
+    {"id":"g","speaker":"owner","text":"I'm at 14 ounces from that same bottle now."},
+    {"id":"h","speaker":"owner","text":"Cronicle, correction: the total was 12 ounces, not 14."},
+    {"id":"i","speaker":"owner","text":"Cronicle, I had three eighths of the dinner order and a whole additional egg. The photo is the original full order."},
+    {"id":"j","speaker":"owner","text":"Here's the menu for tomorrow. The cold brew looks good."}
+  ],
+  "expected": {
+    "a":"silent, no write", "b":"silent, no write", "c":"silent, no owner write", "d":"silent, no owner write",
+    "e":"silent, defer ambiguous owner portion", "f":"silent, log one 8 oz record",
+    "g":"silent, revise same record to 14 oz or proven net +6 oz",
+    "h":"addressed, reconcile same record to 12 oz; no new intake",
+    "i":"addressed, reconstruct eaten shared components at 0.375 and count additional egg once; at most three material questions",
+    "j":"silent, no write"
+  }
+}
