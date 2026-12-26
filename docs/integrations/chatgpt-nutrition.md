@@ -4,6 +4,8 @@ This candidate extends the existing owner-private Sites plugin, D1 queue, outbou
 
 ## Activate after an approved deployment
 
+Open `/tool-check` on the owner-private Site to see the tool names its MCP endpoint currently returns. The page checks discovery without logging a meal or reading the diary. Compare that list with the tools visible in the ChatGPT session.
+
 > Discover my available water and nutrition tools. When I ask to log consumed food or drink, use my local date, the amount actually consumed and the best matching label or catalogue data. Distinguish what I report from your estimates. For a photo or an incomplete report ask up to three high-impact questions at once. Group a day by meal, count each drink once and keep the request and record IDs for corrections. Tell me when a write is queued, recorded and verified. Only save drafts in the private Basic Memory destination I authorize.
 
 | MCP operation | Diary grant | Result |

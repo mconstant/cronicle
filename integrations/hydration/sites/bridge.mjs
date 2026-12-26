@@ -188,6 +188,67 @@ async function service(env, path, body, now) {
   return row ? reply({ state: row.state }) : reply({ error: 'Lease is no longer current' }, 409);
 }
 
+function toolCheckPage() {
+  const nonce = crypto.randomUUID();
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cronicle tool check</title>
+<style nonce="${nonce}">
+  :root { color-scheme: light dark; font: 100%/1.55 system-ui, sans-serif; }
+  body { margin: 0 auto; max-width: 36rem; padding: 2rem 1.25rem; }
+  h1 { font-size: 1.6rem; } p { font-weight: 600; } ul { padding-left: 1.5rem; }
+</style></head><body><main><h1>Cronicle tool check</h1>
+<p id="result" role="status">Checking which tools this Site offers…</p>
+<ul id="tools"></ul>
+<noscript>Enable JavaScript in this browser to run the tool check.</noscript>
+</main><script nonce="${nonce}">
+(async () => {
+  const result = document.getElementById('result');
+  try {
+    const response = await fetch('/mcp', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+    });
+    if (!response.ok) {
+      result.textContent = 'Tool check failed (HTTP ' + response.status + ').';
+      return;
+    }
+    const rpc = await response.json();
+    const tools = rpc?.result?.tools;
+    if (rpc.jsonrpc !== '2.0' || rpc.id !== 1 || !Array.isArray(tools) ||
+        !tools.every(tool => typeof tool?.name === 'string')) {
+      throw new Error();
+    }
+    const names = tools.map(tool => tool.name);
+    const meals = names.includes('log_meal');
+    const receipts = names.includes('get_nutrition_status');
+    result.textContent = meals && receipts ? 'Site offers food logging and receipt checks.'
+      : meals ? 'Site offers food logging. Receipt checks are unavailable.'
+      : receipts ? 'Site offers receipt checks. Food logging is unavailable.'
+      : 'Food logging and receipt checks are unavailable on this Site.';
+    const list = document.getElementById('tools');
+    for (const name of names) {
+      const item = document.createElement('li');
+      item.textContent = name;
+      list.append(item);
+    }
+  } catch {
+    result.textContent = 'The Site’s tool list could not be read.';
+  }
+})();
+</script></body></html>`;
+  return new Response(html, {
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'private, no-store',
+      'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'`,
+      'referrer-policy': 'no-referrer',
+      'x-content-type-options': 'nosniff'
+    }
+  });
+}
+
 export async function bridgeFetch(request, env, clock = Date.now) {
   const path = new URL(request.url).pathname;
   if (path === '/owner-binding' && request.method === 'GET') {
@@ -203,7 +264,7 @@ export async function bridgeFetch(request, env, clock = Date.now) {
   }
   const nutritionRoute = ['/worker/nutrition/claim', '/worker/nutrition/ack'].includes(path);
   const serviceRoute = nutritionRoute || ['/worker/claim', '/worker/ack'].includes(path);
-  if (!serviceRoute && path !== '/mcp' && path !== '/') return reply({ error: 'Unknown route' }, 404);
+  if (!serviceRoute && !['/mcp', '/', '/tool-check'].includes(path)) return reply({ error: 'Unknown route' }, 404);
   const ttl = Number(env.WATER_QUEUE_TTL_SECONDS);
   if (
     !env.DB ||
@@ -228,6 +289,9 @@ export async function bridgeFetch(request, env, clock = Date.now) {
     )
       return reply({ error: 'Forbidden' }, 403);
   } else if (visitor !== env.WATER_OWNER_ID) return reply({ error: 'Forbidden' }, 403);
+  if (path === '/tool-check') {
+    return request.method === 'GET' ? toolCheckPage() : reply({ error: 'Expected GET' }, 405);
+  }
   if (path === '/' && request.method === 'GET') {
     const view = { service: 'Cronicle water', accepting: env.WATER_MODE === 'active' };
     if (env.WATER_STATUS_READ === 'approved') {
