@@ -7,9 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Only externally publishing workflows share this queue. PRs use separate runner-local registries.
+# The nutrition release writes only its immutable version tag. Main owns latest.
 concurrency:
-  group: cronicle-container-${{ github.event_name == 'pull_request' && github.run_id || 'publication' }}
+  group: cronicle-container-${{ github.event_name == 'pull_request' && github.run_id || github.ref == 'refs/tags/v1.17.0' && 'nutrition-v1.17.0' || 'publication' }}
   queue: max
 
 permissions:
@@ -130,6 +130,7 @@ jobs:
           printf 'image=%s@%s\n' "$image" "$CANDIDATE_DIGEST" >> "$GITHUB_OUTPUT"
 
   watch:
+    if: github.ref != 'refs/tags/v1.17.0'
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -162,10 +163,12 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref_type == 'tag'
+    if: >-
+      !cancelled() && github.ref_type == 'tag' && needs.publish.result == 'success' &&
+      (needs.watch.result == 'success' || (github.ref == 'refs/tags/v1.17.0' && needs.watch.result == 'skipped'))
     needs: [publish, watch]
     env:
-      CLI_CHAT_ONLY_TAG: v1.16.1
+      CLI_CHAT_ONLY_TAG: v1.17.0
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -207,7 +210,7 @@ jobs:
           } >> "$RUNNER_TEMP/release-notes.md"
           assets=()
           if [[ "$GITHUB_REF_NAME" == "$CLI_CHAT_ONLY_TAG" ]]; then
-            printf '\nThis release ships the CLI image and chat prompts. Apple changes remain in beta.\n' >> "$RUNNER_TEMP/release-notes.md"
+            printf '\nThis release ships the CLI image, nutrition integration and chat prompts. Apple changes remain in beta.\n' >> "$RUNNER_TEMP/release-notes.md"
           else
             printf '\n## Apple Watch MVP\n\nFocus Brief shows current and upcoming work offline and can read it aloud. The attached ZIP runs in a watchOS simulator. See [Watch setup](%s/watch/README.md).\n' "$source_url" >> "$RUNNER_TEMP/release-notes.md"
             printf '\n## iPhone beta source\n\nCronicle for iPhone offers standalone, offline task capture, timers, and a voice draft you can edit before saving. The iPhone simulator acceptance tests cover review, cancellation, typed fallback, and relaunch persistence. See [TestFlight setup](%s/watch/TESTFLIGHT.md) for signed beta availability.\n' "$source_url" >> "$RUNNER_TEMP/release-notes.md"
