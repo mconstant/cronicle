@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { bridgeFetch } from './bridge.mjs';
 import { fixture } from './queue-fixture.mjs';
 
 const tools = [
@@ -56,6 +57,24 @@ function nutritionFixture() {
       (await f.call('get_nutrition_status', { request_id: id })).structuredContent
   };
 }
+test('only the owner can open the read-only tool check', async () => {
+  const f = nutritionFixture();
+  const page = (headers, method = 'GET') =>
+    bridgeFetch(new Request('https://fixture.test/tool-check', { headers, method }), f.env);
+  f.env.DB = {}; // Rendering and tool discovery must work without reading the queue.
+  for (const headers of [{}, f.poller, { 'oai-authenticated-user-id': 'other' }])
+    assert.equal((await page(headers)).status, 403);
+  assert.equal((await page(f.owner, 'POST')).status, 405);
+  const response = await page(f.owner);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  const html = await response.text();
+  const nonce = html.match(/<script nonce="([^"]+)">/)[1];
+  assert.ok(response.headers.get('content-security-policy').includes(`script-src 'nonce-${nonce}'`));
+  assert.match(html, /method: 'tools\/list'/);
+  assert.doesNotMatch(html, /tools\/call/);
+  assert.equal((await f.rpc('tools/list', {})).result.tools.length, 9);
+});
 test('credentials and explicit tool grants isolate water, nutrition and day reads', async () => {
   const f = nutritionFixture();
   assert.equal((await f.post('/worker/nutrition/claim', {}, f.poller)).status, 403);
