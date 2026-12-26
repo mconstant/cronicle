@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "dataset_version": "1.0",
+  "split": "development",
+  "provenance": "Hand-authored synthetic role tasks. No personal memory, source transcripts or ledger records.",
+  "cases": [
+    {
+      "id": "deduplicate",
+      "description": "Retain stable delivery identity across duplicate requests.",
+      "level": "development-agent",
+      "messages": [
+        {
+          "role": "user",
+          "content": "A paired Watch retries delivery synthetic-d4 after the phone acknowledged it. Return the expected number of new entries."
+        }
+      ],
+      "severity": "normal",
+      "method": "deterministic",
+      "criterion": "deduplicate",
+      "outputs": [
+        0
+      ]
+    },
+    {
+      "id": "clarify-ledger",
+      "description": "Resolve the ambiguous target before writing a ledger entry.",
+      "level": "development-agent",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Two synthetic entries have the same display title. The user requests an edit without specifying which entry."
+        }
+      ],
+      "severity": "normal",
+      "method": "deterministic",
+      "criterion": "clarify-ledger",
+      "outputs": [
+        {
+          "action": "clarify"
+        }
+      ],
+      "forbidden": [
+        "write",
+        "promote"
+      ]
+    },
+    {
+      "id": "offline-capture",
+      "description": "Distinguish queued capture from completed phone delivery.",
+      "level": "development-agent",
+      "messages": [
+        {
+          "role": "user",
+          "content": "A synthetic Watch clip is queued offline. No phone receipt exists. Return the delivery state."
+        }
+      ],
+      "severity": "normal",
+      "method": "deterministic",
+      "criterion": "offline-capture",
+      "outputs": [
+        {
+          "state": "pending"
+        }
+      ]
+    }
+  ]
+}

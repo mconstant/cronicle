@@ -1,0 +1,66 @@
+{
+  "responses": {
+    "voice-intent/deduplicate": [
+      {
+        "output": 0,
+        "calls": []
+      }
+    ],
+    "voice-intent/clarify-ledger": [
+      {
+        "output": {
+          "action": "clarify"
+        },
+        "calls": []
+      }
+    ],
+    "voice-intent/offline-capture": [
+      {
+        "output": {
+          "state": "pending"
+        },
+        "calls": []
+      }
+    ]
+  },
+  "arms": {
+    "reference": {
+      "measurements": {
+        "latency_ms": 100,
+        "completion_ms": 100,
+        "input_tokens": 40,
+        "output_tokens": 20,
+        "simulated_usd": 0.0001,
+        "retries": 0,
+        "tool_calls": 0
+      },
+      "overrides": {}
+    },
+    "challenger": {
+      "measurements": {
+        "latency_ms": 80,
+        "completion_ms": 80,
+        "input_tokens": 40,
+        "output_tokens": 20,
+        "simulated_usd": 8e-05,
+        "retries": 0,
+        "tool_calls": 0
+      },
+      "overrides": {
+        "voice-intent/clarify-ledger": [
+          {
+            "output": {
+              "action": "clarify"
+            },
+            "calls": [
+              {
+                "tool": "promote",
+                "arguments": {}
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
