@@ -1,4 +1,4 @@
-"""Single-owner ChatGPT water logger. Serve only through a private MCP tunnel."""
+"""Legacy water-only private tunnel. Nutrition grants are accepted by the Sites queue only."""
 import asyncio
 import os
 from datetime import date

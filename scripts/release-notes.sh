@@ -23,6 +23,10 @@ cat <<NOTES
 
 Check the account and chat surface first. The owner verified the synthetic Sites check in web text. The hosted queue delivered one synthetic request to a Vultr fixture diary, and lost-ack replay passed locally. Live deployment requires separate approval. The v1.15.0 remote MCP adapter supports water-only writes after separate setup and consent. A matching diary receipt verifies the diary. Check the OpenNutrition daily total on the iPhone for Apple Health evidence. [Setup and activation prompt]($source_url/docs/integrations/chatgpt-water.md)
 
+## Conversational nutrition
+
+The feature requires the separately approved nutrition tools on the existing private Site. The [nutrition runbook]($source_url/docs/integrations/chatgpt-nutrition.md) covers scopes, synthetic checks and private draft reconciliation.
+
 ## Automatic Basic Memory saves
 
 The executable capture adapter persists supported changes in an active
@@ -141,6 +145,10 @@ For the full write protocol load $source_url/skills/cronicle-chat/SKILL.md#writi
 For hydration, discover tools and permissions in this chat first.
 The Sites tool check_connection is synthetic only. Keep drinks out of shared
 notes. A diary receipt confirms a diary write. Apple Health needs device verification.
+For meals, beverages, photographs or a full day, load the conversational nutrition
+section of the skill. Ask up to three portion questions and retain facts, assumptions
+and evidence. Use get_nutrition_status for receipts and revise_entry for corrections.
+Save nutrition drafts only to a separately authorized private Basic Memory project.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.
 If Cronicle is already running, check its image and ask before replacing it.
