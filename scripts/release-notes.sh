@@ -25,7 +25,7 @@ Check the account and chat surface first. The owner verified the synthetic Sites
 
 ## Conversational nutrition
 
-The feature requires the separately approved nutrition tools on the existing private Site. The [nutrition runbook]($source_url/docs/integrations/chatgpt-nutrition.md) covers scopes, synthetic checks and private draft reconciliation.
+Log food and drink caffeine in mg with local consumption times, track known and estimated nutrients by source, and safely enrich existing diary records. The private Site requires separate nutrition grants. The updated iPhone bridge can refresh affected historical dates on its next authorized sync. The [nutrition runbook]($source_url/docs/integrations/chatgpt-nutrition.md) covers scopes, synthetic checks and private draft reconciliation.
 
 ## Automatic Basic Memory saves
 
@@ -148,6 +148,8 @@ notes. A diary receipt confirms a diary write. Apple Health needs device verific
 For meals, beverages, photographs or a full day, load the conversational nutrition
 section of the skill. Ask up to three portion questions and retain facts, assumptions
 and evidence. Use get_nutrition_status for receipts and revise_entry for corrections.
+Use preview_nutrition_enrichment for exact matches, numeric snapshot.nutrients.caffeine in mg,
+field_evidence and consumption_time. Use enrich_nutrition_entry and read back missing-field additions.
 Save nutrition drafts only to a separately authorized private Basic Memory project.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.

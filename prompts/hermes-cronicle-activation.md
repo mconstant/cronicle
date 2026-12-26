@@ -153,3 +153,5 @@ versions, models and scenarios tested with this prompt, and for what
 remains untested.
 
 For conversational nutrition, load the skill's nutrition section and discover the private tools in this session. Use a separately granted nutrition operation for a consumed meal or beverage. Preserve reported facts, portion assumptions and the original receipt. A private Basic Memory draft needs its own authorized personal destination. Check Apple Health on the iPhone.
+
+Use the comprehensive-record instructions in the nutrition skill. Search for matching portions and formulations, then use preview_nutrition_enrichment when available. Store numeric snapshot.nutrients.caffeine in mg per original basis, field_evidence and consumption_time. Inspect unresolved sources and partial daily totals. Use enrich_nutrition_entry for missing fields. Keep historical repair and its receipts in the authorized private operator workspace. In ambient mode only speak when directly addressed and record only the owner's established consumption.

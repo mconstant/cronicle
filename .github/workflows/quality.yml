@@ -27,7 +27,7 @@ jobs:
         run: |
           node --test integrations/hydration/sites/*.test.mjs
           bash tests/bootstrap.sh
-          CRONICLE_SKILLS="$PWD/skills" python3 tests/ledger.py LedgerTest.test_packaged_hydration_instructions
+          CRONICLE_SKILLS="$PWD/skills" python3 tests/ledger.py LedgerTest.test_packaged_hydration_instructions LedgerTest.test_packaged_nutrition_intelligence
       - name: Check the MCP tool and owner authorization with synthetic requests
         working-directory: integrations/hydration
         run: |
@@ -48,17 +48,45 @@ jobs:
       - name: Test scoped water logging and replay in an isolated OpenNutrition database
         working-directory: upstream-water
         run: |
+          git apply --check ../integrations/hydration/opennutrition-v0.3.3.patch
           git apply ../integrations/hydration/opennutrition-v0.3.3.patch
           npm ci --no-audit --no-fund
           cp ../integrations/hydration/sites/combined-diary.test.ts tests/integration/cronicle-transport.test.ts
           npm run typecheck
-          npx vitest run tests/integration/cronicle-hydration.test.ts tests/integration/cronicle-nutrition.test.ts tests/integration/opengym-link.test.ts tests/unit/native-app.test.ts --maxWorkers=1
-      - name: Exercise the seven nutrition tools through D1, Python and the migrated diary
+          npx vitest run tests/integration/cronicle-{hydration,nutrition,enrichment,health-refresh}.test.ts tests/integration/diary.test.ts tests/integration/opengym-link.test.ts tests/unit/{native-app,cronicle-coverage,cronicle-added-sugars,calc}.test.ts --maxWorkers=1
+      - name: Exercise nutrition, enrichment and rollback through D1, Python and the migrated diary
         working-directory: upstream-water
         run: |
           CANDIDATE_SITES="$GITHUB_WORKSPACE/integrations/hydration/sites" \
             TEST_PYTHON="$RUNNER_TEMP/water-sdk/bin/python" NODE_PATH="$RUNNER_TEMP/water-emulator/node_modules" \
             npx vitest run tests/integration/cronicle-transport.test.ts --maxWorkers=1
+  nutrition-ios:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: DuarteSantos8/openNutrition
+          ref: 11bf5ffd7c344a3994f5ac42febbeaecec4bea31
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Compile the patched private-server iPhone shell with HealthKit
+        working-directory: upstream/mobile
+        run: |
+          git -C .. apply ../integrations/hydration/opennutrition-v0.3.3.patch
+          npm ci --no-audit --no-fund
+          npm run build:shell
+          npx cap sync ios
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build -quiet
   secret-history:
     runs-on: ubuntu-latest
     timeout-minutes: 10

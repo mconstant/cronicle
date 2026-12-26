@@ -12,9 +12,10 @@ import { POST } from '@/app/api/v1/integration/nutrition/[operation]/route';
 import { GET } from '@/app/api/v1/diary/[date]/route';
 import { apiTokens } from '@/db/schema';
 import { sha256 } from '@/server/session';
+import { NUTRIENT_CODES } from '@/lib/nutrients/registry';
 import { dayHealthValues } from '@/lib/client/appleHealth';
 
-it('sends all seven operations through MCP, Miniflare D1, Python and the pinned private diary', async () => {
+it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned private diary', async () => {
   const { Miniflare } = createRequire(import.meta.url)('miniflare');
   const exec = promisify(execFile);
   const py = process.env.TEST_PYTHON || 'python3';
@@ -30,14 +31,24 @@ it('sends all seven operations through MCP, Miniflare D1, Python and the pinned 
     'get_nutrition_status',
     'get_nutrition_day',
     'revise_entry',
-    'remove_entry'
+    'remove_entry',
+    'enrich_nutrition_entry',
+    'rollback_nutrition_enrichment',
+    'preview_nutrition_enrichment'
   ];
   await h.db.insert(apiTokens).values({
     userId: owner.id,
     name: 'synthetic',
     tokenHash: sha256('on_fixture'),
     hint: 'ture',
-    scopes: ['nutrition:log', 'nutrition:search', 'nutrition:day', 'nutrition:revise', 'nutrition:remove']
+    scopes: [
+      'nutrition:log',
+      'nutrition:search',
+      'nutrition:day',
+      'nutrition:revise',
+      'nutrition:remove',
+      'nutrition:enrich'
+    ]
   });
   const upstream = createServer(async (req, res) => {
     let raw = '';
@@ -80,7 +91,7 @@ it('sends all seven operations through MCP, Miniflare D1, Python and the pinned 
     });
     mf = site;
     const db = await site.getD1Database('DB');
-    for (const file of ['0000_water_queue', '0001_nutrition_jobs'])
+    for (const file of ['0000_water_queue', '0001_nutrition_jobs', '0002_repair_jobs'])
       await db.prepare(readFileSync(join(root, 'drizzle', file + '.sql'), 'utf8')).run();
     const addr = await site.ready;
     const rpc = async (name: string, args: Record<string, unknown>) => {
@@ -114,6 +125,16 @@ it('sends all seven operations through MCP, Miniflare D1, Python and the pinned 
       expect(receipt.state).toBe('read_back_verified');
       return receipt;
     };
+    const discovery = await site.dispatchFetch(new URL('/mcp', addr), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'oai-authenticated-user-id': 'owner' },
+      body: JSON.stringify({ id: 2, jsonrpc: '2.0', method: 'tools/list', params: {} })
+    });
+    const listed = (await discovery.json()).result.tools;
+    const mealSchema = listed.find((t: { name: string }) => t.name === 'log_meal').inputSchema;
+    expect(
+      mealSchema.properties.items.items.properties.snapshot.properties.nutrients.propertyNames.enum
+    ).toEqual(NUTRIENT_CODES);
     const date = '2000-01-07';
     const item = {
       snapshot: { name: 'Fixture serving', basis: 'serving', nutrients: { energy: 200 } },
@@ -127,6 +148,19 @@ it('sends all seven operations through MCP, Miniflare D1, Python and the pinned 
     expect(
       (await run('search_foods', { request_id: id(), query: 'nonexistent-fixture' }, true)).result.items
     ).toEqual([]);
+    const unmatched = await run(
+      'preview_nutrition_enrichment',
+      {
+        request_id: id(),
+        query: 'nonexistent-fixture',
+        food_id: id(),
+        name: 'nonexistent-fixture',
+        basis: 'g',
+        known_nutrients: {}
+      },
+      true
+    );
+    expect(unmatched.result.items).toEqual([]);
     await run('log_meal', {
       request_id: id(),
       record_id: id(),
@@ -139,13 +173,23 @@ it('sends all seven operations through MCP, Miniflare D1, Python and the pinned 
       record_id: id(),
       diary_date: date,
       meal_slot: 'drinks',
+      consumption_time: {
+        local_time: '13:15',
+        timezone: 'America/New_York',
+        approximate: true,
+        reported: 'about 1:15 PM'
+      },
       items: [
         {
           ...item,
           unit: 'ml',
-          amount: 100,
-          snapshot: { name: 'Fixture dairy drink', basis: 'ml', nutrients: { energy: 70, water: 87 } },
-          drink: { kind: 'mixed', consumed_ml: 100 }
+          amount: 250,
+          snapshot: {
+            name: 'Fixture dairy drink',
+            basis: 'ml',
+            nutrients: { energy: 70, water: 88, caffeine: 32 }
+          },
+          drink: { kind: 'mixed', consumed_ml: 250 }
         }
       ]
     };
@@ -158,20 +202,91 @@ it('sends all seven operations through MCP, Miniflare D1, Python and the pinned 
       (await run('get_nutrition_day', { request_id: id(), diary_date: date }, true)).result;
     const baseline = await day();
     expect(baseline.items).toHaveLength(2);
-    expect(baseline.water_ml).toBe(87);
-    expect(baseline.totals.totals.energy).toBe(170);
+    expect(baseline.water_ml).toBe(220);
+    expect(baseline.totals.totals.caffeine).toBe(80);
+    expect(baseline.items.find((x: { record_id: string }) => x.record_id === a.record_id)).toMatchObject({
+      caffeine_mg: 80,
+      basis: 'ml',
+      basis_factor: 2.5,
+      consumption_time: a.consumption_time
+    });
+    expect(baseline.totals.totals.energy).toBe(275);
     await run('revise_entry', {
       ...a,
       request_id: id(),
       expected_revision: 1,
-      items: [{ ...a.items[0], amount: 200, drink: { kind: 'mixed', consumed_ml: 200 } }]
+      items: [{ ...a.items[0], amount: 125, drink: { kind: 'mixed', consumed_ml: 125 } }]
     });
     const revised = await day();
     expect(revised.items).toHaveLength(2);
-    expect(revised.water_ml).toBe(174);
-    expect(revised.totals.totals.energy).toBe(240);
+    expect(revised.water_ml).toBe(110);
+    expect(revised.totals.totals.caffeine).toBe(40);
+    expect(revised.totals.totals.energy).toBe(187.5);
     const actual = await call(GET, 'GET', '/x', { cookie: owner.cookie, params: { date } });
-    expect(dayHealthValues(actual.json)).toEqual({ energy: 240, water: 174 });
+    expect(dayHealthValues(actual.json)).toEqual({ energy: 187.5, water: 110, caffeine: 40 });
+    const food = revised.items.find((x: { meal_slot: string }) => x.meal_slot === 'lunch');
+    const enrich = {
+      request_id: id(),
+      record_id: food.record_id,
+      expected_revision: 1,
+      diary_date: date,
+      changes: [
+        {
+          entry_id: food.entry_id,
+          nutrients: { caffeine: 20 },
+          field_evidence: {
+            caffeine: {
+              state: 'confirmed',
+              source: 'fixture label',
+              method: 'per serving',
+              confidence: 'high'
+            }
+          }
+        }
+      ]
+    };
+    await run('enrich_nutrition_entry', enrich);
+    const enriched = await day();
+    expect(enriched.items.map((x: { entry_id: string }) => x.entry_id)).toEqual(
+      revised.items.map((x: { entry_id: string }) => x.entry_id)
+    );
+    expect(enriched.totals.totals.caffeine).toBe(50);
+    expect(enriched.water_ml).toBe(110);
+    const comparison = join(root, 'comparison.json');
+    writeFileSync(
+      comparison,
+      JSON.stringify({
+        before_pages: [revised],
+        after_pages: [enriched],
+        writes: [enrich],
+        catalogue_by_query: [],
+        manual: [
+          {
+            entry_id: food.entry_id,
+            record_id: food.record_id,
+            name: food.name,
+            amount: food.amount,
+            unit: food.unit,
+            entry_basis: 'serving',
+            source_basis: 'serving',
+            source_units_per_entry_basis: 1,
+            basis_evidence: 'fixture serving',
+            source: 'fixture label',
+            method: 'per serving',
+            confidence: 'high',
+            nutrients: { caffeine: { amount: 20, state: 'confirmed' } }
+          }
+        ]
+      })
+    );
+    await exec(py, [join(dir, 'verify_repair_fixture.py'), comparison]);
+    await run('rollback_nutrition_enrichment', {
+      request_id: id(),
+      record_id: food.record_id,
+      expected_revision: 2,
+      target_request_id: enrich.request_id
+    });
+    expect((await day()).totals.totals.caffeine).toBe(40);
     await run('remove_entry', { request_id: id(), record_id: a.record_id, expected_revision: 2 });
     const final = await day();
     expect(final.items).toHaveLength(1);
@@ -182,4 +297,4 @@ it('sends all seven operations through MCP, Miniflare D1, Python and the pinned 
     await h.close();
     rmSync(root, { recursive: true, force: true });
   }
-}, 60000);
+}, 120000);

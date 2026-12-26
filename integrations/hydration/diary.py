@@ -85,8 +85,8 @@ async def record_water(client, origin, token, payload):
     return {"diary": "recorded", **payload, "entry_id": receipt["entry_id"], "healthkit": "unverified"}
 
 
-NUTRITION_READS = {"search_foods", "get_nutrition_day"}
-NUTRITION_WRITES = {"log_meal", "log_beverage", "revise_entry", "remove_entry"}
+NUTRITION_READS = {"preview_nutrition_enrichment", "search_foods", "get_nutrition_day"}
+NUTRITION_WRITES = {"log_meal", "log_beverage", "revise_entry", "remove_entry", "enrich_nutrition_entry", "rollback_nutrition_enrichment"}
 
 
 async def nutrition_exchange(client, config, job):
@@ -96,9 +96,16 @@ async def nutrition_exchange(client, config, job):
         raise ValueError("Unknown nutrition job")
     if args["request_id"] != job["request_id"]:
         raise ValueError("Mismatched request")
+    preview = op == "preview_nutrition_enrichment"
+    if op in NUTRITION_READS and phase != "queued":
+        raise ValueError("Invalid read phase")
+    diary_op = "search_foods" if preview else op
+    diary_args = args
+    if preview:
+        diary_args = {key: args[key] for key in ("request_id", "query", "source") if key in args}
     response = await client.post(
-        config.diary + "/api/v1/integration/nutrition/" + op,
-        json={"phase": phase, "args": args}, headers={"Authorization": "Bearer " + config.token},
+        config.diary + "/api/v1/integration/nutrition/" + diary_op,
+        json={"phase": phase, "args": diary_args}, headers={"Authorization": "Bearer " + config.token},
         follow_redirects=False,
     )
     if response.status_code == 409:
@@ -108,7 +115,7 @@ async def nutrition_exchange(client, config, job):
     response.raise_for_status()
     r = response.json()
     expected = "read_back_verified" if op in NUTRITION_READS or phase == "diary_recorded" else "diary_recorded"
-    if r.get("operation") != op or r.get("request_id") != args["request_id"] or r.get("state") != expected:
+    if r.get("operation") != diary_op or r.get("request_id") != args["request_id"] or r.get("state") != expected:
         raise ValueError("Unconfirmed receipt")
     if op in NUTRITION_READS:
         result = r["result"]
@@ -116,8 +123,31 @@ async def nutrition_exchange(client, config, job):
             raise ValueError("Invalid read result")
         if op == "get_nutrition_day" and result.get("diary_date") != args["diary_date"]:
             raise ValueError("Mismatched day")
+        if preview:
+            result = preview_fields(args, result["items"])
         return {"outcome": expected, "result": result}
     rev = args.get("expected_revision", 0) + 1
     if r.get("record_id") != args["record_id"] or type(r.get("revision")) is not int or r["revision"] != rev:
         raise ValueError("Mismatched record or revision")
     return {"outcome": expected, "revision": rev}
+
+
+def preview_fields(args, matches):
+    """Use the historical planner on an unsaved, single-basis draft. No diary write."""
+    from nutrition_repair_plan import plan_repairs
+
+    draft_id = args["request_id"]
+    entry = {
+        "record_id": draft_id, "entry_id": draft_id, "revision": 1,
+        "name": args["name"], "brand": args.get("brand"), "amount": 1, "unit": args["basis"],
+        "basis": args["basis"], "basis_factor": 1, "basis_nutrients": args["known_nutrients"],
+        "nutrients": args["known_nutrients"], "field_evidence": {}, "food_id": args.get("food_id"),
+        "recipe_id": args.get("recipe_id"), "captured_from": args.get("captured_from"),
+    }
+    proposed = plan_repairs({"items": [entry]}, lambda *_: matches, historical=False)
+    return {
+        "basis": args["basis"],
+        "items": [{"nutrients": change["nutrients"], "field_evidence": change["field_evidence"]}
+                  for record in proposed.records for change in record["changes"]],
+        "findings": [{k: v for k, v in finding.items() if k in {"reason", "field"}} for finding in proposed.findings],
+    }

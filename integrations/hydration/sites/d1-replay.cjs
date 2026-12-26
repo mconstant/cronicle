@@ -120,6 +120,7 @@ async function main() {
     assert.equal((await call('log_water', args)).state, 'queued');
     // Apply the additive migration while an original water operation is pending.
     await db.prepare(readFileSync(join(temp, 'drizzle/0001_nutrition_jobs.sql'), 'utf8')).run();
+    await db.prepare(readFileSync(join(temp, 'drizzle/0002_repair_jobs.sql'), 'utf8')).run();
     assert.equal((await db.prepare('SELECT state FROM water_jobs').first()).state, 'queued');
     await poll('lose-ack');
     assert.equal(writes.size, 1);

@@ -263,7 +263,8 @@ export async function bridgeFetch(request, env, clock = Date.now) {
     return reply({ site_scoped_owner_id: visitor });
   }
   const nutritionRoute = ['/worker/nutrition/claim', '/worker/nutrition/ack'].includes(path);
-  const serviceRoute = nutritionRoute || ['/worker/claim', '/worker/ack'].includes(path);
+  const repairRoute = path === '/worker/nutrition/repair';
+  const serviceRoute = repairRoute || nutritionRoute || ['/worker/claim', '/worker/ack'].includes(path);
   if (!serviceRoute && !['/mcp', '/', '/tool-check'].includes(path)) return reply({ error: 'Unknown route' }, 404);
   const ttl = Number(env.WATER_QUEUE_TTL_SECONDS);
   if (
@@ -277,7 +278,13 @@ export async function bridgeFetch(request, env, clock = Date.now) {
   )
     return reply({ error: 'Bridge disabled' }, 503);
   const visitor = request.headers.get('oai-authenticated-user-id');
-  if (serviceRoute) {
+  if (repairRoute) {
+    const token = env.NUTRITION_REPAIR_TOKEN;
+    if (visitor || request.headers.has('oai-authenticated-user-email') || !token ||
+        !env.NUTRITION_REPAIR_DATE || token === env.WATER_POLLER_TOKEN || token === env.NUTRITION_POLLER_TOKEN ||
+        request.headers.get('x-cronicle-owner') !== env.WATER_OWNER_ID || request.headers.get('x-cronicle-repair') !== token)
+      return reply({ error: 'Forbidden' }, 403);
+  } else if (serviceRoute) {
     if (
       visitor ||
       request.headers.has('oai-authenticated-user-email') ||
@@ -317,6 +324,7 @@ export async function bridgeFetch(request, env, clock = Date.now) {
     return reply({ error: 'Invalid JSON' }, 400);
   }
   try {
+    if (repairRoute) return await nutrition.repair(env, body, clock());
     if (nutritionRoute) return await nutrition.service(env, path, body, clock());
     if (serviceRoute) return await service(env, path, body, clock());
     if (!isObject(body) || body.jsonrpc !== '2.0' || !['string', 'number'].includes(typeof body.id)) {
