@@ -103,3 +103,20 @@ def check_cli_chat_release(context):
     assert context.created[6] == "--notes-file" and len(context.created) == 8
     assert "## Start in chat" in context.notes and f"Use Cronicle {context.actual}" in context.notes
     assert "Apple changes remain in beta." in context.notes
+
+
+@then("its tag publishes the tested image independently of mobile builds")
+def independent_nutrition_tag(context):
+    import yaml
+
+    workflows = ROOT / ".github/workflows"
+    container = yaml.safe_load((workflows / "container.yml").read_text())
+    quality = yaml.safe_load((workflows / "quality.yml").read_text())
+    tag = "refs/tags/v1.17.0"
+    for job in (container["jobs"]["watch"], quality["jobs"]["nutrition-ios"]):
+        assert job.get("if") == f"github.ref != '{tag}'"
+    release = container["jobs"]["release"]
+    assert release["env"]["CLI_CHAT_ONLY_TAG"] == "v1.17.0"
+    assert "needs.publish.result == 'success'" in release["if"]
+    assert f"github.ref == '{tag}' && needs.watch.result == 'skipped'" in release["if"]
+    assert tag in container["concurrency"]["group"]

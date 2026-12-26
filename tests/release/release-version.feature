@@ -18,3 +18,7 @@ Feature: A versioned container must identify itself before publication
     Given the release checkout reports its current CLI version
     When the CLI and chat publication step runs against a recording GitHub CLI
     Then the release contains the pinned chat bootstrap and no Apple assets
+
+  Scenario: The nutrition server release can publish while mobile QA is pending
+    Given the release checkout reports its current CLI version
+    Then its tag publishes the tested image independently of mobile builds
