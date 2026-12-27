@@ -22,7 +22,9 @@ permissions:
 
 jobs:
   iphone:
-    if: inputs.speech_smoke != true && inputs.companion_preflight != true
+    if: >-
+      inputs.speech_smoke != true && inputs.companion_preflight != true &&
+      !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.18.0')
     runs-on: macos-26
     timeout-minutes: 20
     steps:

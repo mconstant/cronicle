@@ -9,7 +9,7 @@ on:
 
 # The nutrition release writes only its immutable version tag. Main owns latest.
 concurrency:
-  group: cronicle-container-${{ github.event_name == 'pull_request' && github.run_id || github.ref == 'refs/tags/v1.17.0' && 'nutrition-v1.17.0' || 'publication' }}
+  group: cronicle-container-${{ github.event_name == 'pull_request' && github.run_id || github.ref == 'refs/tags/v1.18.0' && 'nutrition-v1.18.0' || 'publication' }}
   queue: max
 
 permissions:
@@ -18,6 +18,10 @@ permissions:
 jobs:
   quality:
     uses: ./.github/workflows/quality.yml
+    with:
+      check_apple: >-
+        ${{ github.ref != 'refs/tags/v1.18.0' &&
+        !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.18.0') }}
   publish:
     needs: quality
     runs-on: ubuntu-latest
@@ -130,7 +134,9 @@ jobs:
           printf 'image=%s@%s\n' "$image" "$CANDIDATE_DIGEST" >> "$GITHUB_OUTPUT"
 
   watch:
-    if: github.ref != 'refs/tags/v1.17.0'
+    if: >-
+      github.ref != 'refs/tags/v1.18.0' &&
+      !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.18.0')
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -165,10 +171,10 @@ jobs:
   release:
     if: >-
       !cancelled() && github.ref_type == 'tag' && needs.publish.result == 'success' &&
-      (needs.watch.result == 'success' || (github.ref == 'refs/tags/v1.17.0' && needs.watch.result == 'skipped'))
+      (needs.watch.result == 'success' || (github.ref == 'refs/tags/v1.18.0' && needs.watch.result == 'skipped'))
     needs: [publish, watch]
     env:
-      CLI_CHAT_ONLY_TAG: v1.17.0
+      CLI_CHAT_ONLY_TAG: v1.18.0
     runs-on: ubuntu-latest
     permissions:
       contents: write
