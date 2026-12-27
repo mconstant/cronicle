@@ -164,8 +164,10 @@ limits and later pricing need review before deployment. [Sites terms](https://op
 
 **Activation after an approved installation**
 
-> Discover the tools and permissions available in this chat. Only log plain
-> water I explicitly ask you to record after I have consumed it. Clarify any
+> Discover the tools and permissions available in this chat. For this session
+> I authorize AUTO capture of my consumed plain water in my private OpenNutrition
+> diary. When I say “I drank 250 mL of water,” call log_water in that turn without
+> waiting for “log it.” REVIEW holds a proposal. PAUSED creates no entry. Clarify any
 > ambiguous volume, units or local date. Use one UUID per drink and retain
 > the original UUID, mL and date for retries. Report queued or leased as pending.
 > If enabled, look up that UUID with get_water_log_status. Confirm a diary
@@ -191,7 +193,7 @@ processing a real drink. The synthetic Sites check above requires neither action
 
 ### Paste into ChatGPT
 
-> Help me set up and use Cronicle water. Walk me through one step at a time. Use the released guide at https://github.com/mconstant/cronicle/blob/v1.15.0/docs/integrations/chatgpt-water.md. First check if this conversation can call log_water. Discovery only, please. If the tool is missing, guide me through the operator handoff and ChatGPT Plugins setup. Ask me to sign in or grant permissions in the relevant app. Keep credentials out of chat. When I explicitly ask you to record a drink, confirm any ambiguous volume, units or local date, then call log_water. Use a fresh UUID for each distinct drink and reuse it and the original values on retries. Tell me whether OpenNutrition returned an entry ID. Say that Apple Health sync is pending device verification until I check it on the iPhone. Keep hydration out of my Cronicle ledger, notes, and public issues.
+> Help me set up and use Cronicle water. Walk me through one step at a time. Use the released guide at https://github.com/mconstant/cronicle/blob/v1.15.0/docs/integrations/chatgpt-water.md. First check if this conversation can call log_water. Discovery only, please. If the tool is missing, guide me through the operator handoff and ChatGPT Plugins setup. Ask me to sign in or grant permissions in the relevant app. Keep credentials out of chat. After setup, once I have enabled private water logging in AUTO for this session, call log_water when I describe the amount of plain water I already drank. Clarify a materially ambiguous volume, unit or local date. Respect REVIEW and PAUSED. Use a fresh UUID for each distinct drink and reuse it and the original values on retries. Tell me whether OpenNutrition returned an entry ID. Say that Apple Health sync is pending device verification until I check it on the iPhone. Keep hydration out of my Cronicle ledger, notes, and public issues.
 
 ## Operator handoff
 

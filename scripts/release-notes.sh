@@ -25,7 +25,7 @@ Check the account and chat surface first. The owner verified the synthetic Sites
 
 ## Conversational nutrition
 
-Cronicle checks each component for label, recipe and catalogue nutrients before logging. It preserves supported vitamins, minerals and other nutrients on the first save and reports unresolved fields. For older connector entries, add newly evidenced fields in place or review a dry run for one local date. [Repair an entry or day]($source_url/docs/integrations/private-nutrition-repair.md). The private Site requires separate nutrition grants. The updated iPhone bridge can refresh affected historical dates on its next authorized sync. The [nutrition runbook]($source_url/docs/integrations/chatgpt-nutrition.md) covers scopes, synthetic checks and private draft reconciliation.
+With private diary AUTO capture authorized, describing what you ate or how much water you drank starts the OpenNutrition write in the same turn. Cronicle checks each component for label, recipe and catalogue nutrients before logging. It preserves supported vitamins, minerals and other nutrients on the first save and reports unresolved fields. For older connector entries, add newly evidenced fields in place or review a dry run for one local date. [Repair an entry or day]($source_url/docs/integrations/private-nutrition-repair.md). The private Site requires separate nutrition grants. The updated iPhone bridge can refresh affected historical dates on its next authorized sync. The [nutrition runbook]($source_url/docs/integrations/chatgpt-nutrition.md) covers scopes, synthetic checks and private draft reconciliation.
 
 ## Automatic Basic Memory saves
 
@@ -130,7 +130,7 @@ Use the Docker image $image.
 AUTO is the default in active authorized sessions, including Ambient Mode.
 REVIEW stages proposals. PAUSED stops capture. Restore the stored preference,
 verify active scope, and invoke the skill's executable capture adapter for
-each clear completed turn. Use stable IDs and revisions. On failed grants
+each clear completed work ledger turn. Use stable IDs and revisions. On failed grants
 or writes report the affected destination. Keep Developer Mode separate.
 With Basic Memory connected, journal ledger plus support notes, verify every
 changed field at each destination, and read the journal closure back.
@@ -142,7 +142,14 @@ enforcement. Verify the template and outstanding runs. A legacy worker can
 still act after a journal pause.
 For the full write protocol load $source_url/skills/cronicle-chat/SKILL.md#writing.
 
-For hydration, discover tools and permissions in this chat first.
+At startup discover the actual OpenNutrition tools, session diary scope and capture preference.
+In authorized AUTO, a clear completed report of what I ate or how much water I drank
+triggers the actual write in the same turn without waiting for “log it.” Group the meal
+in one log_meal, use log_beverage for a standalone nutrition drink or log_water under
+water-only access. Count each drink once. Verify quietly in Ambient or Silent mode.
+REVIEW holds proposals for approval. PAUSED neither stages nor writes. On uncertain
+delivery check the original receipt and reconcile the day before any authorized retry
+with the same UUID and payload. Surface a missing tool, grant or receipt.
 The Sites tool check_connection is synthetic only. Keep drinks out of shared
 notes. A diary receipt confirms a diary write. Apple Health needs device verification.
 For meals, beverages, photographs or a full day, load the conversational nutrition
