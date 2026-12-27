@@ -303,7 +303,8 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
       items: [{
         ...item, amount: 50, unit: 'g',
         snapshot: {
-          name: referenceName, basis: 'g', nutrients: { energy: 200, protein: 8, carbohydrate: 35, fat: 3 }
+          name: referenceName, basis: 'g', allow_usda_reference: true,
+          nutrients: { energy: 200, protein: 8, carbohydrate: 35, fat: 3 }
         }
       }]
     };
