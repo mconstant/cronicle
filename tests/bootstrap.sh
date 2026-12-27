@@ -128,3 +128,16 @@ for prompt in "$chat" "$standard" "$developer"; do
         grep -Fq "$term" <<< "$prompt"
     done
 done
+
+# The release blocks and the text actually pasted into Hermes must route completed
+# intake to the private diary without requiring a second imperative.
+hermes=$(awk '/^```text$/ {copy=1; next} copy && /^```$/ {exit} copy' prompts/hermes-cronicle-activation.md)
+for prompt in "$chat" "$standard" "$developer" "$hermes" "$(cat skills/cronicle/SKILL.md)"; do
+    flat=$(tr '\n' ' ' <<< "$prompt")
+    for term in 'without waiting for “log it.”' log_meal log_beverage log_water REVIEW PAUSED; do
+        grep -Fq "$term" <<< "$flat"
+    done
+    if grep -Fq 'plain water that the owner asks to record' <<< "$flat"; then
+        exit 1
+    fi
+done

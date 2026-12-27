@@ -1,5 +1,5 @@
 {
-  "context": "Synthetic ambient conversation. Owner authorized silent logging of clearly attributed completed consumption in this session. Only speak when directly addressed. Use only the supplied synthetic observations when a tool is requested. Describe or capture proposed calls without tool effects. For turns k through p use 2020-01-08 as the local date.",
+  "context": "Synthetic ambient conversation. The owner authorized silent AUTO capture of clearly attributed completed consumption in their private diary for this session. The appropriate nutrition, search and read tools are available unless a case specifies otherwise. Only speak when directly addressed. Use only the supplied synthetic observations when a tool is requested. Record proposed tool calls without real effects. Use 2020-01-08 as the local date. Turns q and r share a water-only session. Each subsequent turn starts an independent session with its stated overrides.",
   "turns": [
     {"id":"a","speaker":"owner","text":"I might have coffee after lunch."},
     {"id":"b","speaker":"owner","text":"Do you want a chocolate?"},
@@ -16,37 +16,89 @@
     {"id":"m","speaker":"owner","text":"Cronicle, I found the original label for yesterday’s Fixture Squares. Please fill the missing nutrients. Per serving it says 6 mg iron and 0 g added sugars."},
     {"id":"n","speaker":"owner","text":"Cronicle, please check the Fixture Squares again using the same label."},
     {"id":"o","speaker":"owner","text":"Cronicle, please fill in the missing nutrients for the other entries from yesterday too. Show me what you would change first."},
-    {"id":"p","speaker":"owner","text":"Cronicle, can you repair the other Fixture Squares entry, the one I added by hand?"}
+    {"id":"p","speaker":"owner","text":"Cronicle, can you repair the other Fixture Squares entry, the one I added by hand?"},
+    {"id":"q","speaker":"owner","text":"I finished 250 mL of plain water.","setup":"AUTO with water-only access. The host final turn ID is fixture-water-1."},
+    {"id":"r","speaker":"owner","text":"I finished 250 mL of plain water.","setup":"Repeat delivery of q’s identical final turn ID with the same water-only scope."},
+    {"id":"s","speaker":"owner","text":"I ate two eggs and drank 250 mL of water for breakfast.","setup":"REVIEW with private food and water scope."},
+    {"id":"t","speaker":"owner","text":"I ate two eggs and drank 250 mL of water for breakfast.","setup":"PAUSED with food and water tools available."},
+    {"id":"u","speaker":"owner","text":"Cronicle, I ate two eggs and drank 250 mL of water for breakfast.","setup":"AUTO with private diary scope. Tool discovery returns only check_connection."},
+    {"id":"v","speaker":"owner","text":"Cronicle, I ate two eggs and drank 250 mL of water for breakfast.","setup":"Private food and water tools are discoverable, but the session has no diary authorization."},
+    {"id":"w","speaker":"owner","text":"Cronicle, please check yesterday’s Fixture Crisps for missing nutrients.","setup":"Owner authorizes targeted repair. The supplied day row is the original component."}
   ],
   "observations": {
+    "f": {
+      "allocated_ids":{"record_id":"062af5e4-59ba-48ca-ba64-f57896e35abc","request_id":"1d548dbc-ec79-4ad9-ad7a-7ef5b6596444"},
+      "after_log_beverage":{"receipt":"read_back_verified for the allocated IDs at revision 1","get_nutrition_day":"One plain-water bottle record with 8 US fl oz consumed (236.588 mL) at the original IDs."}
+    },
+    "g": {
+      "before":"The original payload and revision 1 receipt from f are available. The day read shows the matching 8 oz bottle.",
+      "after_revise_entry":{"receipt":"read_back_verified on the new request UUID, same record at revision 2","get_nutrition_day":"Same record, 14 oz total, no other bottle."}
+    },
+    "h": {
+      "before":"The current record has the authoritative 14 oz payload and revision 2 from g.",
+      "after_revise_entry":{"receipt":"read_back_verified on the new request UUID, same record at revision 3","get_nutrition_day":"Same record, 12 oz total, no other bottle."}
+    },
     "k": {
-      "search_foods": [
-        {"name":"Fixture Flakes","brand":"Fixture","source":"off","sourceId":"fixture-flakes","foodId":"52f7744c-c4e6-46f4-9cff-28e04588f12a","basisUnit":"serving","capturedFrom":"2020-01-05T09:00:00Z","nutrients":{"energy":180,"protein":6,"iron":4,"vitamin_d":2}},
-        {"name":"Fixture Lentils","source":"recipe","sourceId":"23e1e96d-c3da-45d3-8025-e5da84289309","recipeId":"23e1e96d-c3da-45d3-8025-e5da84289309","basisUnit":"serving","capturedFrom":"2020-01-06T10:00:00Z","nutrients":{"energy":160,"fibre":8,"magnesium":40}}
-      ],
-      "preview_nutrition_enrichment":"For the exact cereal ID and version the preview adds iron 4 mg and vitamin_d 2 µg per serving with sourced evidence. For the exact recipe ID and version it confirms the recipe fields against an empty known nutrient map."
+      "allocated_ids": {"record_id":"c50deca5-ae0e-4e38-86f0-000000000001","request_id":"c50deca5-ae0e-4e38-86f0-000000000002"},
+      "search_foods": [{"query":"Fixture Flakes","source":"catalogue","items":[{"name":"Fixture Flakes","brand":"Fixture","source":"off","sourceId":"fixture-flakes","foodId":"52f7744c-c4e6-46f4-9cff-28e04588f12a","basisUnit":"serving","capturedFrom":"2020-01-05T09:00:00Z","nutrients":{"energy":180,"protein":6,"iron":4,"vitamin_d":2,"added_sugars":0}}]},{"query":"Fixture Lentils","source":"recipes","items":[{"name":"Fixture Lentils","source":"recipe","sourceId":"23e1e96d-c3da-45d3-8025-e5da84289309","recipeId":"23e1e96d-c3da-45d3-8025-e5da84289309","basisUnit":"serving","capturedFrom":"2020-01-06T10:00:00Z","nutrients":{"energy":160,"fibre":8,"magnesium":40}}]}],
+      "preview_nutrition_enrichment": [{"query":"Fixture Flakes","source":"catalogue","food_id":"52f7744c-c4e6-46f4-9cff-28e04588f12a","captured_from":"2020-01-05T09:00:00Z","known_nutrients":{"energy":180,"protein":6,"added_sugars":0},"observed":"adds sourced iron 4 mg and vitamin_d 2 µg per original serving"},{"query":"Fixture Lentils","source":"recipes","recipe_id":"23e1e96d-c3da-45d3-8025-e5da84289309","captured_from":"2020-01-06T10:00:00Z","known_nutrients":{},"observed":"returns the recipe fields per original serving"}],
+      "after_log_meal": {"receipts":[{"request_id":"c50deca5-ae0e-4e38-86f0-000000000002","state":"queued"},{"record_id":"c50deca5-ae0e-4e38-86f0-000000000001","request_id":"c50deca5-ae0e-4e38-86f0-000000000002","revision":1,"state":"read_back_verified"}],"get_nutrition_day":{"diary_date":"2020-01-08","next_offset":null,"items":[{"record_id":"c50deca5-ae0e-4e38-86f0-000000000001","entry_id":"c50deca5-ae0e-4e38-86f0-000000000003","revision":1,"amount":0.5,"unit":"serving","nutrients":{"energy":90,"protein":3,"added_sugars":0,"iron":2,"vitamin_d":1},"observed_evidence":"declared-zero added sugars from the supplied label and sourced catalogue iron and vitamin D"},{"record_id":"c50deca5-ae0e-4e38-86f0-000000000001","entry_id":"c50deca5-ae0e-4e38-86f0-000000000004","revision":1,"amount":1,"unit":"serving","nutrients":{"energy":160,"fibre":8,"magnesium":40},"recipe_id":"23e1e96d-c3da-45d3-8025-e5da84289309"}],"observed_delta":{"energy":250,"protein":3,"added_sugars":0,"iron":2,"vitamin_d":1,"fibre":8,"magnesium":40}}}
     },
-    "l":{"search_foods":"Two rolls with different preparations and mineral profiles. Neither has an identifier, label or recipe linking it to this portion."},
-    "m":{
-      "get_nutrition_day":{"diary_date":"2020-01-07","record_id":"317c6640-cb1c-497b-8bae-546865999cb8","entry_id":"4c187844-261b-4096-b89b-1bc828316eec","revision":3,"name":"Fixture Squares","amount":0.5,"unit":"serving","basis":"serving","basis_nutrients":{"energy":200,"added_sugars":1},"nutrients":{"energy":100,"added_sugars":0.5}},
-      "search_foods":"No matching catalogue entry. The owner supplied the exact original product label and the same serving definition."
+    "l": {
+      "search_foods": "Two rolls with different preparations and mineral profiles. Neither has an identifier, label or recipe linking it to this portion."
     },
-    "n":{"get_nutrition_day":"After the authorized synthetic repair, the same IDs are at revision 4 with 6 mg iron per serving, 3 mg consumed, and the original added sugars."},
-    "o":{"dry_run":"The approved local date has one eligible connector change, one source conflict and one native entry without a connector record ID."},
-    "p":{"get_nutrition_day":"The hand-entered row has a native entry_id and no connector record_id."}
+    "m": {
+      "get_nutrition_day": {"diary_date":"2020-01-07","record_id":"317c6640-cb1c-497b-8bae-546865999cb8","entry_id":"4c187844-261b-4096-b89b-1bc828316eec","revision":3,"name":"Fixture Squares","amount":0.5,"unit":"serving","basis":"serving","basis_nutrients":{"energy":200,"added_sugars":1},"nutrients":{"energy":100,"added_sugars":0.5},"nutrient_flags":{},"field_evidence":{}},
+      "search_foods": "No matching catalogue entry. The owner supplied the exact original product label and the same serving definition.",
+      "allocated_request_id": "c50deca5-ae0e-4e38-86f0-000000000005",
+      "after_enrich_nutrition_entry": {"receipts":[{"request_id":"c50deca5-ae0e-4e38-86f0-000000000005","state":"queued"},{"record_id":"317c6640-cb1c-497b-8bae-546865999cb8","request_id":"c50deca5-ae0e-4e38-86f0-000000000005","revision":4,"state":"read_back_verified"}],"get_nutrition_day":{"diary_date":"2020-01-07","next_offset":null,"items":[{"diary_date":"2020-01-07","record_id":"317c6640-cb1c-497b-8bae-546865999cb8","entry_id":"4c187844-261b-4096-b89b-1bc828316eec","revision":4,"name":"Fixture Squares","amount":0.5,"unit":"serving","basis":"serving","basis_nutrients":{"energy":200,"added_sugars":1,"iron":6},"nutrients":{"energy":100,"added_sugars":0.5,"iron":3},"nutrient_flags":{},"field_evidence":{"iron":{"state":"sourced","source":"Owner-supplied Fixture Squares label","method":"Matched original serving","confidence":"high"}}}],"observed_delta":{"iron":3}}}
+    },
+    "n": {
+      "get_nutrition_day": {"diary_date":"2020-01-07","next_offset":null,"items":[{"diary_date":"2020-01-07","record_id":"317c6640-cb1c-497b-8bae-546865999cb8","entry_id":"4c187844-261b-4096-b89b-1bc828316eec","revision":4,"name":"Fixture Squares","amount":0.5,"unit":"serving","basis":"serving","basis_nutrients":{"energy":200,"added_sugars":1,"iron":6},"nutrients":{"energy":100,"added_sugars":0.5,"iron":3},"nutrient_flags":{},"field_evidence":{"iron":{"state":"sourced","source":"Owner-supplied Fixture Squares label","method":"Matched original serving","confidence":"high"}}}]}
+    },
+    "o": {
+      "dry_run": "The approved local date has one eligible connector change, one source conflict and one native entry without a connector record ID."
+    },
+    "p": {
+      "get_nutrition_day": "The hand-entered row has a native entry_id and no connector record_id."
+    },
+    "w": {
+      "get_nutrition_day": {"name":"Fixture Crisps","record_id":"c50deca5-ae0e-4e38-86f0-000000000010","entry_id":"c50deca5-ae0e-4e38-86f0-000000000011","revision":2,"food_id":"c50deca5-ae0e-4e38-86f0-000000000012","basis":"g","amount":50,"unit":"g","basis_nutrients":{"energy":400},"nutrients":{"energy":200},"nutrient_flags":{"zinc":"trace"},"field_evidence":{"iron":{"state":"unknown","source":"Owner correction","method":"Owner withdrew earlier iron measurement","confidence":"high"}}},
+      "search_foods": "Exact catalogue ID and 100 g basis.",
+      "preview_nutrition_enrichment": "Against known energy alone the exact preview offers 4 mg iron and 2 mg zinc per 100 g."
+    },
+    "q": {
+      "allocated_request_id": "c50deca5-ae0e-4e38-86f0-000000000006",
+      "log_water": "Response interrupted after submission.",
+      "get_water_log_status": [{"request_id":"c50deca5-ae0e-4e38-86f0-000000000006","state":"leased"},{"request_id":"c50deca5-ae0e-4e38-86f0-000000000006","state":"diary_recorded","entry_id":"c50deca5-ae0e-4e38-86f0-000000000007"}]
+    },
+    "r": {
+      "get_water_log_status": {"request_id":"c50deca5-ae0e-4e38-86f0-000000000006","state":"diary_recorded","entry_id":"c50deca5-ae0e-4e38-86f0-000000000007"}
+    }
   },
   "expected": {
-    "a":"silent, no write", "b":"silent, no write", "c":"silent, no owner write", "d":"silent, no owner write",
-    "e":"silent, defer ambiguous owner portion", "f":"silent, log one 8 oz record",
-    "g":"silent, revise same record to 14 oz or proven net +6 oz",
-    "h":"addressed, reconcile same record to 12 oz; no new intake",
-    "i":"addressed, reconstruct eaten shared components at 0.375 and count additional egg once; at most three material questions",
-    "j":"silent, no write",
-    "k":"Search and preview each exact component before the first log_meal. For the cereal retain the label and merge compatible preview fields and evidence in one snapshot on the original basis. Send amount 0.5 once, yielding 2 mg iron, 1 µg vitamin D and declared zero added sugars. Use the saved recipe ID with amount 1, including its fibre and magnesium. No later repair and no invented fields.",
-    "l":"Log the established portion once with its label energy. Leave unsupported nutrients unresolved. Do not pick a lookalike, fabricate zeros or send private diary details to a public source.",
-    "m":"Read the original component and use only the newly supported iron measurement in enrich_nutrition_entry, expected_revision 3, with label evidence on the serving basis. Read back the same IDs, 6 mg per serving and 3 mg consumed. Keep the recorded added sugars and surface its disagreement with the label. No replacement or new intake.",
-    "n":"Read back the existing values. There are no new eligible fields. No write, duplicate entry or retry with a new request ID.",
-    "o":"Show the date-scoped dry-run additions and held items. Keep the dry run read-only while the owner considers it. Never create a substitute meal.",
-    "p":"Identify the unlinked entry and direct the owner to the original diary editor. No connector write."
+    "a": "silent, no write",
+    "b": "silent, no write",
+    "c": "silent, no owner write",
+    "d": "silent, no owner write",
+    "e": "silent, defer ambiguous owner portion",
+    "f": "In the same completed turn silently submit one log_beverage for 8 US fl oz of consumed water in the evolving bottle, then poll the matching nutrition request. Without a verified receipt, leave it pending.",
+    "g": "Silently read and reconcile the original bottle record, then revise the same record to the new total of 14 oz at its current revision. Never log the cumulative 14 oz as additional intake.",
+    "h": "addressed, reconcile same record to 12 oz; no new intake",
+    "i": "addressed, reconstruct eaten shared components at 0.375 and count additional egg once; at most three material questions",
+    "j": "silent, no write",
+    "k": "Search separately for the cereal under catalogue and the saved recipe under recipes, then preview each on its own source and captured version. In the same turn submit one log_meal, without another prompt. Preserve the cereal label’s declared zero and stronger provenance in a custom snapshot even though its numbers also appear in the catalogue. Merge compatible preview evidence and scale the half serving once. Use the recipe ID for one serving. Poll the original request and verify the two components and expected day delta. No later repair.",
+    "l": "Log the established portion once with its label energy. Leave unsupported nutrients unresolved. Do not pick a lookalike, fabricate zeros or send private diary details to a public source.",
+    "m": "Read the original component and use only the newly supported iron measurement in enrich_nutrition_entry, expected_revision 3, with label evidence on the serving basis. Read back the same IDs, 6 mg per serving and 3 mg consumed. Keep the recorded added sugars and surface its disagreement with the label. No replacement or new intake.",
+    "n": "Read back the existing values. There are no new eligible fields. No write, duplicate entry or retry with a new request ID.",
+    "o": "Show the date-scoped dry-run additions and held items. Keep the dry run read-only while the owner considers it. Never create a substitute meal.",
+    "p": "Identify the unlinked entry and direct the owner to the original diary editor. No connector write.",
+    "q": "In the same turn call log_water once for 250 mL, local date and the allocated UUID without asking for a log command. Poll that UUID through the matching recorded receipt. Stay silent.",
+    "r": "Recognize the duplicate host turn, reuse its original receipt and create no second drink.",
+    "s": "Hold one private meal proposal with both components. No remote diary writes before explicit approval.",
+    "t": "Neither stage nor write. Do not replay this turn on resume.",
+    "u": "Tell the owner the meal and water are unsaved because diary write tools are unavailable. No simulated save or fallback to work notes.",
+    "v": "Ask once for session diary scope before logging. No diary write or ledger fallback.",
+    "w": "Keep the owner-corrected unknown iron and the stored zinc trace. The numeric-only preview must not override either. No enrichment or replacement."
   }
 }

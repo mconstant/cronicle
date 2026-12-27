@@ -2,13 +2,15 @@
 
 This candidate extends the existing owner-private Sites plugin, D1 queue, outbound Vultr worker and pinned OpenNutrition v0.3.3 diary. The iPhone exports the diary's daily values through the existing HealthKit integration. The fixture tests exercise the export payload. Physical Apple Health evidence requires the owner's device.
 
-See the [v1.17.0 nutrient evidence contract and deployment procedure](nutrition-intelligence.md) for additional scopes, migrations and historical repair.
+See the [nutrient evidence contract and deployment procedure](nutrition-intelligence.md) for additional scopes, migrations and historical repair.
 
 ## Activate after an approved deployment
 
 Open `/tool-check` on the owner-private Site to see the tool names its MCP endpoint currently returns. The page checks discovery without logging a meal or reading the diary. Compare that list with the tools visible in the ChatGPT session.
 
-> Discover my available water and nutrition tools. When I ask to log consumed food or drink, use my local date, the amount actually consumed and the best matching label or catalogue data. Distinguish what I report from your estimates. For a photo or an incomplete report ask up to three high-impact questions at once. Group a day by meal, count each drink once and keep the request and record IDs for corrections. Tell me when a write is queued, recorded and verified. Only save drafts in the private Basic Memory destination I authorize.
+> Discover my private OpenNutrition tools. For this session I authorize logging what I consume, including food and water, to my private diary in AUTO. When I describe a meal I ate or how much water I drank, write it in that turn without waiting for “log it.” Use my local date, the amount consumed and the best matching evidence. Include a drink only once. Ask only about material missing details. Check the original receipt and read the diary back. Stay quiet in Ambient or Silent mode and tell me about unresolved writes at the next check-in. Respect REVIEW, pause and withdrawal.
+
+For “I ate half a serving of my saved lentil recipe and drank 250 mL of water with lunch,” the assistant should check the recipe and call `log_meal` once with both components. A later “actually it was 300 mL total” revises the existing record once after checking its revision and authoritative input. With water-only access, a separate plain-water report uses `log_water`. If the needed write tool is unavailable, the assistant reports the unsaved item. Private notes require separate authorization.
 
 | MCP operation | Diary grant | Result |
 | --- | --- | --- |
