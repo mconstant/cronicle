@@ -112,11 +112,21 @@ def independent_nutrition_tag(context):
     workflows = ROOT / ".github/workflows"
     container = yaml.safe_load((workflows / "container.yml").read_text())
     quality = yaml.safe_load((workflows / "quality.yml").read_text())
-    tag = "refs/tags/v1.17.0"
-    for job in (container["jobs"]["watch"], quality["jobs"]["nutrition-ios"]):
-        assert job.get("if") == f"github.ref != '{tag}'"
+    phone = yaml.safe_load((workflows / "phone.yml").read_text())
+    tag = f"refs/tags/{context.actual}"
+    branch = f"release/cli-chat-{context.actual}"
+    apple_gate = container["jobs"]["quality"]["with"]["check_apple"]
+    watch_gate = container["jobs"]["watch"]["if"]
+    phone_gate = phone["jobs"]["iphone"]["if"]
+    for gate in (apple_gate, watch_gate):
+        assert f"github.ref != '{tag}'" in gate
+    for gate in (apple_gate, watch_gate, phone_gate):
+        assert f"github.head_ref == '{branch}'" in gate
+        assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
+    assert quality[True]["workflow_call"]["inputs"]["check_apple"]["default"] is True
+    assert quality["jobs"]["nutrition-ios"]["if"] == "inputs.check_apple"
     release = container["jobs"]["release"]
-    assert release["env"]["CLI_CHAT_ONLY_TAG"] == "v1.17.0"
+    assert release["env"]["CLI_CHAT_ONLY_TAG"] == context.actual
     assert "needs.publish.result == 'success'" in release["if"]
     assert f"github.ref == '{tag}' && needs.watch.result == 'skipped'" in release["if"]
     assert tag in container["concurrency"]["group"]
