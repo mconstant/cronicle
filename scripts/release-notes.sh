@@ -19,6 +19,10 @@ if [[ "$version" != "$actual" ]]; then
 fi
 
 cat <<NOTES
+## Caffeine accounting
+
+The private connector can return [caffeine references and evidence limits]($source_url/docs/integrations/chatgpt-nutrition.md#caffeine-on-the-first-pass) for specific drinks, chocolates and tea mints. Daily coverage separates potential sources from unrelated missing fields. The chat skills distinguish confirmed, other sourced, estimated and unresolved amounts. The synthetic connector test checks 12 products across multiple diary pages. Upgrade the private services separately. This CLI and chat release does not modify existing diary rows or ship an Apple build.
+
 ## Log water from ChatGPT
 
 Check the account and chat surface first. The owner verified the synthetic Sites check in web text. The hosted queue delivered one synthetic request to a Vultr fixture diary, and lost-ack replay passed locally. Live deployment requires separate approval. The v1.15.0 remote MCP adapter supports water-only writes after separate setup and consent. A matching diary receipt verifies the diary. Check the OpenNutrition daily total on the iPhone for Apple Health evidence. [Setup and activation prompt]($source_url/docs/integrations/chatgpt-water.md)

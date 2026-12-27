@@ -1951,10 +1951,10 @@ index c929c51..f050b16 100644
      .from(foodBarcodes)
 diff --git a/src/modules/integration/nutrition-coverage.ts b/src/modules/integration/nutrition-coverage.ts
 new file mode 100644
-index 0000000..19e6d9f
+index 0000000..e59a179
 --- /dev/null
 +++ b/src/modules/integration/nutrition-coverage.ts
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,150 @@
 +// Include every registry code, even when none of the day's entries has a value.
 +import { NUTRIENTS, type NutrientCode, type NutrientFlags, type NutrientMap } from '@/lib/nutrients/registry'
 +
@@ -1969,6 +1969,7 @@ index 0000000..19e6d9f
 +  high?: number
 +}
 +interface Contribution {
++  name?: string
 +  nutrients: NutrientMap
 +  nutrientFlags: NutrientFlags
 +  amount?: number
@@ -1985,9 +1986,9 @@ index 0000000..19e6d9f
 +}
 +
 +const caffeineSources =
-+  /\b(coffee|cold[ -]brew|espresso|americano|cappuccino|latte|tea|matcha|cola|cocoa|chocolate|cacao|energy drink|pre[ -]?workout|guarana|guaraná|mocha|caffeinated|caffeine)\b/i
++  /\b(coffee|cold[ -]brew|espresso|americano|cappuccino|latte|tea|chai|matcha|cola|cocoa|chocolates?|cacao|energy drinks?|red bull|monster energy|pre[ -]?workout|guarana|guaraná|mocha|caffeinated|caffeine)\b/i
 +
-+export function unresolvedCaffeine(entry: Contribution & { name: string }) {
++export function unresolvedCaffeine(entry: Contribution) {
 +  if (entry.nutrients.caffeine !== undefined) return entry.nutrientFlags.caffeine === 'partial'
 +  const drink = entry.snapshot?.cronicle?.drink
 +  if (drink?.containsCaffeine === false || drink?.method === 'plain_water') return false
@@ -1995,7 +1996,7 @@ index 0000000..19e6d9f
 +  return Boolean(
 +    entry.snapshot?.fieldEvidence?.caffeine?.state === 'unknown' ||
 +      entry.snapshot?.cronicle?.drink?.containsCaffeine ||
-+      caffeineSources.test(entry.name),
++      caffeineSources.test(entry.name ?? ''),
 +  )
 +}
 +
@@ -2075,7 +2076,7 @@ index 0000000..19e6d9f
 +        low += lower
 +        high += upper
 +      }
-+      for (const entry of entries) add(entry, false)
++      for (const entry of entries) add(entry, code === 'caffeine' && !unresolvedCaffeine(entry))
 +      for (const intake of counted) {
 +        const name = [intake.snapshot?.name, ...(intake.snapshot?.ingredients ?? []).map((i) => i.name)].join(' ')
 +        const component = { nutrients: intake.nutrients, nutrientFlags: intake.nutrientFlags, name }
@@ -2090,6 +2091,8 @@ index 0000000..19e6d9f
 +          known_subtotal: contributors ? sourced + estimated : null,
 +          confirmed_contribution: confirmed,
 +          sourced_contribution: sourced,
++          // Legacy sourced includes confirmed. Expose a disjoint bucket for reports.
++          ...(code === 'caffeine' ? { other_sourced_contribution: sourced - confirmed } : {}),
 +          estimated_contribution: estimated,
 +          contributors,
 +          unresolved,
@@ -4020,10 +4023,10 @@ index 0000000..e5e03bf
 +})
 diff --git a/tests/unit/cronicle-coverage.test.ts b/tests/unit/cronicle-coverage.test.ts
 new file mode 100644
-index 0000000..a52b370
+index 0000000..6ed301c
 --- /dev/null
 +++ b/tests/unit/cronicle-coverage.test.ts
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,118 @@
 +import { describe, expect, it } from 'vitest'
 +import { nutritionCoverage } from '@/modules/integration/nutrition-coverage'
 +import { NUTRIENT_CODES } from '@/lib/nutrients/registry'
@@ -4122,6 +4125,24 @@ index 0000000..a52b370
 +    estimated_contribution: 10,
 +    low: 8,
 +    high: 13,
++  })
++})
++
++it('reconciles missing caffeine with possible sources only and separates overlapping subtotals', () => {
++  const empty = { nutrients: {}, nutrientFlags: {} }
++  const entries = [
++    ...['rice', 'steak', 'chai mints', 'Red Bull', 'chocolates'].map(name => ({ ...empty, name })),
++    { ...empty, name: 'coffee substitute', snapshot: { cronicle: { drink: { containsCaffeine: false } } } },
++    { ...empty, name: 'energy drink', nutrients: { caffeine: 80 },
++      snapshot: { fieldEvidence: { caffeine: { state: 'confirmed' } } } },
++    { ...empty, name: 'tea', nutrients: { caffeine: 14 } },
++  ]
++  expect(nutritionCoverage(entries, []).caffeine).toMatchObject({
++    applicable: 5, unresolved: 3, contributors: 2, known_subtotal: 94,
++    confirmed_contribution: 80, sourced_contribution: 94, other_sourced_contribution: 14,
++  })
++  expect(nutritionCoverage(entries.slice(0, 2), []).caffeine).toMatchObject({
++    status: 'not_applicable', known_subtotal: null, unresolved: 0,
 +  })
 +})
 diff --git a/tests/unit/native-app.test.ts b/tests/unit/native-app.test.ts

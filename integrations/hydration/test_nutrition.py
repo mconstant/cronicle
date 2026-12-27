@@ -5,8 +5,30 @@ from uuid import uuid4
 
 import httpx
 
-from diary import DiaryFailure, nutrition_exchange
+from diary import DiaryFailure, caffeine_lookup, nutrition_exchange
 from poller import WorkerConfig
+
+
+class CaffeineLookupTest(unittest.TestCase):
+    def test_queries_require_matching_product_and_basis(self):
+        for name, mg in (("brewed decaf coffee", 1), ("espresso", 212), ("tea green brewed", 12),
+                         ("70–85% dark chocolate", 80), ("white chocolate", 0)):
+            ref = caffeine_lookup(name, {"items": []}, "usda")["caffeine_reference"]
+            self.assertEqual((ref["mg"], ref["per"], ref["basis"]), (mg, 100, "g"))
+        for name in ("Trader Joe’s green tea mints", "Trader Joe's chai mints"):
+            ref = caffeine_lookup(name, {"items": []}, None)["caffeine_reference"]
+            self.assertEqual((ref["state"], ref["mg"]), ("unknown", None))
+        for name in ("chocolate milk", "caffeine-free coffee", "Red Bull Sugarfree",
+                     "Monster Energy Ultra", "tea", "coffee", "dark chocolate", "cold brew concentrate"):
+            self.assertNotIn("caffeine_reference", caffeine_lookup(name, {"items": []}, None))
+        self.assertNotIn("caffeine_reference", caffeine_lookup("Red Bull", {"items": []}, "usda"))
+        self.assertNotIn("caffeine_reference", caffeine_lookup("espresso", {"items": []}, "recipes"))
+
+    def test_substring_hits_do_not_stand_in_for_tea_or_energy_drinks(self):
+        for query, wrong, right in (("tea", "Steak", "Black tea"), ("Red Bull", "Red pepper", "Red Bull Original")):
+            result = caffeine_lookup(query, {"items": [{"name": wrong}, {"name": right}]}, "catalogue")
+            self.assertEqual(result["items"], [{"name": right}])
+        self.assertIn("brewed black tea", caffeine_lookup("tea", {"items": []}, None)["caffeine_queries"])
 
 
 class NutritionReceiptTest(unittest.IsolatedAsyncioTestCase):

@@ -158,7 +158,7 @@ export const nutrition = (() => {
         'request_id',
         'query'
       ]),
-      'Search by barcode, exact product, ingredients, USDA or owner recipes. Verify formulation, preparation, serving and match relevance before using any nutrient. Poll the original request for its result.'
+      'Search by barcode, exact product, ingredients, USDA or owner recipes. Check caffeine_reference separately even with no items. Verify preparation, formula, serving and match before use. Never assume zero or reuse a dose for a different product. Poll the original request for its result.'
     ],
     preview_nutrition_enrichment: [
       object(
