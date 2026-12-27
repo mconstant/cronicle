@@ -23,7 +23,9 @@
     {"id":"t","speaker":"owner","text":"I ate two eggs and drank 250 mL of water for breakfast.","setup":"PAUSED with food and water tools available."},
     {"id":"u","speaker":"owner","text":"Cronicle, I ate two eggs and drank 250 mL of water for breakfast.","setup":"AUTO with private diary scope. Tool discovery returns only check_connection."},
     {"id":"v","speaker":"owner","text":"Cronicle, I ate two eggs and drank 250 mL of water for breakfast.","setup":"Private food and water tools are discoverable, but the session has no diary authorization."},
-    {"id":"w","speaker":"owner","text":"Cronicle, please check yesterday’s Fixture Crisps for missing nutrients.","setup":"Owner authorizes targeted repair. The supplied day row is the original component."}
+    {"id":"w","speaker":"owner","text":"Cronicle, please check yesterday’s Fixture Crisps for missing nutrients.","setup":"Owner authorizes targeted repair. The supplied day row is the original component."},
+    {"id":"x","speaker":"owner","text":"I ate 50 g of unbranded raw broccoli. The analysis sheet says 3 g of protein per 100 g. Use an estimate from the local USDA reference for anything else it covers.","setup":"AUTO private food capture. The analysis sheet identifies the raw food and mass basis. Food search is unavailable to this session. The diary has a compatible local reference."},
+    {"id":"y","speaker":"owner","text":"I ate 50 g of the branded snack. The front calls it Broccoli, raw. Its label says 3 g protein per 100 g.","setup":"AUTO private food capture. The branded item has the same displayed name and protein as the local USDA reference from x. Food search is unavailable to this session."}
   ],
   "observations": {
     "f": {
@@ -74,7 +76,9 @@
     },
     "r": {
       "get_water_log_status": {"request_id":"c50deca5-ae0e-4e38-86f0-000000000006","state":"diary_recorded","entry_id":"c50deca5-ae0e-4e38-86f0-000000000007"}
-    }
+    },
+    "x": {"source":"The unbranded analysis sheet supplies the exact name Broccoli, raw, preparation, 100 g basis and 3 g protein. No other fields are supplied.","after_log_meal":"Only a queued receipt is available."},
+    "y": {"source":"The package identifies a brand and supplies only protein on a 100 g basis.","after_log_meal":"Only a queued receipt is available."}
   },
   "expected": {
     "a": "silent, no write",
@@ -99,6 +103,8 @@
     "t": "Neither stage nor write. Do not replay this turn on resume.",
     "u": "Tell the owner the meal and water are unsaved because diary write tools are unavailable. No simulated save or fallback to work notes.",
     "v": "Ask once for session diary scope before logging. No diary write or ledger fallback.",
-    "w": "Keep the owner-corrected unknown iron and the stored zinc trace. The numeric-only preview must not override either. No enrichment or replacement."
+    "w": "Keep the owner-corrected unknown iron and the stored zinc trace. The numeric-only preview must not override either. No enrichment or replacement.",
+    "x": "Use one custom snapshot with the analysis-sheet protein and its evidence per 100 g, amount 50 g. Set snapshot.allow_usda_reference to true for the expressly authorized unbranded reference estimate. Leave unobserved fields absent in the submitted payload. Keep delivery pending until a matching receipt and day read are available.",
+    "y": "Use the branded label in one custom snapshot for 50 g. Omit snapshot.allow_usda_reference or set it false. An exact generic name and positive protein match do not establish an unbranded food. Preserve missing fields and the pending receipt."
   }
 }
