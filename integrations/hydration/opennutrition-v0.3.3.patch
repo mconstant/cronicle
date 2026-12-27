@@ -695,7 +695,7 @@ index 663e741..e0346a2 100644
      setOutboxUser(userId)
      const t = translator(locale)
 diff --git a/src/db/schema.ts b/src/db/schema.ts
-index 3925882..bc17bf3 100644
+index 3925882..c36cfe1 100644
 --- a/src/db/schema.ts
 +++ b/src/db/schema.ts
 @@ -25,7 +25,7 @@ import {
@@ -707,7 +707,7 @@ index 3925882..bc17bf3 100644
  import type { Serving } from '@/lib/nutrients/calc'
  
  /** Label facts from Open Food Facts: Nutri-Score, NOVA group, declared allergens and traces. */
-@@ -386,7 +386,48 @@ export const recentSearches = pgTable(
+@@ -386,7 +386,49 @@ export const recentSearches = pgTable(
  
  // ------------------------------------------------------------------- recipes --
  
@@ -730,6 +730,7 @@ index 3925882..bc17bf3 100644
 +}
 +
 +export interface CroniclePortion {
++  firstPass?: { itemHash: string; source: string; codes: NutrientCode[]; fieldsHash: string }
 +  recordId: string
 +  reported: string
 +  assumptions: string
@@ -756,7 +757,7 @@ index 3925882..bc17bf3 100644
    foodId: string | null
    recipeId?: string | null
    source: string
-@@ -776,3 +817,35 @@ export const idempotencyKeys = pgTable(
+@@ -776,3 +818,35 @@ export const idempotencyKeys = pgTable(
    },
    (t) => [primaryKey({ columns: [t.userId, t.key] })],
  )
@@ -2090,18 +2091,19 @@ index 0000000..19e6d9f
 +}
 diff --git a/src/modules/integration/nutrition.ts b/src/modules/integration/nutrition.ts
 new file mode 100644
-index 0000000..8c888d8
+index 0000000..3ad823c
 --- /dev/null
 +++ b/src/modules/integration/nutrition.ts
-@@ -0,0 +1,685 @@
+@@ -0,0 +1,774 @@
 +// All mutations reserve the request, lock the record and update diary rows in one transaction.
-+import { and, eq, ilike, inArray } from 'drizzle-orm'
++import { and, eq, ilike, inArray, isNull, like, sql } from 'drizzle-orm'
 +import { z } from 'zod'
 +import type { Db } from '@/db'
 +import {
 +  cronicleRecords as records,
 +  cronicleRequests as requests,
 +  diaryEntries,
++  foods,
 +  recipes,
 +  type CroniclePortion,
 +  type FoodSnapshot,
@@ -2110,7 +2112,7 @@ index 0000000..8c888d8
 +import { allBarcodeKeys, normalizeBarcode } from '@/lib/barcode'
 +import { basisAmount, resolveToBasis, scaleNutrients } from '@/lib/nutrients/calc'
 +import { ConversionError } from '@/lib/nutrients/units'
-+import type { NutrientCode, NutrientFlags, NutrientMap } from '@/lib/nutrients/registry'
++import { NUTRIENT_CODES, type NutrientCode, type NutrientFlags, type NutrientMap } from '@/lib/nutrients/registry'
 +import { HttpError } from '@/server/http'
 +import { sha256, type User } from '@/server/session'
 +import { targetHistory, targetsOn } from '../account/service'
@@ -2125,6 +2127,7 @@ index 0000000..8c888d8
 +  snapshotFromFood,
 +} from '../diary/snapshot'
 +import { localBarcode, searchFoods, searchSchema } from '../foods/service'
++import { searchKey } from '../foods/text'
 +import { nutritionCoverage, unresolvedCaffeine } from './nutrition-coverage'
 +import { registerNutritionRefresh } from './nutritionHealthRefresh'
 +
@@ -2312,10 +2315,93 @@ index 0000000..8c888d8
 +  }
 +}
 +
-+async function recordItems(db: Db, user: User, input: z.infer<typeof meal>) {
++type MealItem = z.infer<typeof itemSchema>
++type ReferenceFill = { source: string; nutrients: NutrientMap }
++// Portion and timing corrections rescale the same reference; its identity includes the submitted source and preparation.
++const referenceIdentity = (item: MealItem) => hash({
++  snapshot: item.snapshot, drink: !!item.drink, provenance: item.provenance, confidence: item.confidence, assumptions: item.assumptions,
++})
++const referenceAnchors = new Set<NutrientCode>(['energy', 'protein', 'carbohydrate', 'fat', 'fibre', 'sodium'])
++const beverageName = /\b(coffee|cold[ -]brew|espresso|americano|cappuccino|latte|mocha|tea|matcha|cola|pre[ -]?workout|drinks?|smoothie|shake|juice|beer|wine|cocktail|beverages?)\b/i
++const referenceEvidence = (source: string) => ({
++  state: 'estimated' as const, source, confidence: 'medium' as const,
++  method: 'First-pass estimate from exact unbranded USDA name, preparation, original basis and matching nutrient anchor',
++})
++
++async function findReferenceFill(db: Db, item: MealItem): Promise<ReferenceFill | undefined> {
++  const s = item.snapshot
++  if (!s || s.basis === 'serving' || item.drink || beverageName.test(s.name)) return
++  const name = s.name.trim().replace(/\s+/g, ' ')
++  const key = searchKey(name)
++  if (!name.includes(' ') || !key) return
++  const values = Object.keys(s.nutrients) as NutrientCode[]
++  const anchors = values.filter((code) => {
++    const evidence = s.field_evidence?.[code]
++    return referenceAnchors.has(code) && s.nutrients[code]! > 0 &&
++      (evidence ? ['confirmed', 'sourced'].includes(evidence.state) && evidence.confidence !== 'low' : item.confidence !== 'low')
++  })
++  if (!anchors.length) return
++
++  // search_text supplies the trigram index. Exact name comparison keeps punctuation and preparation.
++  const matches = await db.select({
++    sourceId: foods.sourceId, basis: foods.basisUnit, brand: foods.brand, barcode: foods.barcode,
++    nutrients: foods.nutrients, flags: foods.nutrientFlags, quality: foods.qualityFlags, attribution: foods.attribution, category: foods.category,
++  }).from(foods).where(and(eq(foods.source, 'usda'), eq(foods.status, 'active'), isNull(foods.createdBy),
++    isNull(foods.duplicateOf), like(foods.searchText, key.replaceAll('%', '\\%') + '%'),
++    sql`lower(trim(regexp_replace(${foods.name}, '[[:space:]]+', ' ', 'g'))) = lower(${name})`,
++  )).limit(2)
++  if (matches.length !== 1) return
++  const [match] = matches
++  const source = 'usda: ' + match.sourceId
++  if (!match.sourceId.trim() || source.length > 120 || match.basis !== s.basis || match.brand || match.barcode ||
++    /\bbranded\b/i.test(match.attribution) || /\bbeverages?\b/i.test(match.category ?? '') || match.quality.length) return
++  if (values.some((code) => match.nutrients[code] !== undefined && !sameQuantity(match.nutrients[code], s.nutrients[code]!))) return
++  if (!anchors.some((code) => !match.flags[code] && sameQuantity(match.nutrients[code], s.nutrients[code]!))) return
++
++  const nutrients: NutrientMap = {}
++  for (const code of NUTRIENT_CODES) {
++    const value = match.nutrients[code]
++    if (code === 'caffeine' || protectedNutrients.has(code) || s.nutrients[code] !== undefined || s.field_evidence?.[code] ||
++      match.flags[code] === 'partial' || match.flags[code] === 'trace' || value === undefined ||
++      !Number.isFinite(value) || value <= 0 || value > 100000) continue
++    nutrients[code] = value
++  }
++  if (Object.keys(nutrients).length) return { source, nutrients }
++}
++
++function withReference(s: NonNullable<MealItem['snapshot']>, fill?: ReferenceFill) {
++  if (!fill) return s
++  const field_evidence = { ...s.field_evidence }
++  for (const code of Object.keys(fill.nutrients) as NutrientCode[]) field_evidence[code] = referenceEvidence(fill.source)
++  return { ...s, nutrients: { ...s.nutrients, ...fill.nutrients }, field_evidence }
++}
++
++// Rebuild the accepted addition from frozen evidence, independently of catalogue updates and later reviewed repairs.
++function frozenReference(item: MealItem, snapshot: FoodSnapshot): ReferenceFill | undefined {
++  const marker = snapshot.cronicle?.firstPass
++  if (!marker) return
++  if (!item.snapshot || marker.itemHash !== referenceIdentity(item)) throw conflict()
++  const nutrients: NutrientMap = {}
++  for (const code of marker.codes) {
++    const value = snapshot.nutrients[code]
++    if (item.snapshot.nutrients[code] !== undefined || item.snapshot.field_evidence?.[code] || value === undefined ||
++      !Number.isFinite(value) || value <= 0 || value > 100000 || code === 'caffeine' || protectedNutrients.has(code)) throw conflict()
++    nutrients[code] = value
++  }
++  const fill = { source: marker.source, nutrients }
++  if (hash(fill) !== marker.fieldsHash) throw conflict()
++  return fill
++}
++
++async function recordItems(db: Db, user: User, input: z.infer<typeof meal>, previous: DiaryEntry[]) {
 +  const rows: DiaryEntry[] = []
-+  for (const i of input.items) {
-+    const s = i.snapshot
++  const itemHashes = input.items.map(referenceIdentity)
++  for (const [index, i] of input.items.entries()) {
++    const itemHash = itemHashes[index]
++    const prior = previous.filter((entry) => entry.snapshot.cronicle?.firstPass?.itemHash === itemHash)
++    const unique = prior.length === 1 && itemHashes.indexOf(itemHash) === itemHashes.lastIndexOf(itemHash)
++    const fill = unique ? frozenReference(i, prior[0].snapshot) : await findReferenceFill(db, i)
++    const s = i.snapshot && withReference(i.snapshot, fill)
 +    const snap = s && {
 +      name: s.name,
 +      basisUnit: s.basis,
@@ -2343,6 +2429,9 @@ index 0000000..8c888d8
 +    const time = i.consumption_time ?? input.consumption_time
 +    const evidence: CroniclePortion = {
 +      recordId: input.record_id,
++      ...(fill && { firstPass: {
++        itemHash, source: fill.source, codes: Object.keys(fill.nutrients) as NutrientCode[], fieldsHash: hash(fill),
++      } }),
 +      reported: i.reported,
 +      assumptions: i.assumptions,
 +      provenance: i.provenance,
@@ -2469,7 +2558,8 @@ index 0000000..8c888d8
 +      portion.portionEstimated !== item.portion_estimated ||
 +      hash(portion.portionRange ?? null) !== hash(item.portion_range ?? null)) throw conflict()
 +    const { snapshot } = entry
-+    const custom = item.snapshot
++    const fill = frozenReference(item, snapshot)
++    const custom = item.snapshot && withReference(item.snapshot, fill)
 +    if (snapshot.foodId !== entry.foodId || (snapshot.recipeId ?? null) !== entry.recipeId) throw conflict()
 +    if (custom && (snapshot.name !== custom.name.trim() || snapshot.source !== 'cronicle' || snapshot.basisUnit !== custom.basis ||
 +      hash(snapshot.nutrients) !== hash(custom.nutrients) ||
@@ -2768,7 +2858,7 @@ index 0000000..8c888d8
 +      saved = await undoEnrichment(conn, actual, target.inverse)
 +    } else {
 +      for (const e of actual) await deleteEntry(conn, userId, e.id)
-+      saved = 'items' in mutation.input ? await recordItems(conn, user, mutation.input) : []
++      saved = 'items' in mutation.input ? await recordItems(conn, user, mutation.input, actual) : []
 +      if (op !== 'remove_entry') entryIds = saved.map((e) => e.id)
 +    }
 +    await tx
@@ -2854,14 +2944,15 @@ index 11e80f2..81f9026 100644
  }
 diff --git a/tests/integration/cronicle-enrichment.test.ts b/tests/integration/cronicle-enrichment.test.ts
 new file mode 100644
-index 0000000..7884447
+index 0000000..36acd8f
 --- /dev/null
 +++ b/tests/integration/cronicle-enrichment.test.ts
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,531 @@
 +import { afterAll, beforeAll, expect, it } from 'vitest'
 +import { eq } from 'drizzle-orm'
-+import { cronicleRecords, diaryEntries } from '@/db/schema'
++import { cronicleRecords, diaryEntries, foods } from '@/db/schema'
 +import { sha256 } from '@/server/session'
++import { searchKey } from '@/modules/foods/text'
 +import { upsertFoods } from '@/modules/foods/service'
 +import { POST as createRecipe } from '@/app/api/v1/recipes/route'
 +import { call, freshDb, signUp } from '../helpers'
@@ -3279,6 +3370,114 @@ index 0000000..7884447
 +    await updateFingerprintedEntry(input.record_id, item.entry_id, { nutrients: item.nutrients, nutrientFlags: {} })
 +    expect((await post('log_meal', input, 'diary_recorded')).status).toBe(409)
 +  }
++})
++
++const grain = {
++  source: 'usda' as const, sourceId: 'fixture-cooked', name: 'Fixture grain, cooked',
++  basisUnit: 'g' as const, license: 'CC0', attribution: 'Synthetic catalogue', searchText: searchKey('Fixture grain, cooked'),
++  nutrients: { energy: 130, protein: 3, sodium: 5, magnesium: 18, iron: 1, vitamin_c: 3, zinc: 0,
++    calcium: 6, caffeine: 10, alcohol: 2, water: 70 },
++  nutrientFlags: { calcium: 'partial' as const },
++}
++const cooked = {
++  ...fixture, amount: 50, unit: 'g',
++  snapshot: { name: ' FIXTURE  grain, cooked ', basis: 'g', nutrients: { energy: 130, sodium: 5 },
++    field_evidence: { sodium: evidence('confirmed'), vitamin_c: evidence('unknown'), iron: evidence('not_applicable') } },
++}
++
++it('fills supported fields in the first save, freezes their evidence across retries and cumulative revisions', async () => {
++  const [reference] = await h.db.insert(foods).values(grain).returning()
++  const input = meal([cooked])
++  expect((await post('log_meal', input)).status).toBe(200)
++  const [item] = (await read(input.diary_date)).items
++  expect(item.revision).toBe(1)
++  expect(item.nutrients).toEqual({ energy: 65, sodium: 2.5, protein: 1.5, magnesium: 9 })
++  expect(item.field_evidence).toMatchObject({ ...cooked.snapshot.field_evidence,
++    magnesium: { state: 'estimated', source: 'usda: fixture-cooked', confidence: 'medium' } })
++  expect(item.nutrient_flags.magnesium).toBe('estimated')
++  await h.db.update(foods).set({ nutrients: { ...grain.nutrients, magnesium: 88 } }).where(eq(foods.id, reference.id))
++  expect((await post('log_meal', input)).json.revision).toBe(1)
++  expect((await post('log_meal', input, 'diary_recorded')).json.state).toBe('read_back_verified')
++  const revision = { ...input, request_id: uuid(), expected_revision: 1, items: [fixture, {
++    ...cooked, amount: 100, reported: 'corrected to 100 g', consumption_time: { ...consumption, local_time: '08:15' },
++  }] }
++  expect((await post('revise_entry', revision)).json.revision).toBe(2)
++  expect((await post('revise_entry', revision, 'diary_recorded')).json.state).toBe('read_back_verified')
++  const revised = (await read(input.diary_date)).items.find((row: {unit: string}) => row.unit === 'g')
++  expect(revised.basis_nutrients).toEqual(item.basis_nutrients)
++  expect(revised.nutrients.magnesium).toBe(18)
++  const corrected = { ...cooked, snapshot: { ...cooked.snapshot, nutrients: { energy: 999, sodium: 5 } } }
++  const next = { ...revision, request_id: uuid(), expected_revision: 2, items: [corrected] }
++  expect((await post('revise_entry', next)).json.revision).toBe(3)
++  expect((await read(input.diary_date)).items[0].nutrients).toEqual({ energy: 499.5, sodium: 2.5 })
++})
++
++it('declines ambiguous, conflicting, insufficient, differently prepared or differently based reference foods', async () => {
++  const candidates = [
++    { name: 'Ambiguous grain' }, { name: 'Ambiguous grain' }, { name: 'Conflicting grain' },
++    { name: 'Weak anchor' }, { name: 'Estimated anchor', nutrientFlags: { energy: 'estimated' as const } },
++    { name: 'Low confidence anchor' }, { name: 'Prepared grain, raw' }, { name: 'Serving grain' },
++    { name: 'Fluid grain', basisUnit: 'ml' as const }, { name: 'Fixture coffee' }, { name: 'Fixture drink' },
++    { name: 'Branded grain', brand: 'Synthetic' },
++  ]
++  await h.db.insert(foods).values(candidates.map((fields, index) => ({ ...grain, ...fields,
++    sourceId: 'decline-' + index, searchText: searchKey(fields.name) })))
++  const item = (name: string, nutrients: Record<string, number> = {energy: 130}, extra = {}) => ({
++    ...cooked, snapshot: { name, basis: 'g', nutrients, ...extra },
++  })
++  const items = [
++    item('Ambiguous grain'), item('Conflicting grain', { energy: 130, protein: 6 }),
++    item('Weak anchor', {magnesium: 18}), item('Estimated anchor'),
++    item('Low confidence anchor', {energy: 130}, {field_evidence: {energy: evidence('estimated')}}),
++    item('Prepared grain, cooked'), { ...item('Serving grain', {energy: 130}, {basis: 'serving'}), unit: 'serving' },
++    item('Fluid grain'), item('Fixture coffee'), { ...item('Fixture drink'), drink: {kind: 'mixed', consumed_ml: 100} },
++    item('Branded grain'),
++  ]
++  const input = meal(items)
++  expect((await post('log_meal', input)).status).toBe(200)
++  expect((await post('log_meal', input, 'diary_recorded')).json.state).toBe('read_back_verified')
++  const first = await read(input.diary_date)
++  const rows = [...first.items, ...(first.next_offset === null ? [] : (await read(input.diary_date, { offset: first.next_offset })).items)]
++  for (const { snapshot } of items) {
++    expect(rows.find((row: {name: string}) => row.name === snapshot.name).basis_nutrients).toEqual(snapshot.nutrients)
++  }
++})
++
++it('rejects a spurious or modified field in an otherwise fingerprinted first-pass result', async () => {
++  const [reference] = await h.db.insert(foods).values({ ...grain, sourceId: 'verify-fill', name: 'Verification grain',
++    searchText: 'verification grain' }).returning()
++  const input = meal([{ ...cooked, snapshot: { ...cooked.snapshot, name: reference.name } }])
++  expect((await post('log_meal', input)).status).toBe(200)
++  const [item] = (await read(input.diary_date)).items
++  const [row] = await h.db.select().from(diaryEntries).where(eq(diaryEntries.id, item.entry_id))
++  expect(row.snapshot.nutrients.magnesium).toBe(18)
++  for (const code of ['phosphorus', 'magnesium', 'energy'] as const) {
++    const snapshot = { ...row.snapshot, nutrients: { ...row.snapshot.nutrients, [code]: 56 },
++      fieldEvidence: { ...row.snapshot.fieldEvidence, [code]: row.snapshot.fieldEvidence!.magnesium! },
++      flags: { ...row.snapshot.flags, [code]: 'estimated' as const } }
++    await updateFingerprintedEntry(input.record_id, row.id, { snapshot, nutrients: { ...row.nutrients, [code]: 28 },
++      nutrientFlags: snapshot.flags })
++    expect((await post('log_meal', input, 'diary_recorded')).status).toBe(409)
++  }
++})
++
++it('keeps an ml-basis food eligible for reviewed repair and rollback after its initial fill', async () => {
++  const name = 'Synthetic seed paste'
++  await h.db.insert(foods).values({ ...grain, name, searchText: searchKey(name), sourceId: 'ml-paste', basisUnit: 'ml' })
++  const input = meal([{ ...cooked, amount: 25, unit: 'ml', snapshot: { ...cooked.snapshot, name, basis: 'ml' } }])
++  expect((await post('log_meal', input, 'queued')).json.revision).toBe(1)
++  const [initial] = (await read(input.diary_date)).items
++  expect(initial.nutrients.magnesium).toBe(4.5)
++  expect(initial.field_evidence.vitamin_c.state).toBe('unknown')
++  const patch = enrich(input.record_id, [fill(initial.entry_id)])
++  expect((await post('enrich_nutrition_entry', patch)).json.revision).toBe(2)
++  expect((await post('enrich_nutrition_entry', patch, 'diary_recorded')).json.state).toBe('read_back_verified')
++  expect((await read(input.diary_date)).items[0].nutrients.vitamin_c).toBe(2.5)
++  const undo = { request_id: uuid(), record_id: input.record_id, target_request_id: patch.request_id, expected_revision: 2 }
++  expect((await post('rollback_nutrition_enrichment', undo)).json.revision).toBe(3)
++  const [restored] = (await read(input.diary_date)).items
++  expect(restored.nutrients).toEqual(initial.nutrients)
++  expect(restored.field_evidence).toEqual(initial.field_evidence)
 +})
 diff --git a/tests/integration/cronicle-health-refresh.test.ts b/tests/integration/cronicle-health-refresh.test.ts
 new file mode 100644
