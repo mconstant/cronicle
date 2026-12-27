@@ -63,7 +63,9 @@ def build_server():
                                              idempotentHint=True, openWorldHint=False))
     async def log_water(amount_ml: Annotated[int, Field(strict=True, ge=1, le=5000)],
                         diary_date: date, request_id: UUID) -> dict[str, Any]:
-        """Record an explicitly requested drink of plain water. Ask if amount, units or local date are unclear.
+        """Record plain water the owner already consumed, with a clear amount and local date.
+        In an authorized AUTO diary session, a clear intake report is enough to log it.
+        Otherwise require the owner's approval. Ask if amount, units or local date are unclear.
         Use one new UUID per distinct drink and reuse it with the same date and mL for all retries.
         Success confirms only the diary write. HealthKit sync occurs on the iPhone."""
         validate_date(diary_date, zone)

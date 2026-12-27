@@ -179,11 +179,11 @@ export const nutrition = (() => {
     ],
     log_meal: [
       object(entry, entryRequired),
-      'Queue one consumed food or meal. Each item has one food_id, recipe_id or snapshot. Capture all credibly supported nutrients including numeric caffeine in food. Use field_evidence per original serving or 100 g/mL. Supply actual consumed amount once and local consumption_time when known.'
+      'Queue one food or meal the owner already consumed. In authorized diary AUTO, a clear intake report is enough to log it. Otherwise require approval. Each item has one food_id, recipe_id or snapshot. Capture all supported nutrients with evidence per original serving or 100 g/mL, including numeric caffeine when supported. Supply the consumed amount once and local consumption_time when known.'
     ],
     log_beverage: [
       object(entry, entryRequired),
-      'Queue one beverage in the drinks slot. Supply actual consumed_ml. Use snapshot.nutrients.caffeine in mg per declared basis when supported. A caffeine flag alone leaves dose unresolved. Include all supported nutrients and evidence. Record actual water content separately from volume.'
+      'Queue one beverage the owner already consumed in the drinks slot. In authorized diary AUTO, a clear intake report is enough to log it. Otherwise require approval. Supply actual consumed_ml. For a cumulative update use revise_entry on the existing record. Include supported nutrients and evidence, with caffeine in mg per declared basis. Record water content separately from consumed volume.'
     ],
     get_nutrition_status: [
       object({ request_id: uuid }),

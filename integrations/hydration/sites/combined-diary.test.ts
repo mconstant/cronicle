@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { call, freshDb, signUp } from '../helpers';
 import { POST } from '@/app/api/v1/integration/nutrition/[operation]/route';
 import { GET } from '@/app/api/v1/diary/[date]/route';
-import { apiTokens } from '@/db/schema';
+import { apiTokens, foods } from '@/db/schema';
 import { sha256 } from '@/server/session';
 import { NUTRIENT_CODES } from '@/lib/nutrients/registry';
 import { dayHealthValues } from '@/lib/client/appleHealth';
@@ -291,6 +291,32 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
     const final = await day();
     expect(final.items).toHaveLength(1);
     expect(final.water_ml).toBe(0);
+
+    const referenceName = 'Synthetic cooked grain';
+    await h.db.insert(foods).values({
+      source: 'usda', sourceId: 'synthetic-cooked-grain', name: referenceName,
+      basisUnit: 'g', nutrients: { energy: 200, protein: 8, carbohydrate: 35, fat: 3, fibre: 6 },
+      license: 'CC0-1.0', attribution: 'Synthetic', searchText: referenceName.toLowerCase()
+    });
+    const firstPass = {
+      request_id: id(), record_id: id(), diary_date: '2000-01-08', meal_slot: 'lunch',
+      items: [{
+        ...item, amount: 50, unit: 'g',
+        snapshot: {
+          name: referenceName, basis: 'g', nutrients: { energy: 200, protein: 8, carbohydrate: 35, fat: 3 }
+        }
+      }]
+    };
+    await run('log_meal', firstPass);
+    const captured = (await run('get_nutrition_day', {
+      request_id: id(), diary_date: firstPass.diary_date
+    }, true)).result;
+    expect(captured.items).toHaveLength(1);
+    expect(captured.items[0]).toMatchObject({
+      record_id: firstPass.record_id, revision: 1, amount: 50,
+      nutrients: { energy: 100, protein: 4, carbohydrate: 17.5, fat: 1.5, fibre: 3 },
+      field_evidence: { fibre: { state: 'estimated' } }
+    });
   } finally {
     if (mf) await mf.dispose();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
