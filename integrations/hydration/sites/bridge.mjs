@@ -19,7 +19,7 @@ const schema = (properties) => ({
 const logTool = {
   name: 'log_water',
   description:
-    "Queue only an owner's explicitly requested, already consumed plain water. Clarify units and local date. Reuse the original UUID, mL and date on retry.",
+    'Queue plain water the owner already consumed. In authorized diary AUTO, a clear intake report is enough to log it. Otherwise require approval. Clarify unclear volume, units or local date. Reuse the original UUID, mL and date on retry.',
   inputSchema: schema({
     amount_ml: { type: 'integer', minimum: 1, maximum: 5000 },
     diary_date: { type: 'string', format: 'date' },
