@@ -99,6 +99,7 @@ export const nutrition = (() => {
       name: string(200),
       basis: { enum: ['serving', 'ml', 'g'] },
       nutrients,
+      allow_usda_reference: { type: 'boolean' },
       field_evidence
     },
     ['name', 'basis', 'nutrients']
@@ -179,7 +180,7 @@ export const nutrition = (() => {
     ],
     log_meal: [
       object(entry, entryRequired),
-      'Queue one food or meal the owner already consumed. In authorized diary AUTO, a clear intake report is enough to log it. Otherwise require approval. Each item has one food_id, recipe_id or snapshot. Capture all supported nutrients with evidence per original serving or 100 g/mL, including numeric caffeine when supported. Supply the consumed amount once and local consumption_time when known.'
+      'Queue one food or meal the owner already consumed. In authorized diary AUTO, a clear intake report is enough to log it. Otherwise require approval. Each item has one food_id, recipe_id or snapshot. In a custom snapshot set allow_usda_reference only for an authorized estimate of a known unbranded food in its exact preparation and g/mL basis. Capture all supported nutrients with evidence per original basis. Supply the consumed amount once and local consumption_time when known.'
     ],
     log_beverage: [
       object(entry, entryRequired),

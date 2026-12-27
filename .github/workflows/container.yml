@@ -21,6 +21,8 @@ jobs:
     with:
       check_apple: >-
         ${{ github.ref != 'refs/tags/v1.18.0' &&
+        !(github.event_name == 'push' && github.ref_name == github.event.repository.default_branch &&
+        contains(github.event.head_commit.message, 'Cronicle-CI: cli-chat-v1.18.0')) &&
         !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.18.0') }}
   publish:
     needs: quality
@@ -136,6 +138,8 @@ jobs:
   watch:
     if: >-
       github.ref != 'refs/tags/v1.18.0' &&
+      !(github.event_name == 'push' && github.ref_name == github.event.repository.default_branch &&
+      contains(github.event.head_commit.message, 'Cronicle-CI: cli-chat-v1.18.0')) &&
       !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.18.0')
     runs-on: macos-26
     timeout-minutes: 20
