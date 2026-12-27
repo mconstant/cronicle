@@ -318,6 +318,77 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
       nutrients: { energy: 100, protein: 4, carbohydrate: 17.5, fat: 1.5, fibre: 3 },
       field_evidence: { fibre: { state: 'estimated' } }
     });
+
+    // Synthetic assistant tool calls through the Site, queue, worker and migrated diary.
+    // Expected mg are consumed doses, independently specified from the lookup basis.
+    const products: [string, number, number | null][] = [
+      ['Coffee, brewed', 100, 40],
+      ['Tea, black, brewed', 200, 40],
+      ['Brewed green tea', 100, 12],
+      ['Red Bull Energy Drink', 0.5, 40],
+      ['Monster Energy Original Green', 1, 160],
+      ["Trader Joe's Chai Tea Mints", 3, null],
+      ["Trader Joe's Green Tea Infused Mints", 4, null],
+      ['Chocolate, milk', 50, 10],
+      ['Chocolate, white', 20, 0],
+      ['Dark chocolate 45–59%', 10, 4.3],
+      ['Dark chocolate 60–69%', 10, 8.6],
+      ['Chocolate, dark, 70-85% cacao solids', 10, 8],
+    ];
+    const samples = [];
+    for (const [query, amount, dose] of products) {
+      const lookup = await run('search_foods', { request_id: id(), query }, true);
+      const ref = lookup.result.caffeine_reference;
+      expect(ref, query).toBeDefined();
+      expect(ref.source).toMatch(/^https:\/\//);
+      expect(ref.state).toBe(dose === null ? 'unknown' : 'sourced');
+      expect(ref.mg === null).toBe(dose === null);
+      const unit = ref.basis ?? 'serving';
+      const proxy = query === 'Coffee, brewed';
+      samples.push({
+        ...item, amount, unit, portion_estimated: false, provenance: ref.source,
+        ...(ref.serving_ml && { drink: { kind: 'mixed', consumed_ml: amount * ref.serving_ml } }),
+        snapshot: {
+          name: query, basis: unit, nutrients: dose === null ? { energy: 1 } : { caffeine: ref.mg },
+          field_evidence: { caffeine: {
+            source: ref.source, method: proxy ? 'LLM proxy for similar regular brew by mass' : ref.method,
+            state: proxy ? 'estimated' : ref.state, confidence: proxy ? 'medium' : ref.confidence
+          } }
+        }
+      });
+    }
+    const diary_date = '2000-01-09';
+    await run('log_meal', {
+      request_id: id(), record_id: id(), diary_date, meal_slot: 'lunch', items: [...samples, item]
+    });
+    const first = (await run('get_nutrition_day', { request_id: id(), diary_date }, true)).result;
+    const rows = [...first.items];
+    let offset = first.next_offset;
+    while (offset !== null) {
+      const next = (await run('get_nutrition_day', {
+        request_id: id(), diary_date, offset, expected_day_version: first.day_version
+      }, true)).result;
+      expect(next.coverage.caffeine).toEqual(first.coverage.caffeine);
+      rows.push(...next.items);
+      offset = next.next_offset;
+    }
+    expect(rows).toHaveLength(products.length + 1);
+    for (const [name, , dose] of products) {
+      const row = rows.find(r => r.name === name);
+      expect(row.unresolved_caffeine).toBe(dose === null);
+      if (dose === null) expect(row.caffeine_mg).toBeUndefined();
+      else expect(row.caffeine_mg).toBeCloseTo(dose);
+      expect(row.field_evidence.caffeine.source).toMatch(/^https:\/\//);
+    }
+    expect(rows.find(r => r.name === 'Coffee, brewed').field_evidence.caffeine).toMatchObject({
+      state: 'estimated', confidence: 'medium', method: expect.stringContaining('LLM proxy')
+    });
+    expect(first.coverage.caffeine).toMatchObject({
+      contributors: 10, unresolved: 2, status: 'partial', estimated_contribution: 40
+    });
+    expect(first.coverage.caffeine.other_sourced_contribution).toBeCloseTo(282.9);
+    expect(first.coverage.caffeine.known_subtotal).toBeCloseTo(322.9);
+    expect(first.totals.totals.caffeine).toBeCloseTo(322.9);
   } finally {
     if (mf) await mf.dispose();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));

@@ -293,6 +293,25 @@ class DeploymentRunTests(unittest.TestCase):
 
 
 class VerificationTests(unittest.TestCase):
+    def test_repair_adds_a_newly_identified_caffeine_source_once(self):
+        before = day()
+        before["items"][0]["unresolved_caffeine"] = False
+        before["coverage"] = {"caffeine": {"other_sourced_contribution": 0, "applicable": 0,
+                                           "unresolved": 0, "contributors": 0}}
+        source = candidate(nutrients={"energy": 24, "protein": 2, "sodium": 0, "caffeine": 8})
+        payload = plan_repairs(before, lambda *_: [source]).records[0]
+        after = deepcopy(before)
+        row = after["items"][0]
+        row.update(revision=2, field_evidence_version="1", caffeine_mg=4, contains_caffeine=True,
+                   field_evidence=payload["changes"][0]["field_evidence"])
+        row["basis_nutrients"]["caffeine"] = 8
+        row["nutrients"]["caffeine"] = after["totals"]["totals"]["caffeine"] = 4
+        after["coverage"]["caffeine"].update(contributors=1, applicable=1, other_sourced_contribution=4)
+        verify_day(before, after, [payload])
+        after["coverage"]["caffeine"]["unresolved"] = 1
+        with self.assertRaises(VerificationError):
+            verify_day(before, after, [payload])
+
     def test_interrupted_apply_reuses_saved_payload_and_real_replan_is_empty(self):
         original = day()
         proposal = plan_repairs(original, lambda *_: [candidate()])

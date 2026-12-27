@@ -1,6 +1,7 @@
 """Shared v1.15 water-only operation and receipt validation."""
 
 import os
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -89,6 +90,95 @@ NUTRITION_READS = {"preview_nutrition_enrichment", "search_foods", "get_nutritio
 NUTRITION_WRITES = {"log_meal", "log_beverage", "revise_entry", "remove_entry", "enrich_nutrition_entry", "rollback_nutrition_enrichment"}
 
 
+# Public references are lookup evidence, never diary entries or automatic estimates.
+# USDA SR Legacy nutrient 1057, mg per 100 g (including brewed liquids).
+_CAFFEINE_USDA = {
+    "brewed coffee": (171890, 40),
+    "brewed decaf coffee": (171889, 1),
+    "espresso": (171891, 212),
+    "brewed black tea": (173227, 20),
+    "brewed green tea": (171917, 12),
+    "milk chocolate": (167587, 20),
+    "white chocolate": (167571, 0),
+    "dark chocolate 45 59": (170271, 43),
+    "dark chocolate 60 69": (170272, 86),
+    "dark chocolate 70 85": (170273, 80),
+}
+_CAFFEINE_ALIASES = {
+    "coffee brewed": "brewed coffee", "regular brewed coffee": "brewed coffee",
+    "decaf coffee brewed": "brewed decaf coffee", "decaffeinated brewed coffee": "brewed decaf coffee",
+    "tea black brewed": "brewed black tea", "tea green brewed": "brewed green tea",
+    "chocolate white": "white chocolate",
+    "black tea brewed": "brewed black tea", "green tea brewed": "brewed green tea",
+    "espresso coffee": "espresso", "coffee espresso": "espresso",
+    "red bull": "red bull energy drink", "red bull original": "red bull energy drink",
+    "red bull energy drink 250 ml": "red bull energy drink", "red bull 250ml": "red bull energy drink",
+    "monster energy": "monster energy original green", "monster energy original": "monster energy original green",
+    "monster energy original green 16 fl oz": "monster energy original green",
+    "trader joes chai mints": "trader joes chai tea mints",
+    "trader joes green tea mints": "trader joes green tea infused mints",
+}
+_CAFFEINE_LABELS = {
+    "red bull energy drink": (80, 250, "https://www.redbull.com/int-en/energydrink/products/red-bull-energy-drink"),
+    "monster energy original green": (160, 16 * 29.5735295625,
+                                      "https://www.monsterenergy.com/en-us/energy-drinks/monster-energy/original-green/"),
+}
+_TEA_MINTS = {
+    "trader joes chai tea mints": "https://www.traderjoes.com/home/products/pdp/chai-tea-mints-074888",
+    "trader joes green tea infused mints": "https://www.aldireviewer.com/trader-joes-chai-tea-mints-and-green-tea-infused-mints/",
+}
+
+
+def _words(text):
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower().replace("’", "").replace("'", "")))
+
+
+def caffeine_lookup(query, result, source):
+    """Keep matching catalogue items separate from public preparation/label references."""
+    if source == "recipes":
+        return result
+    words = _words(query)
+    key = _CAFFEINE_ALIASES.get(words, words)
+    if query.strip().lower() == "chocolate, milk":
+        key = "milk chocolate"
+    for band in ("45 59", "60 69", "70 85"):
+        if words in (f"{band} dark chocolate", f"{band} cacao dark chocolate",
+                     f"dark chocolate {band} cacao", f"dark chocolate {band} cacao solids", f"chocolate dark {band} cacao solids"):
+            key = f"dark chocolate {band}"
+    if key in _CAFFEINE_USDA:
+        fdc, mg = _CAFFEINE_USDA[key]
+        ref = dict(mg=mg, basis="g", per=100, state="sourced", confidence="high",
+                   method="USDA SR Legacy reference per 100 g. Mark any proxy for another product estimated.",
+                   source=f"https://fdc.nal.usda.gov/food-details/{fdc}/nutrients")
+    elif key in _CAFFEINE_LABELS and source != "usda":
+        mg, ml, url = _CAFFEINE_LABELS[key]
+        ref = dict(mg=mg, basis="serving", per=1, serving_ml=ml, state="sourced", confidence="high",
+                   method="Manufacturer serving. Verify original formula, market and size before scaling.", source=url)
+    elif key in _TEA_MINTS and source != "usda":
+        ref = dict(mg=None, state="unknown", confidence="low", source=_TEA_MINTS[key],
+                   method="Tea ingredient only. No verified mg per mint. Omit caffeine unless better evidence is available.")
+    elif key in ("coffee", "tea", "chocolate", "dark chocolate", "energy drink", "black tea", "green tea"):
+        choices = [name for name in _CAFFEINE_USDA if key in name]
+        if key == "coffee":
+            choices.append("espresso")
+        if key == "energy drink" and source != "usda":
+            choices.extend(_CAFFEINE_LABELS)
+        return {**result, "items": _matching_items(result["items"], words),
+                "caffeine_queries": choices,
+                "caffeine_guidance": "Specify preparation, cocoa percentage or exact product. No default dose."}
+    else:
+        return result
+    return {**result, "items": _matching_items(result["items"], words),
+            "caffeine_reference": {"name": key, **ref}}
+
+
+def _matching_items(items, words):
+    # The catalogue uses fuzzy substring search (e.g. 'tea' can match 'steak').
+    required = set(words.split()) & {"coffee", "tea", "chocolate", "espresso", "red", "bull", "monster", "energy", "mints"}
+    return [item for item in items
+            if required <= set(_words(f"{item.get('brand') or ''} {item.get('name') or ''}").split())]
+
+
 async def nutrition_exchange(client, config, job):
     """Accept only a response bound to this operation, record, revision and phase."""
     op, phase, args = job["operation"], job["state"], job["payload"]
@@ -125,6 +215,8 @@ async def nutrition_exchange(client, config, job):
             raise ValueError("Mismatched day")
         if preview:
             result = preview_fields(args, result["items"])
+        elif op == "search_foods":
+            result = caffeine_lookup(args["query"], result, args.get("source"))
         return {"outcome": expected, "result": result}
     rev = args.get("expected_revision", 0) + 1
     if r.get("record_id") != args["record_id"] or type(r.get("revision")) is not int or r["revision"] != rev:

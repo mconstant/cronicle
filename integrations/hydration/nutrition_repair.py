@@ -313,7 +313,8 @@ def verify_day(before, after, payloads):
                   "supplement_reconciliation"):
         if field not in before or field not in after or before[field] != after[field]:
             raise VerificationError(f"Day readback changed an invariant ({field}).")
-    expected = {item["entry_id"]: deepcopy(item) for item in before["items"]}
+    original = {item["entry_id"]: item for item in before["items"]}
+    expected = deepcopy(original)
     observed = {item["entry_id"]: item for item in after["items"]}
     if expected.keys() != observed.keys():
         raise VerificationError("The entry ID set changed.")
@@ -386,7 +387,10 @@ def verify_day(before, after, payloads):
             continue
         additions = touched[code]
         newly_applicable = sum(
-            item.get("water_method") == "plain_water" and code != "water" for item, _ in additions
+            (not original[item["entry_id"]].get("unresolved_caffeine", True)
+             if code == "caffeine" and "other_sourced_contribution" in previous
+             else item.get("water_method") == "plain_water" and code != "water")
+            for item, _ in additions
         )
         if (
             actual["contributors"] != previous["contributors"] + len(additions)

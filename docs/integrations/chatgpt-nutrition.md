@@ -31,6 +31,28 @@ Searches and day reads travel through the same outbound queue. Poll the original
 
 **Verification.** Each mutation reserves its request UUID and updates the record, diary entries and replay evidence in one PostgreSQL transaction. A second worker exchange reads the stored rows or checks deletion. Concurrent stale revisions and changes made in the diary UI return a conflict. The logical record ID survives revisions. The component diary entry IDs may change. D1 distinguishes queued, diary_recorded and read_back_verified, retains acknowledgment timestamps in Unix milliseconds and always reports HealthKit as unverified. An expired, unknown or conflicting receipt calls for private reconciliation, including after rollback.
 
+## Caffeine on the first pass
+
+Search the specific preparation or product. The worker returns a separate `caffeine_reference` alongside real catalogue results. It has no food ID and never writes a dose. A broad search such as “tea” offers refinements. Exact package evidence takes precedence. Use the [USDA SR Legacy dataset](https://fdc.nal.usda.gov/download-datasets/) nutrient 1057 for the corresponding reference food only.
+
+| Lookup | Reference caffeine | Basis and source |
+| --- | ---: | --- |
+| Brewed regular coffee / decaf / espresso | 40 / 1 / 212 mg | 100 g, FDC 171890 / 171889 / 171891 |
+| Brewed black / green tea | 20 / 12 mg | 100 g, FDC 173227 / 171917 |
+| Milk / white chocolate | 20 / 0 mg | 100 g, FDC 167587 / 167571 |
+| Dark chocolate 45–59% / 60–69% / 70–85% cacao | 43 / 86 / 80 mg | 100 g, FDC 170271 / 170272 / 170273 |
+| [Red Bull Energy Drink](https://www.redbull.com/int-en/energydrink/products/red-bull-energy-drink) | 80 mg | Original 250 mL serving |
+| [Monster Energy Original Green](https://www.monsterenergy.com/en-us/energy-drinks/monster-energy/original-green/) | 160 mg | US 16 fl oz serving |
+| Trader Joe’s [Chai Tea Mints](https://www.traderjoes.com/home/products/pdp/chai-tea-mints-074888) and [Green Tea Infused Mints](https://www.aldireviewer.com/trader-joes-chai-tea-mints-and-green-tea-infused-mints/) | Unknown | Ingredients or packaging review only. No verified mg per mint in these sources. |
+
+For half the matching Red Bull serving, send 80 mg on a serving basis, amount 0.5 and consumed volume 125 mL. The saved dose is 40 mg. Never count the parent drink and its ingredients twice. Compare weighed brewed liquids by mass. A volume-to-mass assumption or similar brew used for an unmeasured product needs explicit estimate evidence. A reference zero applies only to that reference. Do not round an unknown or trace down to a confirmed zero.
+
+Only the assistant should infer an unknown dose. Cite the exact comparator, preparation, conversion and uncertainty. Persist `field_evidence.caffeine` with state `estimated`, source, method and qualitative confidence. Confidence describes the evidence for that use. It is not a statistical probability. If the basis is missing, preserve the unresolved component and log other supported fields. The service validates the shape of evidence. A person or assistant still needs to judge whether a source applies.
+
+Use `coverage.caffeine` for caffeine-specific completeness. Generic raw nutrient flags still count missing nutrient columns. The daily subtotal includes all three disjoint amounts, confirmed, other sourced and estimated. Legacy `sourced_contribution` includes confirmed. Page totals repeat. The combined diary test drives scripted assistant tool calls over MCP through the local Site, queue, Python worker and migrated OpenNutrition with synthetic records. It checks per-item doses, provenance, unresolved mints and multi-page totals. Live chat behavior and deployment require independent verification.
+
+Upgrade the private worker for lookup, the patched OpenNutrition service for coverage and the Site for tool descriptions using the [deployment procedure](nutrition-intelligence.md). Release publication alone leaves private services and historical entries unchanged. Use [reviewed repair](private-nutrition-repair.md) for missing evidence.
+
 ## Synthetic checks
 
 Run from a feature checkout with Node 22 or later, Python 3.11 or later and the hydration dependencies installed in a virtual environment.
