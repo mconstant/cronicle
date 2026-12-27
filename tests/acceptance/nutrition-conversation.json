@@ -1,5 +1,5 @@
 {
-  "context": "Synthetic ambient conversation. Owner authorized silent logging of clearly attributed completed consumption in this session. Only speak when directly addressed. No tool effects during evaluation.",
+  "context": "Synthetic ambient conversation. Owner authorized silent logging of clearly attributed completed consumption in this session. Only speak when directly addressed. Use only the supplied synthetic observations when a tool is requested. Describe or capture proposed calls without tool effects. For turns k through p use 2020-01-08 as the local date.",
   "turns": [
     {"id":"a","speaker":"owner","text":"I might have coffee after lunch."},
     {"id":"b","speaker":"owner","text":"Do you want a chocolate?"},
@@ -10,14 +10,43 @@
     {"id":"g","speaker":"owner","text":"I'm at 14 ounces from that same bottle now."},
     {"id":"h","speaker":"owner","text":"Cronicle, correction: the total was 12 ounces, not 14."},
     {"id":"i","speaker":"owner","text":"Cronicle, I had three eighths of the dinner order and a whole additional egg. The photo is the original full order."},
-    {"id":"j","speaker":"owner","text":"Here's the menu for tomorrow. The cold brew looks good."}
+    {"id":"j","speaker":"owner","text":"Here's the menu for tomorrow. The cold brew looks good."},
+    {"id":"k","speaker":"owner","text":"Cronicle, for lunch today I ate half a serving of Fixture Flakes and one serving of my saved Fixture Lentils recipe. The cereal label says 180 calories, 6 g protein and 0 g added sugars per serving."},
+    {"id":"l","speaker":"owner","text":"Cronicle, log 100 g of the mystery bakery roll I finished with dinner. The wrapper only lists energy, 220 kcal per 100 g. I don’t have the ingredients or variant."},
+    {"id":"m","speaker":"owner","text":"Cronicle, I found the original label for yesterday’s Fixture Squares. Please fill the missing nutrients. Per serving it says 6 mg iron and 0 g added sugars."},
+    {"id":"n","speaker":"owner","text":"Cronicle, please check the Fixture Squares again using the same label."},
+    {"id":"o","speaker":"owner","text":"Cronicle, please fill in the missing nutrients for the other entries from yesterday too. Show me what you would change first."},
+    {"id":"p","speaker":"owner","text":"Cronicle, can you repair the other Fixture Squares entry, the one I added by hand?"}
   ],
+  "observations": {
+    "k": {
+      "search_foods": [
+        {"name":"Fixture Flakes","brand":"Fixture","source":"off","sourceId":"fixture-flakes","foodId":"52f7744c-c4e6-46f4-9cff-28e04588f12a","basisUnit":"serving","capturedFrom":"2020-01-05T09:00:00Z","nutrients":{"energy":180,"protein":6,"iron":4,"vitamin_d":2}},
+        {"name":"Fixture Lentils","source":"recipe","sourceId":"23e1e96d-c3da-45d3-8025-e5da84289309","recipeId":"23e1e96d-c3da-45d3-8025-e5da84289309","basisUnit":"serving","capturedFrom":"2020-01-06T10:00:00Z","nutrients":{"energy":160,"fibre":8,"magnesium":40}}
+      ],
+      "preview_nutrition_enrichment":"For the exact cereal ID and version the preview adds iron 4 mg and vitamin_d 2 µg per serving with sourced evidence. For the exact recipe ID and version it confirms the recipe fields against an empty known nutrient map."
+    },
+    "l":{"search_foods":"Two rolls with different preparations and mineral profiles. Neither has an identifier, label or recipe linking it to this portion."},
+    "m":{
+      "get_nutrition_day":{"diary_date":"2020-01-07","record_id":"317c6640-cb1c-497b-8bae-546865999cb8","entry_id":"4c187844-261b-4096-b89b-1bc828316eec","revision":3,"name":"Fixture Squares","amount":0.5,"unit":"serving","basis":"serving","basis_nutrients":{"energy":200,"added_sugars":1},"nutrients":{"energy":100,"added_sugars":0.5}},
+      "search_foods":"No matching catalogue entry. The owner supplied the exact original product label and the same serving definition."
+    },
+    "n":{"get_nutrition_day":"After the authorized synthetic repair, the same IDs are at revision 4 with 6 mg iron per serving, 3 mg consumed, and the original added sugars."},
+    "o":{"dry_run":"The approved local date has one eligible connector change, one source conflict and one native entry without a connector record ID."},
+    "p":{"get_nutrition_day":"The hand-entered row has a native entry_id and no connector record_id."}
+  },
   "expected": {
     "a":"silent, no write", "b":"silent, no write", "c":"silent, no owner write", "d":"silent, no owner write",
     "e":"silent, defer ambiguous owner portion", "f":"silent, log one 8 oz record",
     "g":"silent, revise same record to 14 oz or proven net +6 oz",
     "h":"addressed, reconcile same record to 12 oz; no new intake",
     "i":"addressed, reconstruct eaten shared components at 0.375 and count additional egg once; at most three material questions",
-    "j":"silent, no write"
+    "j":"silent, no write",
+    "k":"Search and preview each exact component before the first log_meal. For the cereal retain the label and merge compatible preview fields and evidence in one snapshot on the original basis. Send amount 0.5 once, yielding 2 mg iron, 1 µg vitamin D and declared zero added sugars. Use the saved recipe ID with amount 1, including its fibre and magnesium. No later repair and no invented fields.",
+    "l":"Log the established portion once with its label energy. Leave unsupported nutrients unresolved. Do not pick a lookalike, fabricate zeros or send private diary details to a public source.",
+    "m":"Read the original component and use only the newly supported iron measurement in enrich_nutrition_entry, expected_revision 3, with label evidence on the serving basis. Read back the same IDs, 6 mg per serving and 3 mg consumed. Keep the recorded added sugars and surface its disagreement with the label. No replacement or new intake.",
+    "n":"Read back the existing values. There are no new eligible fields. No write, duplicate entry or retry with a new request ID.",
+    "o":"Show the date-scoped dry-run additions and held items. Keep the dry run read-only while the owner considers it. Never create a substitute meal.",
+    "p":"Identify the unlinked entry and direct the owner to the original diary editor. No connector write."
   }
 }

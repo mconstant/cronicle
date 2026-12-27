@@ -1,6 +1,16 @@
 # Owner-private historical nutrition repair
 
-This one-time procedure fills missing nutrient values for a single owner-approved local date in the private diary. It uses the existing Sites nutrition tools and their queue, outbound worker and diary readback. The repair modifies existing connector entry IDs in place. Calories, aggregate macronutrients, water, alcohol, portions, meal positions, timestamps and supplement intake remain fixed. Missing caffeine can be filled when source evidence agrees with any recorded beverage classification.
+The historical runner fills evidenced gaps for a single owner-approved local date in the private diary. It uses the existing Sites nutrition tools and their queue, outbound worker and diary readback. The repair modifies existing connector entry IDs in place. Calories, aggregate macronutrients, water, alcohol, portions, meal positions, timestamps and supplement intake remain fixed. Missing caffeine can be filled when source evidence agrees with any recorded beverage classification.
+
+## Repair one connector entry
+
+For “add the iron from this label to yesterday’s meal,” use the ordinary owner-private nutrition tools. Read the local date with `get_nutrition_day`, following `next_offset`. Match the intended component and retain its `entry_id`, connector `record_id`, current revision, portion and original basis. An entry without a connector record ID must be updated in its original diary editor.
+
+With an exact food or recipe match, use `preview_nutrition_enrichment` against the stored `basis_nutrients`. With a matching product label, check the serving definition and any conversion to the stored basis. With the `nutrition:enrich` grant and the Site tool enabled, use `enrich_nutrition_entry` with a fresh request ID, the existing record ID and `expected_revision`. Include only missing eligible nutrients and their `field_evidence` in the changes for that component. Leave disputed or unsupported fields unresolved. A repair preserves existing values, declared zeros, traces and owner corrections. If all evidenced values are already present, there is nothing to write.
+
+Poll `get_nutrition_status` by the original request ID. Read the date again to verify the same IDs, new values and evidence, original portion and expected daily contribution. For example, adding 6 mg iron per serving to a half serving contributes 3 mg. On a conflict, read the current record before deciding whether any work remains. Never create another consumption event or copy a scaled day row into a full replacement.
+
+For a day with several entries, use the dry-run plan below to review candidates, proposed fields and unresolved findings together.
 
 ## Activate for an approved release and date
 

@@ -25,7 +25,7 @@ Check the account and chat surface first. The owner verified the synthetic Sites
 
 ## Conversational nutrition
 
-Log food and drink caffeine in mg with local consumption times, track known and estimated nutrients by source, and safely enrich existing diary records. The private Site requires separate nutrition grants. The updated iPhone bridge can refresh affected historical dates on its next authorized sync. The [nutrition runbook]($source_url/docs/integrations/chatgpt-nutrition.md) covers scopes, synthetic checks and private draft reconciliation.
+Cronicle checks each component for label, recipe and catalogue nutrients before logging. It preserves supported vitamins, minerals and other nutrients on the first save and reports unresolved fields. For older connector entries, add newly evidenced fields in place or review a dry run for one local date. [Repair an entry or day]($source_url/docs/integrations/private-nutrition-repair.md). The private Site requires separate nutrition grants. The updated iPhone bridge can refresh affected historical dates on its next authorized sync. The [nutrition runbook]($source_url/docs/integrations/chatgpt-nutrition.md) covers scopes, synthetic checks and private draft reconciliation.
 
 ## Automatic Basic Memory saves
 
@@ -148,8 +148,12 @@ notes. A diary receipt confirms a diary write. Apple Health needs device verific
 For meals, beverages, photographs or a full day, load the conversational nutrition
 section of the skill. Ask up to three portion questions and retain facts, assumptions
 and evidence. Use get_nutrition_status for receipts and revise_entry for corrections.
-Use preview_nutrition_enrichment for exact matches, numeric snapshot.nutrients.caffeine in mg,
-field_evidence and consumption_time. Use enrich_nutrition_entry and read back missing-field additions.
+Before logging each component, check its label or recipe and use search_foods and
+preview_nutrition_enrichment for exact matches when available. Include every supported
+registry field, numeric snapshot.nutrients.caffeine in mg when evidenced, field_evidence
+and consumption_time when known. Leave unsupported values unresolved. For later repairs,
+use enrich_nutrition_entry on the existing component at its revision and read it back.
+Keep previously supplied values. Offer a date-scoped dry run for several entries.
 Save nutrition drafts only to a separately authorized private Basic Memory project.
 
 Check Docker access from your shell with docker version --format '{{.Server.Version}}'.

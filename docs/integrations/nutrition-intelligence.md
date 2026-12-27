@@ -1,6 +1,14 @@
 # Nutrient evidence and release acceptance
 
-The v1.17.0 candidate extends the existing v0.3.3 private diary patch. A captured snapshot is an observation on one original serving, 100 g or 100 mL. The component amount determines the multiplier. Daily totals use scaled diary values. Nutrient concentrations, evidence bounds and the selected product formulation stay on the original basis.
+The nutrition connector uses the pinned OpenNutrition v0.3.3 private diary patch. A captured snapshot is an observation on one original serving, 100 g or 100 mL. The component amount determines the multiplier. Daily totals use scaled diary values. Nutrient concentrations, evidence bounds and the selected product formulation stay on the original basis.
+
+## Capture nutrients on the first log
+
+For every consumed component, collect the nutrients supported by the label, exact restaurant portion, measured recipe or matched catalogue food before submitting the meal or beverage. Search the private catalogue by product name, identifier or ingredient. Public lookups use only public product or ingredient details. Keep diary rows, photos, private recipes and owner information out of those lookups.
+
+For an exact catalogue match, preview its missing fields with the available search grant. Use the food or recipe ID directly if its snapshot captures all the evidence. If a label adds measurements, combine those observations with the compatible preview values and field evidence in one custom snapshot. Keep each source on the stated serving, 100 g or 100 mL basis and apply the consumed portion once. For example, a label that declares 0 g added sugars per serving and a matching preview with 6 mg iron per serving give 0 g added sugars and 3 mg iron for half a serving. A missing iodine measurement stays unknown.
+
+For a sparse custom connector snapshot, the diary also checks its local USDA catalogue during the write. It requires one exact unbranded multiword name including preparation, the same mass or volume basis, a reliable positive matching anchor such as protein or energy, and agreement on shared nutrient values. It adds eligible positive values as estimates with the source ID. It skips drinks, beverage-like names and serving-based matches, and never infers water, alcohol, caffeine, zeros or traces by this rule. Ambiguity, incompatible evidence or a missing reference leaves the submitted snapshot as supplied. This lookup preserves existing fields and evidence, including an explicit unknown. The owner can later supply evidence for unresolved fields.
 
 ## Failure chain and regressions
 
@@ -16,7 +24,7 @@ The v1.17.0 candidate extends the existing v0.3.3 private diary patch. A capture
 
 ## Connector contract
 
-- A search result identifies a candidate. The optional read-only preview accepts its exact food or recipe ID, name, basis, and known nutrient map. For a serving or recipe include the selected capture timestamp. The worker uses the same planner as the historical job and its existing search grant. No portion is written by a preview.
+- A search result identifies a candidate. The read-only preview accepts its exact food or recipe ID, name, basis, and known nutrient map. For a serving or recipe include the selected capture timestamp. The worker uses the same planner as the historical job and its existing search grant. No portion is written by a preview.
 - An entry can carry a default `consumption_time`; a component can override it. Use `local_time`, `timezone`, `approximate` and `reported`. A late log retains the local diary date and reported time. Readback includes `logged_at`.
 - `snapshot.nutrients` and `snapshot.field_evidence` use canonical registry keys. Evidence holds state, source, method, confidence and optional low/high on the original basis. Record the label, source ID or URL in source. Method records match, calculation and portion assumptions. Store missing measurements as absent numeric fields. Declared zeros and traces can both be numeric zero and retain different states.
 - `get_nutrition_day` returns combined totals and registry-wide coverage. `known_subtotal` includes estimates; `sourced_contribution` includes explicitly confirmed values. Never add the confirmed subset again. Null subtotal indicates no numeric observation. An explicitly not-applicable value or absent supplement ingredient does not create a missing meal measurement. Check `unresolved_caffeine` for individual sources. Read every page, including supplement-only pages. A new UUID starts each read and the original UUID retrieves its receipt. Send `expected_day_version` on subsequent pages and restart on conflict.
@@ -44,6 +52,6 @@ The local and CI suites use synthetic diary content. The published repository ca
 | H–J | The combined fixture verifies identical component IDs and water, a real second planner run and rollback. The historical runner tests complete-day validation and interruptions. Coverage tests distinguish zeros, traces, partials and entirely missing fields. |
 | K | D1 lease/replay tests, exact receipts, interrupted jobs, date/version validation, native edit conflicts and conditional rollback. |
 | L | Native payload and historical refresh tests, iOS shell compilation in CI. Device consent, source samples and downstream observations remain separate acceptance steps. |
-| M | Use the synthetic turns in `tests/acceptance/nutrition-conversation.json` with the packaged skill. Withhold the expected answers during the run and compare speech, owner attribution, writes and cumulative corrections. Packaging tests exercise instruction distribution. |
+| M | Use the synthetic turns in `tests/acceptance/nutrition-conversation.json` with the packaged skill. Withhold the expected answers during the run and compare speech, owner attribution, the first payload for each component, conditional repairs and cumulative corrections. Supply the matching synthetic tool observations during the rehearsal. Packaging tests exercise instruction distribution. |
 
 [Private historical repair configuration and CLI](private-nutrition-repair.md)
