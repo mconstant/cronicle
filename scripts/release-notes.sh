@@ -19,6 +19,10 @@ if [[ "$version" != "$actual" ]]; then
 fi
 
 cat <<NOTES
+## Adaptive nutrition
+
+Read [daily targets and weekly evidence]($source_url/docs/integrations/adaptive-nutrition.md) after upgrading the private connector and diary. Recommendations preserve current goals. Applying a change requires separate permission. This release skips Apple CI and distribution.
+
 ## Caffeine accounting
 
 The private connector can return [caffeine references and evidence limits]($source_url/docs/integrations/chatgpt-nutrition.md#caffeine-on-the-first-pass) for specific drinks, chocolates and tea mints. Daily coverage separates potential sources from unrelated missing fields. The chat skills distinguish confirmed, other sourced, estimated and unresolved amounts. The synthetic connector test checks 12 products across multiple diary pages. Upgrade the private services separately. This CLI and chat release does not modify existing diary rows or ship an Apple build.

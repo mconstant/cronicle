@@ -113,7 +113,7 @@ def independent_nutrition_tag(context):
     container = yaml.safe_load((workflows / "container.yml").read_text())
     quality = yaml.safe_load((workflows / "quality.yml").read_text())
     phone = yaml.safe_load((workflows / "phone.yml").read_text())
-    version = "v1.18.1"
+    version = "v1.19.0"
     tag = f"refs/tags/{version}"
     branch = f"release/cli-chat-{version}"
     apple_gate = container["jobs"]["quality"]["with"]["check_apple"]
@@ -133,3 +133,7 @@ def independent_nutrition_tag(context):
     assert "needs.publish.result == 'success'" in release["if"]
     assert f"github.ref == '{tag}' && needs.watch.result == 'skipped'" in release["if"]
     assert tag in container["concurrency"]["group"]
+    flight = yaml.safe_load((workflows / "testflight.yml").read_text())
+    for source in ("github.event.workflow_run.head_branch", "inputs.tag"):
+        assert f"{source} != '{version}'" in flight["jobs"]["validate"]["if"]
+    assert version == context.actual

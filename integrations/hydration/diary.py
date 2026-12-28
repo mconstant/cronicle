@@ -86,8 +86,9 @@ async def record_water(client, origin, token, payload):
     return {"diary": "recorded", **payload, "entry_id": receipt["entry_id"], "healthkit": "unverified"}
 
 
-NUTRITION_READS = {"preview_nutrition_enrichment", "search_foods", "get_nutrition_day"}
-NUTRITION_WRITES = {"log_meal", "log_beverage", "revise_entry", "remove_entry", "enrich_nutrition_entry", "rollback_nutrition_enrichment"}
+TARGET_READS = {"get_nutrition_targets", "get_nutrition_trends"}
+NUTRITION_READS = TARGET_READS | {"preview_nutrition_enrichment", "search_foods", "get_nutrition_day"}
+NUTRITION_WRITES = {"apply_nutrition_adjustment", "rollback_nutrition_adjustment", "log_meal", "log_beverage", "revise_entry", "remove_entry", "enrich_nutrition_entry", "rollback_nutrition_enrichment"}
 
 
 # Public references are lookup evidence, never diary entries or automatic estimates.
@@ -211,8 +212,12 @@ async def nutrition_exchange(client, config, job):
         result = r["result"]
         if not isinstance(result, dict) or not isinstance(result.get("items"), list):
             raise ValueError("Invalid read result")
-        if op == "get_nutrition_day" and result.get("diary_date") != args["diary_date"]:
+        if op in TARGET_READS and result.get("timezone") != args["timezone"]:
+            raise ValueError("Mismatched timezone")
+        if op in TARGET_READS | {"get_nutrition_day"} and result.get("diary_date") != args["diary_date"]:
             raise ValueError("Mismatched day")
+        if op in TARGET_READS:
+            target_context(result)
         if preview:
             result = preview_fields(args, result["items"])
         elif op == "search_foods":
@@ -243,3 +248,47 @@ def preview_fields(args, matches):
                   for record in proposed.records for change in record["changes"]],
         "findings": [{k: v for k, v in finding.items() if k in {"reason", "field"}} for finding in proposed.findings],
     }
+
+
+def activity_context(rows, day, zone):
+    """One aggregate per local day. Never sum overlapping devices or add burn to targets."""
+    limits = {"active_kcal": 6000, "resting_kcal": 5000, "weight_kg": 500,
+              "exercise_minutes": 1440, "walking_steps": 100000, "completed_workouts": 30}
+    values = {k: set() for k in limits}
+    partial = False
+    for row in rows:
+        if row.get("date") != day or row.get("timezone") != zone:
+            continue
+        if row.get("complete") is not True:
+            partial = True
+            continue
+        for key, limit in limits.items():
+            value = row.get(key)
+            if value is None:
+                continue
+            if type(value) not in (int, float) or not 0 <= value <= limit or (
+                key in ("weight_kg", "resting_kcal") and value == 0
+            ) or (key in ("completed_workouts", "walking_steps") and type(value) is not int):
+                partial = True
+                continue
+            values[key].add(value)
+    return {"values": {k: next(iter(v)) for k, v in values.items() if len(v) == 1},
+            "conflicts": [k for k, v in values.items() if len(v) > 1], "partial": partial}
+
+
+def target_context(result):
+    import json
+    profile = {}
+    if path := os.environ.get("NUTRITION_PROFILE_FILE"):
+        profile = json.loads(Path(path).read_text())
+    day = result["day"]
+    effective = day["targets"] or {}
+    defaults = profile.get("baseline", {})
+    allowed = ("energy", "protein", "carbohydrate", "fat", "fibre", "fibre_max", "water")
+    result["provisional"] = {k: defaults[k] for k in allowed if k in defaults and k not in effective
+                             and type(defaults[k]) in (int, float) and defaults[k] > 0
+                             and not (k == "fibre_max" and "fibre" in effective)}
+    rows = profile.get("activity", [])
+    result["activity"] = activity_context(rows, result["diary_date"], result["timezone"])
+    for item in result["items"]:
+        item["activity"] = activity_context(rows, item["diary_date"], result["timezone"])
