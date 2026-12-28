@@ -821,7 +821,8 @@ class LedgerTest(unittest.TestCase):
     def test_packaged_nutrition_intelligence(self):
         for name in ("cronicle", "cronicle-chat"):
             text = (Path(os.environ["CRONICLE_SKILLS"]) / name / "SKILL.md").read_text()
-            for term in ("snapshot.nutrients.caffeine", "field_evidence", "enrich_nutrition_entry",
+            for term in ("get_nutrition_targets", "get_nutrition_trends", "apply_nutrition_adjustment",
+                         "rollback_nutrition_adjustment", "preview_hash", "snapshot.nutrients.caffeine", "field_evidence", "enrich_nutrition_entry",
                          "preview_nutrition_enrichment", "consumption_time", "known subtotal",
                          "unresolved sources", "three eighths", "I might have coffee",
                          "only speak when directly addressed"):

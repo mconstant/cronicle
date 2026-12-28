@@ -105,3 +105,5 @@ Use the owner's selected private Basic Memory destination. Read the draft at its
 Persist the chosen record and request UUIDs in the draft before submission. On interruption reuse those UUIDs and inspect the current receipt and day. Read back each completed revision, check the expected change in daily nutrient totals and water, and verify counts against the pre-import baseline. Use a checksum-guarded private draft update and read it back. Keep the list and all totals out of the PR and shared notes.
 
 On the iPhone refresh each affected date in the native app with its Health permissions enabled. Inspect OpenNutrition's source-specific Apple Health samples for water and each exported nutrient, including both dates of a moved entry. Compare amounts to the diary's rounded export and check that repeated refreshes replace the daily sample. Record `apple_health_verified` privately only for dates and fields independently observed. Record pending device verification wherever evidence is missing.
+
+See [adaptive nutrition](adaptive-nutrition.md) for permissions, reports and recovery.

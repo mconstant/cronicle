@@ -45,11 +45,18 @@ index 0000000..f356ca9
 +--> statement-breakpoint
 +INSERT INTO nutrition_health_refresh (user_id, date)
 +SELECT DISTINCT user_id, date FROM diary_entries WHERE snapshot ? 'cronicle';
+diff --git a/drizzle/0025_target_receipts.sql b/drizzle/0025_target_receipts.sql
+new file mode 100644
+index 0000000..7685d72
+--- /dev/null
++++ b/drizzle/0025_target_receipts.sql
+@@ -0,0 +1 @@
++ALTER TABLE cronicle_requests ADD COLUMN target_change jsonb;
 diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
-index e623d5f..9c06745 100644
+index e623d5f..d9943d5 100644
 --- a/drizzle/meta/_journal.json
 +++ b/drizzle/meta/_journal.json
-@@ -155,6 +155,27 @@
+@@ -155,6 +155,34 @@
        "when": 1796712708367,
        "tag": "0021_search_text_han_ext",
        "breakpoints": true
@@ -74,22 +81,30 @@ index e623d5f..9c06745 100644
 +      "when": 1798200000003,
 +      "tag": "0024_nutrition_health_refresh",
 +      "breakpoints": true
++    },
++    {
++      "idx": 25,
++      "version": "7",
++      "when": 1798200000004,
++      "tag": "0025_target_receipts",
++      "breakpoints": true
      }
    ]
 -}
 \ No newline at end of file
 +}
 diff --git a/local/migrations.gen.ts b/local/migrations.gen.ts
-index e0a0f0e..e55e165 100644
+index e0a0f0e..c4e376a 100644
 --- a/local/migrations.gen.ts
 +++ b/local/migrations.gen.ts
-@@ -22,4 +22,7 @@ export const MIGRATIONS: { tag: string; when: number; sql: string }[] = [
+@@ -22,4 +22,8 @@ export const MIGRATIONS: { tag: string; when: number; sql: string }[] = [
    { tag: "0019_search_text_han", when: 1796610044000, sql: "-- Search keys now keep Han characters (src/modules/foods/text.ts). Before, every character outside\n-- a-z0-9 counted as punctuation to the key, so a name like 鸡胸肉 was stored as an empty key and no\n-- Chinese search could ever match it. For the rows whose name, brand or names contain Han characters\n-- but whose search_text has none, repair the key once.\n--\n-- The new key mirrors searchKey exactly: NFD, combining marks stripped, lowercase, ß to ss, đ (and\n-- the Đ a C-locale lower() leaves) to d, then everything but a-z 0-9 % . , + space and the Han ranges\n-- (iteration mark, extension A, unified ideographs, compatibility) turned into spaces.\n--\n-- If the old search_text is already a phrase inside the new key (the common case: the old key is the\n-- same Latin name without its Han characters), keep the new key alone. Otherwise put the new key in\n-- front of the old text, so the 2,000-character cap trims the old key, never the new words, and any\n-- legacy alias the new key does not cover stays searchable. Rows whose search_text already carries\n-- Han are left alone, so running this again is harmless. Run it with the app stopped (the image's\n-- AUTO_MIGRATE does that on start), as 0018: docs/backup-restore.md, Upgrades.\nWITH \"food_candidates\" AS (\n  SELECT \"id\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(concat_ws(' ', \"name\", \"brand\", (SELECT string_agg(v, ' ') FROM jsonb_each_text(\"names\") AS t(k, v) WHERE v <> \"name\")), NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"new_key\",\n    \"search_text\"\n  FROM \"foods\"\n  WHERE concat_ws(' ', \"name\", \"brand\", \"names\"::text) ~ '[々㐀-䶿一-鿿豈-﫿]'\n    AND \"search_text\" !~ '[々㐀-䶿一-鿿豈-﫿]'\n)\nUPDATE \"foods\" AS f\nSET \"search_text\" = left(\n  CASE\n    WHEN btrim(c.\"search_text\") = '' OR position(' ' || btrim(c.\"search_text\") || ' ' in ' ' || c.\"new_key\" || ' ') > 0 THEN c.\"new_key\"\n    ELSE btrim(c.\"new_key\" || ' ' || c.\"search_text\")\n  END, 2000)\nFROM \"food_candidates\" AS c\nWHERE f.\"id\" = c.\"id\";\n--> statement-breakpoint\nWITH \"supplement_candidates\" AS (\n  SELECT \"id\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(concat_ws(' ', \"name\", \"brand\"), NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"new_key\",\n    \"search_text\"\n  FROM \"supplements\"\n  WHERE concat_ws(' ', \"name\", \"brand\") ~ '[々㐀-䶿一-鿿豈-﫿]'\n    AND \"search_text\" !~ '[々㐀-䶿一-鿿豈-﫿]'\n)\nUPDATE \"supplements\" AS s\nSET \"search_text\" = left(\n  CASE\n    WHEN btrim(c.\"search_text\") = '' OR position(' ' || btrim(c.\"search_text\") || ' ' in ' ' || c.\"new_key\" || ' ') > 0 THEN c.\"new_key\"\n    ELSE btrim(c.\"new_key\" || ' ' || c.\"search_text\")\n  END, 2000)\nFROM \"supplement_candidates\" AS c\nWHERE s.\"id\" = c.\"id\";\n" },
    { tag: "0020_saved_meal_entry", when: 1796675262746, sql: "-- A diary entry remembers the saved meal it was logged from, so a meal plan can tell what is eaten.\nALTER TABLE \"diary_entries\" ADD COLUMN \"saved_meal_id\" uuid;--> statement-breakpoint\nALTER TABLE \"diary_entries\" ADD CONSTRAINT \"diary_entries_saved_meal_id_saved_meals_id_fk\" FOREIGN KEY (\"saved_meal_id\") REFERENCES \"public\".\"saved_meals\"(\"id\") ON DELETE set null ON UPDATE no action;" },
    { tag: "0021_search_text_han_ext", when: 1796712708367, sql: "-- 0021 repairs search_text after 0019 (0020 is the saved-meal column). 0019 was already merged into release-0.3.2 before its\n-- Han range was corrected, and drizzle only compares a migration's timestamp, not its SQL text:\n-- a database that ran the old 0019 will never rerun a changed 0019. This migration has a new tag and\n-- a new \"when\", so every database runs it once.\n--\n-- It also takes the range from BMP-only to every CJK block through U+323AF (extensions B-H, I and\n-- the compatibility supplement), and rewrites the old keys that kept U+A000-U+F8FF (Yi, Hangul,\n-- private use) because the old range accidentally treated those as Han.\n--\n-- The ranges mirror src/modules/foods/scripts.ts. Kana and Hangul are declared there for the future\n-- Japanese and Korean packs; this migration does not enable them.\n--\n-- Idempotent: the second CASE keeps an old key that already contains the new key, so a second run\n-- does not duplicate aliases. Run with the app stopped, as 0019: docs/backup-restore.md, Upgrades.\nWITH \"food_candidates\" AS (\n  SELECT \"id\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(concat_ws(' ', \"name\", \"brand\", (SELECT string_agg(v, ' ') FROM jsonb_each_text(\"names\") AS t(k, v) WHERE v <> \"name\")), NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿𠀀-𲎯]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"new_key\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(\"search_text\", NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿𠀀-𲎯]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"old_key\"\n  FROM \"foods\"\n  WHERE concat_ws(' ', \"name\", \"brand\", \"names\"::text) ~ '[々㐀-䶿一-鿿豈-﫿𠀀-𲎯]'\n     OR concat_ws(' ', \"name\", \"brand\", \"names\"::text) ~ '[ꀀ-]'\n     OR \"search_text\" ~ '[ꀀ-]'\n)\nUPDATE \"foods\" AS f\nSET \"search_text\" = left(\n  CASE\n    WHEN btrim(c.\"old_key\") = '' OR position(' ' || btrim(c.\"old_key\") || ' ' in ' ' || c.\"new_key\" || ' ') > 0 THEN c.\"new_key\"\n    WHEN position(' ' || btrim(c.\"new_key\") || ' ' in ' ' || btrim(c.\"old_key\") || ' ') > 0 THEN c.\"old_key\"\n    ELSE btrim(c.\"new_key\" || ' ' || c.\"old_key\")\n  END, 2000)\nFROM \"food_candidates\" AS c\nWHERE f.\"id\" = c.\"id\";\n--> statement-breakpoint\nWITH \"supplement_candidates\" AS (\n  SELECT \"id\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(concat_ws(' ', \"name\", \"brand\"), NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿𠀀-𲎯]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"new_key\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(\"search_text\", NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿𠀀-𲎯]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"old_key\"\n  FROM \"supplements\"\n  WHERE concat_ws(' ', \"name\", \"brand\") ~ '[々㐀-䶿一-鿿豈-﫿𠀀-𲎯]'\n     OR concat_ws(' ', \"name\", \"brand\") ~ '[ꀀ-]'\n     OR \"search_text\" ~ '[ꀀ-]'\n)\nUPDATE \"supplements\" AS s\nSET \"search_text\" = left(\n  CASE\n    WHEN btrim(c.\"old_key\") = '' OR position(' ' || btrim(c.\"old_key\") || ' ' in ' ' || c.\"new_key\" || ' ') > 0 THEN c.\"new_key\"\n    WHEN position(' ' || btrim(c.\"new_key\") || ' ' in ' ' || btrim(c.\"old_key\") || ' ') > 0 THEN c.\"old_key\"\n    ELSE btrim(c.\"new_key\" || ' ' || c.\"old_key\")\n  END, 2000)\nFROM \"supplement_candidates\" AS c\nWHERE s.\"id\" = c.\"id\";\n--> statement-breakpoint\n-- Accounts saved with a bare zh (or a region tag) still have a valid text value, but translator()\n-- and intlLocale() only know locale ids; move them to the script subtag the app now uses.\nUPDATE \"users\" SET \"locale\" = 'zh-Hans' WHERE lower(\"locale\") IN ('zh', 'zh-cn', 'zh-sg', 'zh-hans');\n" },
 +  { tag: "0022_cronicle_nutrition", when: 1798200000001, sql: "CREATE TABLE cronicle_records (\n  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  record_id uuid NOT NULL,\n  revision integer NOT NULL,\n  entry_ids jsonb NOT NULL,\n  fingerprint text NOT NULL,\n  removed boolean NOT NULL DEFAULT false,\n  PRIMARY KEY (user_id, record_id)\n);\n--> statement-breakpoint\nCREATE TABLE cronicle_requests (\n  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  request_id uuid NOT NULL,\n  record_id uuid NOT NULL,\n  operation text NOT NULL,\n  revision integer NOT NULL,\n  payload_hash text NOT NULL,\n  PRIMARY KEY (user_id, request_id)\n);\n" },
 +  { tag: "0023_nutrition_enrichment_inverse", when: 1798200000002, sql: "ALTER TABLE cronicle_requests ADD COLUMN enrichment_inverse jsonb;\n" },
 +  { tag: "0024_nutrition_health_refresh", when: 1798200000003, sql: "CREATE TABLE nutrition_health_refresh (\n  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  date date NOT NULL,\n  revision integer NOT NULL DEFAULT 1,\n  PRIMARY KEY (user_id, date)\n);\n--> statement-breakpoint\nINSERT INTO nutrition_health_refresh (user_id, date)\nSELECT DISTINCT user_id, date FROM diary_entries WHERE snapshot ? 'cronicle';\n" },
++  { tag: "0025_target_receipts", when: 1798200000004, sql: "ALTER TABLE cronicle_requests ADD COLUMN target_change jsonb;\n" },
  ]
 diff --git a/local/routes.gen.ts b/local/routes.gen.ts
 index 5b74c0d..2366817 100644
@@ -397,6 +412,14 @@ index baad564..3e8345c 100644
      }
  
      private func fail(_ call: CAPPluginCall, _ error: Error) {
+diff --git a/node_modules b/node_modules
+new file mode 120000
+index 0000000..dc75f17
+--- /dev/null
++++ b/node_modules
+@@ -0,0 +1 @@
++/tmp/cronicle-on-dev/node_modules
+\ No newline at end of file
 diff --git a/src/app/(app)/page.tsx b/src/app/(app)/page.tsx
 index 785380f..a1b1c96 100644
 --- a/src/app/(app)/page.tsx
@@ -695,7 +718,7 @@ index 663e741..e0346a2 100644
      setOutboxUser(userId)
      const t = translator(locale)
 diff --git a/src/db/schema.ts b/src/db/schema.ts
-index 3925882..1cb5e26 100644
+index 3925882..db5d146 100644
 --- a/src/db/schema.ts
 +++ b/src/db/schema.ts
 @@ -25,7 +25,7 @@ import {
@@ -757,7 +780,7 @@ index 3925882..1cb5e26 100644
    foodId: string | null
    recipeId?: string | null
    source: string
-@@ -776,3 +818,35 @@ export const idempotencyKeys = pgTable(
+@@ -776,3 +818,36 @@ export const idempotencyKeys = pgTable(
    },
    (t) => [primaryKey({ columns: [t.userId, t.key] })],
  )
@@ -785,6 +808,7 @@ index 3925882..1cb5e26 100644
 +  operation: text('operation').notNull(),
 +  revision: integer('revision').notNull(),
 +  payloadHash: text('payload_hash').notNull(),
++  targetChange: jsonb('target_change').$type<{ date: string; before: MacroTargets; after: MacroTargets; reason: string }>(),
 +  enrichmentInverse: jsonb('enrichment_inverse').$type<NutritionEnrichmentInverse[]>(),
 +}, (t) => [primaryKey({ columns: [t.userId, t.requestId] })])
 +
@@ -1723,6 +1747,19 @@ index d205b02..bb315c6 100644
      .from(diaryEntries)
      .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
    const intakes = await db
+diff --git a/src/modules/checkin/service.ts b/src/modules/checkin/service.ts
+index ea27993..2296925 100644
+--- a/src/modules/checkin/service.ts
++++ b/src/modules/checkin/service.ts
+@@ -54,7 +54,7 @@ export function wantedPace(user: User, trendKg: number | null): { kgPerWeek: num
+ }
+ 
+ /** Daily kcal for days that look completely logged, and every weigh-in, over the look-back window. */
+-async function dailyData(db: Db, userId: string, from: string, to: string, targets: Awaited<ReturnType<typeof targetHistory>>) {
++export async function dailyData(db: Db, userId: string, from: string, to: string, targets: Awaited<ReturnType<typeof targetHistory>>) {
+   const rows = (await db
+     .select({
+       date: diaryEntries.date,
 diff --git a/src/modules/diary/service.ts b/src/modules/diary/service.ts
 index 1e985a1..2ced8cd 100644
 --- a/src/modules/diary/service.ts
@@ -1802,8 +1839,7 @@ index 1e985a1..2ced8cd 100644
 @@ -160,9 +170,9 @@ export async function nextPosition(db: Db, userId: string, date: string, slot: s
    return (r?.m ?? -1) + 1
  }
--
-+
+ 
 -export async function addEntry(db: Db, user: User, input: AddEntryInput): Promise<DiaryEntry> {
 +export async function addEntry(db: Db, user: User, input: AddEntryInput, frozenSnapshot?: FoodSnapshot): Promise<DiaryEntry> {
    assertSlot(user, input.mealSlot)
@@ -2107,15 +2143,16 @@ index 0000000..e59a179
 +}
 diff --git a/src/modules/integration/nutrition.ts b/src/modules/integration/nutrition.ts
 new file mode 100644
-index 0000000..ff833e6
+index 0000000..dd8ae89
 --- /dev/null
 +++ b/src/modules/integration/nutrition.ts
-@@ -0,0 +1,809 @@
+@@ -0,0 +1,925 @@
 +// All mutations reserve the request, lock the record and update diary rows in one transaction.
-+import { and, eq, ilike, inArray, isNull, like, sql } from 'drizzle-orm'
++import { desc, isNotNull, and, eq, ilike, inArray, isNull, like, sql } from 'drizzle-orm'
 +import { z } from 'zod'
 +import type { Db } from '@/db'
 +import {
++  nutritionTargets, users, type MacroTargets,
 +  cronicleRecords as records,
 +  cronicleRequests as requests,
 +  diaryEntries,
@@ -2131,6 +2168,8 @@ index 0000000..ff833e6
 +import { NUTRIENT_CODES, type NutrientCode, type NutrientFlags, type NutrientMap } from '@/lib/nutrients/registry'
 +import { HttpError } from '@/server/http'
 +import { sha256, type User } from '@/server/session'
++import { dailyData, checkInState } from '../checkin/service'
++import { dayTargetsResolver } from '../account/dayTargets'
 +import { targetHistory, targetsOn } from '../account/service'
 +import { addEntry, addEntrySchema, deleteEntry, getDay, volumeMl, waterMl, type DiaryEntry } from '../diary/service'
 +import { getOwnRecipe, snapshotFromRecipe } from '../recipes/service'
@@ -2148,6 +2187,10 @@ index 0000000..ff833e6
 +import { registerNutritionRefresh } from './nutritionHealthRefresh'
 +
 +export const operations = {
++  get_nutrition_targets: 'nutrition:targets',
++  get_nutrition_trends: 'nutrition:targets',
++  apply_nutrition_adjustment: 'nutrition:adjust',
++  rollback_nutrition_adjustment: 'nutrition:adjust',
 +  search_foods: 'nutrition:search',
 +  get_nutrition_day: 'nutrition:day',
 +  log_meal: 'nutrition:log',
@@ -2772,7 +2815,116 @@ index 0000000..ff833e6
 +  throw new HttpError(413, 'nutrition_result_too_large')
 +}
 +
++const period = z.strictObject({ request_id: id, diary_date: z.iso.date(), timezone: z.string().min(1).max(64) })
++const adjustment = period.extend({ record_id: id, expected_revision: z.int().positive(), preview_hash: z.string().regex(/^[a-f0-9]{64}$/) })
++const shift = (date: string, n: number) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10)
++const macroKeys = ['energy', 'protein', 'carbohydrate', 'fat'] as const
++const macros = (m: MacroTargets) => macroKeys.map(k => m[k])
++
++async function adaptive(db: Db, who: User, op: Operation, phase: string, raw: unknown) {
++  const read = op === 'get_nutrition_targets' || op === 'get_nutrition_trends'
++  const a: z.infer<typeof period> & Partial<z.infer<typeof adjustment>> & { days?: number; target_request_id?: string } = op === 'get_nutrition_trends' ? period.extend({ days: z.int().min(1).max(28) }).parse(raw)
++    : read ? period.parse(raw) : op === 'apply_nutrition_adjustment' ? adjustment.parse(raw)
++    : adjustment.extend({ target_request_id: id }).parse(raw)
++  const date = a.diary_date
++  const userId = who.id
++  const envelope = { operation: op, request_id: a.request_id }
++  return db.transaction(async tx => {
++    const conn = tx as unknown as Db
++    const [user] = await tx.select().from(users).where(eq(users.id, userId))
++    if (user.settings.timezone && user.settings.timezone !== a.timezone) throw conflict()
++    let today: string
++    try {
++      today = new Intl.DateTimeFormat('en-CA', { timeZone: a.timezone }).format(new Date())
++    } catch { throw new HttpError(400, 'invalid_timezone') }
++    if (date > today) throw conflict()
++    const history = await targetHistory(conn, userId)
++    const base = targetsOn(history, date)
++    const current = history.filter(h => h.effectiveFrom <= date).at(-1)
++    const [last] = await tx.select().from(requests).where(and(eq(requests.userId, userId), isNotNull(requests.targetChange)))
++      .orderBy(desc(requests.revision)).limit(1)
++    const revision = last?.revision ?? 1
++    const recordId = last?.recordId ?? current?.id
++    const receipt = { ...envelope, record_id: recordId, revision: revision + 1 }
++    if ('expected_revision' in a && 'record_id' in a && 'preview_hash' in a) {
++      const [prior] = await tx.select().from(requests).where(and(eq(requests.userId, userId), eq(requests.requestId, a.request_id)))
++      if (prior) {
++        if (!prior.targetChange || prior.operation !== op || prior.payloadHash !== hash(a)) throw conflict()
++        if (phase === 'diary_recorded' && !history.some(h => h.effectiveFrom === date && hash(h.targets) === hash(prior.targetChange?.after))) throw conflict()
++        return { ...receipt, record_id: prior.recordId, revision: prior.revision, state: phase === 'queued' ? 'diary_recorded' : 'read_back_verified' }
++      }
++      if (phase !== 'queued' || date !== today || a.expected_revision !== revision || a.record_id !== recordId) throw conflict()
++    }
++    const state = await checkInState(conn, user, date)
++    const day = (await dayTargetsResolver(conn, user))(base, date)
++    const change = last?.targetChange
++    const { by: evidence } = await dailyData(conn, userId, shift(date, -21), shift(date, -1), history)
++    const recent = [...evidence].filter(([d]) => d >= shift(date, -7))
++    const complete = recent.filter(([, v]) => v.intake !== undefined).length
++    const weighIns = [...evidence.values()].filter(v => v.weightKg !== undefined).length
++    const fresh = complete >= 4 && weighIns >= 3 && recent.some(([, v]) => v.weightKg !== undefined)
++    const eligible = fresh && state.due && !!current && current.effectiveFrom <= shift(date, -7)
++      && (!change || change.date <= shift(date, -7))
++    const proposal = eligible ? state.proposal : null
++    const preview_hash = hash([date, a.timezone, history, revision, day, state.estimate, state.pace, state.paused, proposal])
++    if ('expected_revision' in a && 'record_id' in a && 'preview_hash' in a) {
++      if (!base || !recordId || preview_hash !== a.preview_hash) throw conflict()
++      const after = { ...base }
++      let reason: string
++      if ('target_request_id' in a) {
++        if (!change || last.operation !== 'apply_nutrition_adjustment' || last.requestId !== a.target_request_id ||
++            hash(macros(base)) !== hash(macros(change.after))) throw conflict()
++        for (const k of macroKeys) {
++          if (change.before[k] === undefined) delete after[k]
++          else after[k] = change.before[k]
++        }
++        reason = 'Reverted ' + last.requestId
++      } else {
++        if (!proposal) throw conflict()
++        for (const k of macroKeys) after[k] = proposal[k]
++        reason = JSON.stringify({ basis: state.estimate.basis, confidence: state.estimate.confidence, pace: state.pace })
++      }
++      await tx.insert(requests).values({ userId, requestId: a.request_id, recordId, revision: revision + 1,
++        operation: op, payloadHash: hash(a), targetChange: { date, before: base, after, reason } })
++      await tx.insert(nutritionTargets).values({ userId, effectiveFrom: date, targets: after })
++        .onConflictDoUpdate({ target: [nutritionTargets.userId, nutritionTargets.effectiveFrom], set: { targets: after } })
++      return { ...receipt, state: 'diary_recorded' }
++    }
++    const items = []
++    if ('days' in a && typeof a.days === 'number') {
++      const { by } = await dailyData(conn, userId, shift(date, -a.days), shift(date, -1), history)
++      for (let n = a.days; n > 0; n--) {
++        const diary_date = shift(date, -n)
++        const first = (await readDay(conn, user, { request_id: a.request_id, diary_date })).result
++        let offset = first.next_offset
++        while (offset !== null) {
++          const page = await readDay(conn, user, { request_id: a.request_id, diary_date, offset, expected_day_version: first.day_version })
++          offset = page.result.next_offset
++        }
++        const data = by.get(diary_date)
++        const c = first.coverage
++        items.push({ diary_date, day_version: first.day_version, complete: data?.intake !== undefined,
++          kcal: data?.intake ?? null, weight_kg: data?.weightKg ?? null,
++          trend_kg: state.estimate.points.find(p => p.date === diary_date)?.trendKg ?? null,
++          water_ml: first.items.length ? first.water_ml : null, unknown_water: first.unknown_water_entries,
++          macros: Object.fromEntries(macroKeys.slice(1).map(k => [k, c[k].status === 'complete' ? c[k].known_subtotal : null])),
++          caffeine_mg: c.caffeine.known_subtotal, unresolved_caffeine: c.caffeine.unresolved })
++      }
++    }
++    return { ...envelope, state: 'read_back_verified', result: {
++      diary_date: date, timezone: a.timezone, items, base, day, revision, record_id: recordId, preview_hash,
++      last_change: change && change.date <= date ? { ...change, request_id: last.requestId } : null,
++      estimate: state.estimate, training: state.training, pace: state.pace, ready: state.ready,
++      recent_quality: { complete_last_week: complete, weigh_ins_21_days: weighIns, fresh },
++      missing: state.missing, paused: state.paused, eligible, proposal,
++    } }
++  }, { isolationLevel: 'serializable', accessMode: read ? 'read only' : 'read write' })
++}
++
 +export async function executeNutrition(db: Db, user: User, op: Operation, phase: string, raw: unknown) {
++  if (op === 'get_nutrition_targets' || op === 'get_nutrition_trends' ||
++      op === 'apply_nutrition_adjustment' || op === 'rollback_nutrition_adjustment')
++    return adaptive(db, user, op, phase, raw)
 +  if (op === 'get_nutrition_day') {
 +    return db.transaction((tx) => readDay(tx as unknown as Db, user, raw), {
 +      isolationLevel: 'repeatable read',
@@ -2951,15 +3103,17 @@ index 0000000..83b7fe5
 +  return { items, nextAfter: hasMore ? items[items.length - 1].date : null }
 +}
 diff --git a/src/modules/integration/service.ts b/src/modules/integration/service.ts
-index 55342bf..ab65009 100644
+index 55342bf..880b6d3 100644
 --- a/src/modules/integration/service.ts
 +++ b/src/modules/integration/service.ts
-@@ -16,6 +16,13 @@ import { DRINKS_SLOT } from '../diary/service'
+@@ -16,6 +16,15 @@ import { DRINKS_SLOT } from '../diary/service'
  import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
  
  export const SCOPES = {
 +  'nutrition:search': 'Search catalogue foods and your recipes',
 +  'nutrition:day': 'Read one nutrition diary day',
++  'nutrition:targets': 'Read nutrition goals, progress, weight trends and weekly proposals',
++  'nutrition:adjust': 'Apply and revert eligible nutrition proposals',
 +  'nutrition:log': 'Add nutrition records',
 +  'nutrition:revise': 'Revise connector nutrition records',
 +  'nutrition:enrich': 'Fill missing nutrient values and undo enrichment',
@@ -2968,7 +3122,7 @@ index 55342bf..ab65009 100644
    'summary:read': 'Daily nutrition totals, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
    'coach:read': 'A coach\'s read-only view: daily totals, the foods eaten, day notes, body weight, measurements, check-ins and openGym sessions with lift trends (no photos, nothing can be changed)',
  } as const
-@@ -24,9 +31,9 @@ export type Scope = keyof typeof SCOPES
+@@ -24,9 +33,9 @@ export type Scope = keyof typeof SCOPES
  /**
   * The scopes a person may put on a token they create themselves in Settings (POST /me/tokens).
   * An explicit list, not "every key of SCOPES": a scope added later for some other flow is not
@@ -2976,7 +3130,7 @@ index 55342bf..ab65009 100644
 + * self-grantable until it is listed here. The water grant is restricted to the dedicated hydration route.
   */
 -export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read'] as const satisfies readonly Scope[]
-+export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'hydration:write', 'nutrition:search', 'nutrition:day', 'nutrition:log', 'nutrition:revise', 'nutrition:enrich', 'nutrition:remove'] as const satisfies readonly Scope[]
++export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'hydration:write', 'nutrition:search', 'nutrition:day', 'nutrition:log', 'nutrition:revise', 'nutrition:enrich', 'nutrition:remove', 'nutrition:targets', 'nutrition:adjust'] as const satisfies readonly Scope[]
  
  export const tokenSchema = z.object({
    name: z.string().trim().min(1).max(60),

@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { call, freshDb, signUp } from '../helpers';
 import { POST } from '@/app/api/v1/integration/nutrition/[operation]/route';
 import { GET } from '@/app/api/v1/diary/[date]/route';
-import { apiTokens, foods } from '@/db/schema';
+import { apiTokens, foods, nutritionTargets, bodyWeights, diaryEntries } from '@/db/schema';
 import { sha256 } from '@/server/session';
 import { NUTRIENT_CODES } from '@/lib/nutrients/registry';
 import { dayHealthValues } from '@/lib/client/appleHealth';
@@ -25,6 +25,8 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
   const h = await freshDb();
   const owner = await signUp('synthetic');
   const names = [
+    'get_nutrition_targets', 'get_nutrition_trends',
+    'apply_nutrition_adjustment', 'rollback_nutrition_adjustment',
     'search_foods',
     'log_meal',
     'log_beverage',
@@ -42,7 +44,7 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
     tokenHash: sha256('on_fixture'),
     hint: 'ture',
     scopes: [
-      'nutrition:log',
+      'nutrition:targets', 'nutrition:adjust', 'nutrition:log',
       'nutrition:search',
       'nutrition:day',
       'nutrition:revise',
@@ -86,6 +88,7 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
         WATER_QUEUE_TTL_SECONDS: '900',
         WATER_REPLAY_KEY: 'test',
         NUTRITION_POLLER_TOKEN: 'nutrition-poll-fixture',
+        NUTRITION_TIMEZONE: 'UTC',
         NUTRITION_TOOLS: names.join(',')
       }
     });
@@ -389,6 +392,48 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
     expect(first.coverage.caffeine.other_sourced_contribution).toBeCloseTo(282.9);
     expect(first.coverage.caffeine.known_subtotal).toBeCloseTo(322.9);
     expect(first.totals.totals.caffeine).toBeCloseTo(322.9);
+    const local = { timezone: 'UTC', diary_date: '2000-01-10' };
+    const past = (await run('get_nutrition_trends', { ...local, days: 4, request_id: id() }, true)).result;
+    expect(past.items).toHaveLength(4);
+    expect(past.items[3].day_version).toBe(first.day_version);
+    expect(past.items[3].caffeine_mg).toBeCloseTo(322.9);
+    expect(past.items[0].kcal).toBeNull();
+    expect(past.ready).toBe(false);
+    expect(past.proposal).toBeNull();
+    const userId = owner.id;
+    const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const water = 2010;
+    const targets = { energy: 2100, protein: 120, water, sodium: 1800 };
+    await h.db.insert(nutritionTargets).values([
+      { userId, effectiveFrom: ago(40), targets },
+      { userId, effectiveFrom: ago(-3), targets: { water } }
+    ]);
+    const [sample] = await h.db.select().from(diaryEntries).limit(1);
+    for (let i = 1; i <= 24; i++) {
+      await h.db.insert(bodyWeights).values({ userId, date: ago(i), weightKg: 72 });
+      await h.db.insert(diaryEntries).values({ ...sample, id: id(), date: ago(i),
+        nutrients: { energy: i === 1 ? 4600 : 2270 } });
+    }
+    const today = { timezone: 'UTC', diary_date: ago(0) };
+    const preview = async () => (await run('get_nutrition_targets', { ...today, request_id: id() }, true)).result;
+    const before = await preview();
+    expect(before.eligible).toBe(true);
+    expect(before.proposal.energy).toBeLessThan(2300);
+    const apply = { ...today, request_id: id(), expected_revision: before.revision,
+      record_id: before.record_id, preview_hash: before.preview_hash };
+    await run('apply_nutrition_adjustment', apply);
+    expect((await rpc('apply_nutrition_adjustment', apply)).state).toBe('read_back_verified');
+    const changed = await preview();
+    expect(changed.base).toMatchObject({ water, sodium: 1800, energy: before.proposal.energy });
+    expect(changed.eligible).toBe(false);
+    const stale = { ...apply, request_id: id() };
+    await rpc('apply_nutrition_adjustment', stale);
+    await poll();
+    expect((await rpc('get_nutrition_status', { request_id: stale.request_id })).state).toBe('conflict');
+    await run('rollback_nutrition_adjustment', { ...apply, target_request_id: apply.request_id,
+      request_id: id(), expected_revision: changed.revision, preview_hash: changed.preview_hash });
+    expect((await preview()).base).toEqual(targets);
+    expect((await h.db.select().from(nutritionTargets)).some(t => t.effectiveFrom === ago(-3))).toBe(true);
   } finally {
     if (mf) await mf.dispose();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));

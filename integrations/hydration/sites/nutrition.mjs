@@ -152,7 +152,25 @@ export const nutrition = (() => {
   };
   const revision = { type: 'integer', minimum: 1, maximum: 2147483646 };
   const entryRequired = ['request_id', 'record_id', 'diary_date', 'meal_slot', 'items'];
+  const period = { request_id: uuid, diary_date: date, timezone: string(64) };
+  const adjustment = { ...period, record_id: uuid, expected_revision: revision, preview_hash: string(64) };
   const definitions = {
+    get_nutrition_targets: [
+      object(period),
+      'Read base and effective targets, expenditure, weekly readiness and adjustment preview. Use a local date and IANA timezone.'
+    ],
+    get_nutrition_trends: [
+      object({ ...period, days: { type: 'integer', minimum: 1, maximum: 28 } }),
+      'Read completed calendar days immediately before diary_date with completeness, hydration, caffeine and trend weight.'
+    ],
+    apply_nutrition_adjustment: [
+      object(adjustment),
+      'Apply the exact eligible preview after separate owner approval. Use the returned record_id and revision.'
+    ],
+    rollback_nutrition_adjustment: [
+      object({ ...adjustment, target_request_id: uuid }),
+      'Restore the last adjustment prospectively after separate approval and a fresh preview.'
+    ],
     search_foods: [
       object({ request_id: uuid, query: string(120), source: { enum: ['catalogue', 'usda', 'recipes'] } }, [
         'request_id',
@@ -234,6 +252,8 @@ export const nutrition = (() => {
     ]
   };
   const reads = new Set([
+    'get_nutrition_targets',
+    'get_nutrition_trends',
     'search_foods',
     'preview_nutrition_enrichment',
     'get_nutrition_day',
@@ -365,6 +385,8 @@ export const nutrition = (() => {
       (args.meal_slot === 'drinks' && args.items.some((i) => !i.drink))
     )
       return error('Specify the food source and consumed beverage portion.');
+    if (args.timezone && args.timezone !== env.NUTRITION_TIMEZONE)
+      return error('Use the configured nutrition timezone.');
     if (args.diary_date) {
       const defaultZone = args.consumption_time?.timezone || env.NUTRITION_TIMEZONE || 'America/New_York';
       const zones = new Set((args.items ?? []).map((item) => item.consumption_time?.timezone ?? defaultZone));
@@ -550,7 +572,7 @@ export const nutrition = (() => {
           description,
           annotations: {
             readOnlyHint: reads.has(name),
-            destructiveHint: ['revise_entry', 'remove_entry', 'rollback_nutrition_enrichment'].includes(name),
+            destructiveHint: ['apply_nutrition_adjustment', 'rollback_nutrition_adjustment', 'revise_entry', 'remove_entry', 'rollback_nutrition_enrichment'].includes(name),
             idempotentHint: true,
             openWorldHint: false
           }
