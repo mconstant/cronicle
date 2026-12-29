@@ -4,6 +4,19 @@ Contract v1 describes observable behavior. The JSON status and daily report
 each carry their own `schema_version: 1`. Producers can add optional fields.
 Consumers should retain unknown fields if they store or forward a report.
 
+## Candidate boundaries
+
+A plan or previous meal cannot authorize intake. Target previews, changes,
+repair and diary logging have separate scopes. A request retry keeps its
+original identity and local date. [Diary evidence](product-research/2026-12-27-integrity.md)
+describes the distinction between a planned item and a confirmed row.
+
+A finalized decision or development update can become a [versioned
+checkpoint](ambient-persistence.md) in an authorized continuity scope.
+Speech, persistence and external actions are independent permissions.
+[Gems](gems.md) are optional user-defined records. A suggestion creates
+no obligation or evidence.
+
 ## Execution and host capabilities
 
 | Tier | Who applies changes | State and clock |

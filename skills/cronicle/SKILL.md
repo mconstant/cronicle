@@ -222,12 +222,56 @@ their own authorization and capability.
 
 ## Ambient Mode
 
-Enter on the user's explicit request in a real-time voice session. State
-the active preference once. Keep ordinary progress quiet, using a non-spoken no-op
-when supported. Verify AUTO writes during the session. REVIEW holds proposals
-until explicit approval, which may arrive before exit. Keep ambiguous fragments
-in session for clarification, and discard unapproved proposals on dismissal.
-On exit summarize verified work, failures and pending review separately.
+Enter on a clear request addressed to Cronicle in a real-time voice session.
+Default to silence. Ignore partial turns, thinking aloud, quoted speech,
+conversation with the room or another assistant, and uncertain addressees.
+Use the host's silent response when supported. Give no filler, routine save
+narration, unsolicited research, or interruptions. Answer a clear request
+addressed to Cronicle. Research requires a separate clear request.
+Honor explicit silence and suppress even routine mode confirmations until
+the user lifts it. Explicit silence controls output. Pause stops staging and
+writes. On directed Ambient exit, close any grant limited to Ambient. On
+Stop, disconnect, expiry or permission
+withdrawal stop capture. Apply the existing session-end confirmation only
+when the user asks Cronicle to close the voice connection itself. Give a
+recap of verified work and unresolved issues when directly requested. Use
+visible status for material failures while speech is suppressed.
+
+### Incremental continuity
+
+Checkpoint finalized decisions and accepted changes to a development handoff
+as they arrive, including explicit corrections. Keep private, compact facts
+with stable IDs, source turns and revisions. Leave brainstorming, guessed
+fields, and unreported test or release outcomes out. Use the same authorized
+capture policy. AUTO commits each eligible change. REVIEW stages only clear
+proposals and requires explicit approval. PAUSED skips admission. A usage
+cap or missing final turn leaves the earlier verified checkpoint available.
+
+Scope the executable grant to `checkpoint`. Use the `read` and `ack` actions
+with `grant_id` to independently verify the record, changed fields and
+revision before reporting a save. Submit a checkpoint with the ordinary
+capture envelope and a `turn` containing `final: true`,
+`addressee: "cronicle"` and the intent `finalize`, `advance` or `correct`.
+In `changes`, use `type: "decision"`, `subject` and `decision` for a finalized
+decision. A development handoff starts with `type: "development"`, `subject`
+and `summary`. Add finalized `next_step`, `verification`, `repository`,
+`branch`, `commit`, `model`, `intelligence` and `speed` as available. Use
+`advance` for handoff updates and `correct` for corrections to the same ID.
+An explicit null can clear an optional development field. Keep the recorded
+revision and each source event. When revising a staged checkpoint, include
+the new finalized `event_id`, any `item_id`, and the directly addressed,
+final `turn` with its original intent in `revise`. A callback retry
+uses the original IDs.
+
+On reconnect or in a fresh chat, resume the user's selected continuity scope
+with a fresh grant. Call `capture checkpoints` with that `grant_id` for the
+latest verified version of each checkpoint and unresolved local issues. Add
+`record_id` to read its full revision history. Read the prior receipt before
+retrying. Do not reissue an old callback under the new grant. Keep a concurrent
+revision conflict for user review. Identify the last verified version and any
+queued, failed or conflicting work when asked. If an authorized note mirror
+is part of the operation, report it as partial until each destination and
+the journal closure verify. See [ambient persistence](https://github.com/mconstant/cronicle/blob/main/docs/ambient-persistence.md#incremental-continuity).
 
 ## Review an agreed plan
 
@@ -670,3 +714,11 @@ For authorized target, progress or expenditure questions call get_nutrition_targ
 Use get_nutrition_trends for up to 28 days ending before diary_date. Give denominators and exclude partial days from complete averages. Report protein, carbs, fat, fibre, sugars, saturated fat, vitamin, mineral and electrolyte coverage on request. Separate measured, sourced, estimated and missing values. Include plain water, beverage equivalents, goal percentage and caffeine evidence with local times. Exclude medication, health history, weight and identifiers from shareable summaries. Keep voice brief and Ambient silent unless directly addressed.
 
 Default to recommendations. Diary AUTO never grants target changes. Require separate explicit authorization for apply_nutrition_adjustment or rollback_nutrition_adjustment. Send a fresh request_id, today's date and timezone, preview_hash, record_id and revision as expected_revision from the approved preview. Rollback needs the original target_request_id. Retry identical requests only. On conflict reread and review. Never claim a change before read_back_verified.
+
+## Supplement intake
+
+Treat a plan, reminder, medication, search result or earlier dose as context only. Require a confirmed intake and authority for this destination. Use `search_supplements` and verify product, label, units, actual amount and time. Ask about ambiguity. If unavailable, leave the dose unresolved. Never substitute a food row. Use `log_supplement` with the selected supplement_id and label_hash, a unique record_id, request_id, exact label unit and amount, local diary_date, timezone and taken_at with offset. Retry unchanged IDs. After read_back_verified, refresh the day and check supplement_reconciliation, its contributions and possible double counts. Correct via `revise_supplement` or undo via `undo_supplement` with the same record_id, current expected_revision and a fresh request_id. Verify again. Do not add hydration for swallowing a dose unless the drink is independently reported.
+
+## Optional practice
+
+Use `cronicle report gems` when the user wants to explore an existing Gem, Facet or experience. For an invitation to practice, use `cronicle gem suggest` with their current constraints. Preserve their main activity, honor declines quietly and offer a fallback. Advanced practice requires readiness and explicit opt-in. Use `cronicle gem record`, `link` and `reflect` for actual experiences and user-chosen reflections. Link a shared experience by ID once. Never create goals, commitments or scores from a suggestion. See docs/gems.md for the command forms.
