@@ -52,11 +52,28 @@ index 0000000..7685d72
 +++ b/drizzle/0025_target_receipts.sql
 @@ -0,0 +1 @@
 +ALTER TABLE cronicle_requests ADD COLUMN target_change jsonb;
+diff --git a/drizzle/0026_planned_entries.sql b/drizzle/0026_planned_entries.sql
+new file mode 100644
+index 0000000..016766c
+--- /dev/null
++++ b/drizzle/0026_planned_entries.sql
+@@ -0,0 +1,11 @@
++CREATE TABLE planned_entries (
++  LIKE diary_entries INCLUDING DEFAULTS,
++  PRIMARY KEY (id),
++  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
++  FOREIGN KEY (food_id) REFERENCES foods(id) ON DELETE SET NULL,
++  FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE SET NULL,
++  FOREIGN KEY (saved_meal_id) REFERENCES saved_meals(id) ON DELETE SET NULL,
++  FOREIGN KEY (import_id) REFERENCES user_imports(id) ON DELETE SET NULL
++);
++--> statement-breakpoint
++CREATE INDEX planned_user_date_idx ON planned_entries(user_id,date);
 diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
-index e623d5f..d9943d5 100644
+index e623d5f..5dcea3c 100644
 --- a/drizzle/meta/_journal.json
 +++ b/drizzle/meta/_journal.json
-@@ -155,6 +155,34 @@
+@@ -155,6 +155,41 @@
        "when": 1796712708367,
        "tag": "0021_search_text_han_ext",
        "breakpoints": true
@@ -88,16 +105,23 @@ index e623d5f..d9943d5 100644
 +      "when": 1798200000004,
 +      "tag": "0025_target_receipts",
 +      "breakpoints": true
++    },
++    {
++      "idx": 26,
++      "version": "7",
++      "when": 1798200000005,
++      "tag": "0026_planned_entries",
++      "breakpoints": true
      }
    ]
 -}
 \ No newline at end of file
 +}
 diff --git a/local/migrations.gen.ts b/local/migrations.gen.ts
-index e0a0f0e..c4e376a 100644
+index e0a0f0e..16d6cff 100644
 --- a/local/migrations.gen.ts
 +++ b/local/migrations.gen.ts
-@@ -22,4 +22,8 @@ export const MIGRATIONS: { tag: string; when: number; sql: string }[] = [
+@@ -22,4 +22,9 @@ export const MIGRATIONS: { tag: string; when: number; sql: string }[] = [
    { tag: "0019_search_text_han", when: 1796610044000, sql: "-- Search keys now keep Han characters (src/modules/foods/text.ts). Before, every character outside\n-- a-z0-9 counted as punctuation to the key, so a name like 鸡胸肉 was stored as an empty key and no\n-- Chinese search could ever match it. For the rows whose name, brand or names contain Han characters\n-- but whose search_text has none, repair the key once.\n--\n-- The new key mirrors searchKey exactly: NFD, combining marks stripped, lowercase, ß to ss, đ (and\n-- the Đ a C-locale lower() leaves) to d, then everything but a-z 0-9 % . , + space and the Han ranges\n-- (iteration mark, extension A, unified ideographs, compatibility) turned into spaces.\n--\n-- If the old search_text is already a phrase inside the new key (the common case: the old key is the\n-- same Latin name without its Han characters), keep the new key alone. Otherwise put the new key in\n-- front of the old text, so the 2,000-character cap trims the old key, never the new words, and any\n-- legacy alias the new key does not cover stays searchable. Rows whose search_text already carries\n-- Han are left alone, so running this again is harmless. Run it with the app stopped (the image's\n-- AUTO_MIGRATE does that on start), as 0018: docs/backup-restore.md, Upgrades.\nWITH \"food_candidates\" AS (\n  SELECT \"id\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(concat_ws(' ', \"name\", \"brand\", (SELECT string_agg(v, ' ') FROM jsonb_each_text(\"names\") AS t(k, v) WHERE v <> \"name\")), NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"new_key\",\n    \"search_text\"\n  FROM \"foods\"\n  WHERE concat_ws(' ', \"name\", \"brand\", \"names\"::text) ~ '[々㐀-䶿一-鿿豈-﫿]'\n    AND \"search_text\" !~ '[々㐀-䶿一-鿿豈-﫿]'\n)\nUPDATE \"foods\" AS f\nSET \"search_text\" = left(\n  CASE\n    WHEN btrim(c.\"search_text\") = '' OR position(' ' || btrim(c.\"search_text\") || ' ' in ' ' || c.\"new_key\" || ' ') > 0 THEN c.\"new_key\"\n    ELSE btrim(c.\"new_key\" || ' ' || c.\"search_text\")\n  END, 2000)\nFROM \"food_candidates\" AS c\nWHERE f.\"id\" = c.\"id\";\n--> statement-breakpoint\nWITH \"supplement_candidates\" AS (\n  SELECT \"id\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(concat_ws(' ', \"name\", \"brand\"), NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"new_key\",\n    \"search_text\"\n  FROM \"supplements\"\n  WHERE concat_ws(' ', \"name\", \"brand\") ~ '[々㐀-䶿一-鿿豈-﫿]'\n    AND \"search_text\" !~ '[々㐀-䶿一-鿿豈-﫿]'\n)\nUPDATE \"supplements\" AS s\nSET \"search_text\" = left(\n  CASE\n    WHEN btrim(c.\"search_text\") = '' OR position(' ' || btrim(c.\"search_text\") || ' ' in ' ' || c.\"new_key\" || ' ') > 0 THEN c.\"new_key\"\n    ELSE btrim(c.\"new_key\" || ' ' || c.\"search_text\")\n  END, 2000)\nFROM \"supplement_candidates\" AS c\nWHERE s.\"id\" = c.\"id\";\n" },
    { tag: "0020_saved_meal_entry", when: 1796675262746, sql: "-- A diary entry remembers the saved meal it was logged from, so a meal plan can tell what is eaten.\nALTER TABLE \"diary_entries\" ADD COLUMN \"saved_meal_id\" uuid;--> statement-breakpoint\nALTER TABLE \"diary_entries\" ADD CONSTRAINT \"diary_entries_saved_meal_id_saved_meals_id_fk\" FOREIGN KEY (\"saved_meal_id\") REFERENCES \"public\".\"saved_meals\"(\"id\") ON DELETE set null ON UPDATE no action;" },
    { tag: "0021_search_text_han_ext", when: 1796712708367, sql: "-- 0021 repairs search_text after 0019 (0020 is the saved-meal column). 0019 was already merged into release-0.3.2 before its\n-- Han range was corrected, and drizzle only compares a migration's timestamp, not its SQL text:\n-- a database that ran the old 0019 will never rerun a changed 0019. This migration has a new tag and\n-- a new \"when\", so every database runs it once.\n--\n-- It also takes the range from BMP-only to every CJK block through U+323AF (extensions B-H, I and\n-- the compatibility supplement), and rewrites the old keys that kept U+A000-U+F8FF (Yi, Hangul,\n-- private use) because the old range accidentally treated those as Han.\n--\n-- The ranges mirror src/modules/foods/scripts.ts. Kana and Hangul are declared there for the future\n-- Japanese and Korean packs; this migration does not enable them.\n--\n-- Idempotent: the second CASE keeps an old key that already contains the new key, so a second run\n-- does not duplicate aliases. Run with the app stopped, as 0019: docs/backup-restore.md, Upgrades.\nWITH \"food_candidates\" AS (\n  SELECT \"id\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(concat_ws(' ', \"name\", \"brand\", (SELECT string_agg(v, ' ') FROM jsonb_each_text(\"names\") AS t(k, v) WHERE v <> \"name\")), NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿𠀀-𲎯]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"new_key\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(\"search_text\", NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿𠀀-𲎯]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"old_key\"\n  FROM \"foods\"\n  WHERE concat_ws(' ', \"name\", \"brand\", \"names\"::text) ~ '[々㐀-䶿一-鿿豈-﫿𠀀-𲎯]'\n     OR concat_ws(' ', \"name\", \"brand\", \"names\"::text) ~ '[ꀀ-]'\n     OR \"search_text\" ~ '[ꀀ-]'\n)\nUPDATE \"foods\" AS f\nSET \"search_text\" = left(\n  CASE\n    WHEN btrim(c.\"old_key\") = '' OR position(' ' || btrim(c.\"old_key\") || ' ' in ' ' || c.\"new_key\" || ' ') > 0 THEN c.\"new_key\"\n    WHEN position(' ' || btrim(c.\"new_key\") || ' ' in ' ' || btrim(c.\"old_key\") || ' ') > 0 THEN c.\"old_key\"\n    ELSE btrim(c.\"new_key\" || ' ' || c.\"old_key\")\n  END, 2000)\nFROM \"food_candidates\" AS c\nWHERE f.\"id\" = c.\"id\";\n--> statement-breakpoint\nWITH \"supplement_candidates\" AS (\n  SELECT \"id\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(concat_ws(' ', \"name\", \"brand\"), NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿𠀀-𲎯]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"new_key\",\n    btrim(regexp_replace(regexp_replace(translate(replace(lower(regexp_replace(normalize(\"search_text\", NFD),\n      '[̀-ͯ]', '', 'g')), 'ß', 'ss'), 'đĐ', 'dd'),\n      '[^a-z0-9%.,+ 々㐀-䶿一-鿿豈-﫿𠀀-𲎯]+', ' ', 'g'), '[[:space:]]+', ' ', 'g')) AS \"old_key\"\n  FROM \"supplements\"\n  WHERE concat_ws(' ', \"name\", \"brand\") ~ '[々㐀-䶿一-鿿豈-﫿𠀀-𲎯]'\n     OR concat_ws(' ', \"name\", \"brand\") ~ '[ꀀ-]'\n     OR \"search_text\" ~ '[ꀀ-]'\n)\nUPDATE \"supplements\" AS s\nSET \"search_text\" = left(\n  CASE\n    WHEN btrim(c.\"old_key\") = '' OR position(' ' || btrim(c.\"old_key\") || ' ' in ' ' || c.\"new_key\" || ' ') > 0 THEN c.\"new_key\"\n    WHEN position(' ' || btrim(c.\"new_key\") || ' ' in ' ' || btrim(c.\"old_key\") || ' ') > 0 THEN c.\"old_key\"\n    ELSE btrim(c.\"new_key\" || ' ' || c.\"old_key\")\n  END, 2000)\nFROM \"supplement_candidates\" AS c\nWHERE s.\"id\" = c.\"id\";\n--> statement-breakpoint\n-- Accounts saved with a bare zh (or a region tag) still have a valid text value, but translator()\n-- and intlLocale() only know locale ids; move them to the script subtag the app now uses.\nUPDATE \"users\" SET \"locale\" = 'zh-Hans' WHERE lower(\"locale\") IN ('zh', 'zh-cn', 'zh-sg', 'zh-hans');\n" },
@@ -105,6 +129,7 @@ index e0a0f0e..c4e376a 100644
 +  { tag: "0023_nutrition_enrichment_inverse", when: 1798200000002, sql: "ALTER TABLE cronicle_requests ADD COLUMN enrichment_inverse jsonb;\n" },
 +  { tag: "0024_nutrition_health_refresh", when: 1798200000003, sql: "CREATE TABLE nutrition_health_refresh (\n  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  date date NOT NULL,\n  revision integer NOT NULL DEFAULT 1,\n  PRIMARY KEY (user_id, date)\n);\n--> statement-breakpoint\nINSERT INTO nutrition_health_refresh (user_id, date)\nSELECT DISTINCT user_id, date FROM diary_entries WHERE snapshot ? 'cronicle';\n" },
 +  { tag: "0025_target_receipts", when: 1798200000004, sql: "ALTER TABLE cronicle_requests ADD COLUMN target_change jsonb;\n" },
++  { tag: "0026_planned_entries", when: 1798200000005, sql: "CREATE TABLE planned_entries (\n  LIKE diary_entries INCLUDING DEFAULTS,\n  PRIMARY KEY (id),\n  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,\n  FOREIGN KEY (food_id) REFERENCES foods(id) ON DELETE SET NULL,\n  FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE SET NULL,\n  FOREIGN KEY (saved_meal_id) REFERENCES saved_meals(id) ON DELETE SET NULL,\n  FOREIGN KEY (import_id) REFERENCES user_imports(id) ON DELETE SET NULL\n);\n--> statement-breakpoint\nCREATE INDEX planned_user_date_idx ON planned_entries(user_id,date);\n" },
  ]
 diff --git a/local/routes.gen.ts b/local/routes.gen.ts
 index 5b74c0d..2366817 100644
@@ -149,7 +174,7 @@ index baad564..3e8345c 100644
 @@ -3,16 +3,7 @@ import Foundation
  import HealthKit
  import UIKit
- 
+
 -/**
 - * Apple Health, write only: what a diary day adds up to (energy, protein, carbohydrates, fat and
 - * a few more) goes to Apple Health as one sample per value spanning that day, behind the switch in
@@ -166,11 +191,11 @@ index baad564..3e8345c 100644
      public let identifier = "OnHealthPlugin"
 @@ -26,8 +17,10 @@ public class OnHealthPlugin: CAPPlugin, CAPBridgedPlugin {
      ]
- 
+
      private let store = HKHealthStore()
 +    private static let milligrams = HKUnit.gramUnit(with: .milli)
 +    private static let micrograms = HKUnit.gramUnit(with: .micro)
- 
+
 -    /// The payload keys (appleHealth.ts HEALTH_FIELDS) and what they are in Apple Health.
 +    /// Matches the canonical registry units sent by appleHealth.ts.
      static let fields: [(key: String, id: HKQuantityTypeIdentifier, unit: HKUnit)] = [
@@ -212,7 +237,7 @@ index baad564..3e8345c 100644
 +        ("vitaminE", .dietaryVitaminE, milligrams),
 +        ("vitaminK", .dietaryVitaminK, micrograms),
      ]
- 
+
 -    private var types: [HKQuantityType] { OnHealthPlugin.fields.compactMap { HKQuantityType.quantityType(forIdentifier: $0.id) } }
 -    private var energy: HKQuantityType { HKQuantityType.quantityType(forIdentifier: .dietaryEnergyConsumed)! }
 +    private static let legacyKeys: Set<String> = [
@@ -224,7 +249,7 @@ index baad564..3e8345c 100644
 +            HKQuantityType.quantityType(forIdentifier: field.id).map { (field.key, $0, field.unit) }
 +        }
 +    }
- 
+
 -    /// Energy is what the switch is about; a person may still refuse single values in the dialog.
 -    private var granted: Bool { store.authorizationStatus(for: energy) == .sharingAuthorized }
 +    private func permissionInfo() -> [String: Any] {
@@ -232,7 +257,7 @@ index baad564..3e8345c 100644
 +        let authorized = fields.filter { store.authorizationStatus(for: $0.type) == .sharingAuthorized }.map { $0.key }
 +        return ["granted": !authorized.isEmpty, "supported": fields.map { $0.key }, "authorized": authorized]
 +    }
- 
+
      @objc func status(_ call: CAPPluginCall) {
          guard HKHealthStore.isHealthDataAvailable() else {
              call.resolve(["status": "unsupported", "granted": false])
@@ -243,7 +268,7 @@ index baad564..3e8345c 100644
 +        response["status"] = "available"
 +        call.resolve(response)
      }
- 
+
      @objc override public func requestPermissions(_ call: CAPPluginCall) {
          guard HKHealthStore.isHealthDataAvailable() else { call.resolve(["granted": false]); return }
 -        store.requestAuthorization(toShare: Set(types), read: []) { _, _ in
@@ -259,11 +284,11 @@ index baad564..3e8345c 100644
 +            call.resolve(response)
          }
      }
- 
+
 @@ -69,58 +107,51 @@ public class OnHealthPlugin: CAPPlugin, CAPBridgedPlugin {
          }
      }
- 
+
 -    /// { date: "YYYY-MM-DD", values: { energy: 2140, protein: 151, ... } }: the day as it is now.
 -    /// A value the day no longer has (the last entry with fibre deleted) is removed from Apple Health.
      @objc func saveDay(_ call: CAPPluginCall) {
@@ -354,9 +379,9 @@ index baad564..3e8345c 100644
                  self.fail(call, error)
              }
 @@ -129,30 +160,39 @@ public class OnHealthPlugin: CAPPlugin, CAPBridgedPlugin {
- 
+
      static func syncId(_ date: String, _ key: String) -> String { "opennutrition-\(date)-\(key)" }
- 
+
 -    /// Each write a newer version than the last, so Apple Health replaces the one it has.
 -    static func syncMetadata(_ id: String) -> [String: Any] {
 -        [HKMetadataKeySyncIdentifier: id, HKMetadataKeySyncVersion: NSNumber(value: Int64(Date().timeIntervalSince1970 * 1000))]
@@ -367,7 +392,7 @@ index baad564..3e8345c 100644
 +        defaults.set(version, forKey: key)
 +        return version
      }
- 
+
 -    /// The local calendar day: midnight to midnight on this iPhone, like the diary.
 +    static func syncMetadata(_ id: String, version: Int) -> [String: Any] {
 +        [HKMetadataKeySyncIdentifier: id, HKMetadataKeySyncVersion: NSNumber(value: version)]
@@ -395,7 +420,7 @@ index baad564..3e8345c 100644
 +        guard resolved.year == year, resolved.month == month, resolved.day == day else { return nil }
 +        return (range.start, range.end.addingTimeInterval(-1))
      }
- 
+
 -    private func delete(_ type: HKObjectType, ids: [String]) async throws {
 -        let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: ids)
 -        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -410,18 +435,10 @@ index baad564..3e8345c 100644
 +        ])
 +        _ = try await store.deleteObjects(of: type, predicate: predicate)
      }
- 
+
      private func fail(_ call: CAPPluginCall, _ error: Error) {
-diff --git a/node_modules b/node_modules
-new file mode 120000
-index 0000000..dc75f17
---- /dev/null
-+++ b/node_modules
-@@ -0,0 +1 @@
-+/tmp/cronicle-on-dev/node_modules
-\ No newline at end of file
 diff --git a/src/app/(app)/page.tsx b/src/app/(app)/page.tsx
-index 785380f..a1b1c96 100644
+index 785380f..d4fcd06 100644
 --- a/src/app/(app)/page.tsx
 +++ b/src/app/(app)/page.tsx
 @@ -32,7 +32,7 @@ import { ringColor, ringSpecs, userRings, type RingMetric, type RingValues } fro
@@ -433,7 +450,51 @@ index 785380f..a1b1c96 100644
  import { proteinFeedings, sessionKcal, usualStartMinutes } from '@/lib/training'
  import { todayHidden, todayVisible, type TodayCard } from '@/lib/todayLayout'
  import { moreNutrients, overviewColumns, overviewTiles, type OverviewTile, COMPACT_ROWS, isCompact } from '@/lib/overviewLayout'
-@@ -92,11 +92,17 @@ export default function TodayPage() {
+@@ -43,12 +43,12 @@ import { markPeeked, peekDue, tourOpen, useTour } from '@/lib/client/tour'
+ import { nudgeSideways } from '@/lib/client/peek'
+
+ /** Undo a delete: the same food, amount, meal and day again (from the entry's own snapshot). */
+-async function logAgain(e: Entry) {
++async function logAgain(e: Entry, planned = false) {
+   const s = e.snapshot
+   await api('/api/v1/diary/entries', {
+     hint: { name: e.name, nutrients: e.nutrients },
+     body: {
+-      date: e.date,
++      date: e.date, planned,
+       mealSlot: e.mealSlot,
+       amount: e.amount,
+       unit: e.unit,
+@@ -64,9 +64,20 @@ export default function TodayPage() {
+   const { t, fmt, user } = useApp()
+   const params = useSearchParams()
+   const today = localISO()
+-  // the past, today and up to a week of planning; anything further in the URL lands on today
+-  const asked = params.get('date') ?? today
+-  const date = asked > addDays(today, PLAN_DAYS) ? today : asked
++  // Keep the requested date even when a saved link is outside the planning horizon.
++  const date = params.get('date') ?? today
++  useEffect(() => {
++    const refresh = () => {
++      if (document.visibilityState === 'visible' && navigator.onLine !== false)
++        invalidate('/api/v1/diary/', '/api/v1/stack?', '/api/v1/me/targets?')
++    }
++    const timer = window.setInterval(refresh, 30000)
++    document.addEventListener('visibilitychange', refresh)
++    return () => {
++      window.clearInterval(timer)
++      document.removeEventListener('visibilitychange', refresh)
++    }
++  }, [])
+   const day = useApi<Day>(`/api/v1/diary/${date}`)
+   const targets = useApi<{ current: Targets | null; day?: DayKind }>(`/api/v1/me/targets?date=${date}`)
+   const stack = useApi<{ items: StackItem[] }>(`/api/v1/stack?date=${date}`)
+@@ -88,15 +99,21 @@ export default function TodayPage() {
+   // neighbours preloaded, so a swipe lands on a filled card; asked for once the day itself is
+   // there, so they never hold up the card on screen
+   const prev = useApi<Day>(day.data ? `/api/v1/diary/${addDays(date, -1)}` : null)
+-  const prevMeals = prev.data?.meals.reduce((a, m) => a + m.entries.length, 0) ?? 0
++
    // the iPhone app with Apple Health switched on: the day shown (and the one before, often edited
    // the morning after) go there whenever they change; does nothing anywhere else
    useEffect(() => {
@@ -455,6 +516,125 @@ index 785380f..a1b1c96 100644
    const lastDay = addDays(today, PLAN_DAYS)
    useApi<Day>(day.data && date < lastDay ? `/api/v1/diary/${addDays(date, 1)}` : null)
    const card = useRef<HTMLDivElement>(null)
+@@ -160,8 +177,10 @@ export default function TodayPage() {
+   async function logPlanned(p: MealPlanItem, name: string) {
+     setTicking(p.id)
+     try {
+-      const r = await api<{ entries: { id: string }[] }>(`/api/v1/saved-meals/${p.mealId}/log`, { body: { date, mealSlot: p.slot } })
++      const r = await api<{ entries: { id: string }[]; queued?: boolean }>(`/api/v1/saved-meals/${p.mealId}/log`, { body: { date, mealSlot: p.slot } })
+       invalidate('/api/v1/diary', '/api/v1/analytics/')
++      if (r.queued) return toast(t('sync.pending'))
++      if (planned) return toast(t('mplan.planned'))
+       toast(t('mplan.logged', { name }), false, {
+         label: t('common.undo'),
+         run: () =>
+@@ -176,26 +195,26 @@ export default function TodayPage() {
+     }
+   }
+
+-  async function removeEntry(e: Entry) {
++  async function removeEntry(e: Entry, plan = false) {
+     try {
+       await api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })
+       // an entry that never reached the server is simply gone (its placeholder cannot be re-logged)
+-      toast(t('common.deleted'), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
++      toast(t('common.deleted'), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e,plan) })
+       invalidate('/api/v1/diary/', '/api/v1/analytics/')
+     } catch (err) {
+       toast(errorText(err, t), true)
+     }
+   }
+-  async function restoreEntry(e: Entry) {
++  async function restoreEntry(e: Entry, plan = false) {
+     try {
+-      await logAgain(e)
++      await logAgain(e,plan)
+     } catch (err) {
+       toast(errorText(err, t), true)
+     }
+   }
+   async function duplicateEntry(e: Entry) {
+     try {
+-      await api(`/api/v1/diary/entries/${e.id}/duplicate`, { body: {} })
++      await api(`/api/v1/diary/entries/${e.id}/duplicate`, { body: { originalDate: e.date, date: e.date } })
+       invalidate('/api/v1/diary/', '/api/v1/analytics/')
+       toast(t('common.saved'))
+     } catch (err) {
+@@ -287,6 +306,18 @@ export default function TodayPage() {
+     ),
+     meals: (
+       <>
++        {day.data?.planned?.map(e => (
++          <div className="lrow plan-row" key={e.id}>
++            <span className="lrow-m">{t('mplan.planned')} · {e.name} · {formatAmount(e,fmt,t)}</span>
++            {!planned && <button className="btn tinted xs" onClick={async () => {
++              try {
++                await api('/api/v1/diary/entries/'+e.id,{method:'PATCH',body:{confirm_plan:true}})
++                invalidate('/api/v1/diary/', '/api/v1/analytics/')
++              } catch (error) { toast(errorText(error,t),true) }
++            }}>{t('mplan.tick',{name:e.name})}</button>}
++            <button className="btn plain xs" onClick={() => removeEntry(e,true)}>{t('common.delete')}</button>
++          </div>
++        ))}
+         {day.data && day.data.possibleDoubleCount.length > 0 && (
+           <div className="banner" role="note">
+             <Icon name="warning" />
+@@ -297,11 +328,6 @@ export default function TodayPage() {
+         {/* meals */}
+         <div className="sec-t">
+           <span className="h-ic"><Icon name="utensils" />{t('dash.meals')}</span>
+-          {day.data && day.data.meals.every((m) => m.entries.length === 0) && prevMeals > 0 && (
+-            <button className="btn plain xs" onClick={() => copyFrom(addDays(date, -1))}>
+-              <Icon name="repeat" /> {t('meal.repeatYesterday')}
+-            </button>
+-          )}
+         </div>
+         {day.data && day.data.meals.some((m) => m.entries.length > 0) && <Tip id="swipe-entry" icon="arrowsCycle">{t('tip.swipeEntry')}</Tip>}
+         {day.data && day.data.totals.food.count === 0 && !day.data.meals.some((m) => openPlan(m.id).length) && (
+@@ -352,22 +378,6 @@ export default function TodayPage() {
+                 {sm.totals.totals.energy !== undefined && <span className="lrow-v num muted">{fmt.energy(sm.totals.totals.energy)}</span>}
+               </button>
+             ))}
+-            {m.entries.length === 0 && !plan.length && (() => {
+-              // an empty meal offers what was eaten there the day before: one tap, done
+-              const was = prev.data?.meals.find((x) => x.id === m.id)
+-              if (!was?.entries.length) return null
+-              const names = was.entries.map((e) => e.name.split(',')[0]).slice(0, 2).join(', ') + (was.entries.length > 2 ? ` +${was.entries.length - 2}` : '')
+-              return (
+-                <button className="lrow tap meal-again" onClick={() => copyFrom(addDays(date, -1), m.id, m.id)}>
+-                  <span className="meal-again-i" aria-hidden="true"><Icon name="repeat" /></span>
+-                  <span className="lrow-m">
+-                    <span className="lrow-t">{t(date === today ? 'meal.likeYesterday' : 'meal.likeDayBefore')}</span>
+-                    <span className="lrow-s truncate">{names}</span>
+-                  </span>
+-                  {was.subtotal.totals.energy !== undefined && <span className="lrow-v num muted">{fmt.energy(was.subtotal.totals.energy)}</span>}
+-                </button>
+-              )
+-            })()}
+             {m.entries.map((e) => (
+               <SwipeRow key={e.id} peek={e.id === firstEntry ? 'entry' : undefined} onDelete={() => removeEntry(e)} onCopy={() => duplicateEntry(e)} deleteLabel={t('common.delete')} copyLabel={t('common.duplicate')}>
+               <button className={'lrow tap' + (e.pending ? ' opacity-70' : '')} onClick={() => (e.pending ? toast(t('sync.pending')) : setEditing(e))}>
+@@ -487,7 +497,7 @@ export default function TodayPage() {
+                 className="btn"
+                 onClick={async () => {
+                   try {
+-                    await api(`/api/v1/diary/entries/${editing.id}/duplicate`, { body: {} })
++                    await api(`/api/v1/diary/entries/${editing.id}/duplicate`, { body: { originalDate: editing.date, date: editing.date } })
+                     invalidate('/api/v1/diary/', '/api/v1/analytics/')
+                     setEditing(null)
+                     toast(t('common.saved'))
+@@ -905,7 +915,10 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
+             onClick={async () => {
+               setCopying(true)
+               try {
+-                for (const d of targets) await api('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } })
++                for (const d of targets) {
++                  await api('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id, planned:true } })
++                  setTargets(remaining => remaining.filter(day => day !== d))
++                }
+                 invalidate('/api/v1/diary/', '/api/v1/analytics/')
+                 toast(t('meal.copiedTo', { n: targets.length }))
+                 setTargets([])
 diff --git a/src/app/(app)/settings/IphoneSection.tsx b/src/app/(app)/settings/IphoneSection.tsx
 index a8f32fd..1605d35 100644
 --- a/src/app/(app)/settings/IphoneSection.tsx
@@ -465,9 +645,9 @@ index a8f32fd..1605d35 100644
  import { IS_LOCAL } from '@/lib/client/local'
 -import { appleHealthEnabled, disableAppleHealth, enableAppleHealth, isHealthConnect } from '@/lib/client/appleHealth'
 +import { appleHealthEnabled, disableAppleHealth, enableAppleHealth, isHealthConnect, syncHistoricalHealth } from '@/lib/client/appleHealth'
- 
+
  const noSubscribe = () => () => {}
- 
+
  export function IphoneSection() {
 -  const { t } = useApp()
 +  const { t, user } = useApp()
@@ -527,19 +707,22 @@ index a8f32fd..1605d35 100644
    )
  }
 diff --git a/src/app/(app)/settings/sections.tsx b/src/app/(app)/settings/sections.tsx
-index bcab2ae..71705b5 100644
+index bcab2ae..3129102 100644
 --- a/src/app/(app)/settings/sections.tsx
 +++ b/src/app/(app)/settings/sections.tsx
-@@ -983,9 +983,16 @@ const EXPORTS: { path: string; title: MessageKey; tint: string }[] = [
+@@ -983,9 +983,19 @@ const EXPORTS: { path: string; title: MessageKey; tint: string }[] = [
  ]
- 
+
  /** What a personal token may read, as the server allows it (SELF_GRANTABLE_SCOPES). Daily totals is the default. */
 -type TokenScope = 'summary:read' | 'coach:read'
-+type TokenScope = 'summary:read' | 'coach:read' | 'hydration:write' | 'nutrition:search' | 'nutrition:day' | 'nutrition:log' | 'nutrition:revise' | 'nutrition:enrich' | 'nutrition:remove'
++type TokenScope = 'nutrition:supplements' | 'nutrition:adjust' | 'nutrition:targets' | 'summary:read' | 'coach:read' | 'hydration:write' | 'nutrition:search' | 'nutrition:day' | 'nutrition:log' | 'nutrition:revise' | 'nutrition:enrich' | 'nutrition:remove'
  const TOKEN_SCOPES: { scope: TokenScope; title: MessageKey; sub: MessageKey }[] = [
    { scope: 'summary:read', title: 'settings.scopeSummary', sub: 'settings.scopeSummarySub' },
 +  { scope: 'nutrition:search', title: 'settings.nutrition_search', sub: 'settings.nutrition_search_sub' },
 +  { scope: 'nutrition:day', title: 'settings.nutrition_day', sub: 'settings.nutrition_day_sub' },
++  { scope: 'nutrition:targets', title: 'settings.nutrition_targets', sub: 'settings.nutrition_targets_sub' },
++  { scope: 'nutrition:adjust', title: 'settings.nutrition_adjust', sub: 'settings.nutrition_adjust_sub' },
++  { scope: 'nutrition:supplements', title: 'settings.nutrition_supplements', sub: 'settings.nutrition_supplements_sub' },
 +  { scope: 'nutrition:log', title: 'settings.nutrition_log', sub: 'settings.nutrition_log_sub' },
 +  { scope: 'nutrition:revise', title: 'settings.nutrition_revise', sub: 'settings.nutrition_revise_sub' },
 +  { scope: 'nutrition:enrich', title: 'settings.nutrition_enrich', sub: 'settings.nutrition_enrich_sub' },
@@ -547,7 +730,132 @@ index bcab2ae..71705b5 100644
 +  { scope: 'hydration:write', title: 'settings.scopeWater', sub: 'settings.scopeWaterSub' },
    { scope: 'coach:read', title: 'settings.scopeCoach', sub: 'settings.scopeCoachSub' },
  ]
- 
+
+diff --git a/src/app/(app)/supplements/page.tsx b/src/app/(app)/supplements/page.tsx
+index 955a2cf..4369077 100644
+--- a/src/app/(app)/supplements/page.tsx
++++ b/src/app/(app)/supplements/page.tsx
+@@ -96,7 +96,7 @@ export default function SupplementsPage() {
+     setRepeatingIds(new Set(repeatingRef.current))
+     try {
+       const r = await api<{ intake?: Intake; queued?: boolean }>('/api/v1/intakes', {
+-        body: payload,
++        body: date === localISO() ? payload : { ...payload, takenAt: undefined },
+         hint: { name: h.snapshot.name },
+       })
+       if (r.intake) {
+@@ -206,7 +206,7 @@ export default function SupplementsPage() {
+                 <div className="lrow">
+                   <span className="lrow-m">
+                     <span className="lrow-t clamp2">{h.snapshot.name}</span>
+-                    <span className="lrow-s">{fmt.date(h.date)} {fmt.time(h.takenAt)} · {h.servings} × {h.snapshot.servingQuantity} {unitWord(h.snapshot.servingUnit, t)}{!h.countsTowardTotals ? ` · ${t('supp.notCounted')}` : ''}</span>
++                    <span className="lrow-s">{fmt.date(h.date)} {!h.snapshot.timeUnknown && fmt.time(h.takenAt)} · {h.servings} × {h.snapshot.servingQuantity} {unitWord(h.snapshot.servingUnit, t)}{!h.countsTowardTotals ? ` · ${t('supp.notCounted')}` : ''}</span>
+                   </span>
+                   {canRepeat && (
+                     <button
+diff --git a/src/app/api/v1/body-weights/route.ts b/src/app/api/v1/body-weights/route.ts
+index 59f052a..2f041e5 100644
+--- a/src/app/api/v1/body-weights/route.ts
++++ b/src/app/api/v1/body-weights/route.ts
+@@ -11,7 +11,7 @@ export const GET = route(async (req) => {
+
+ export const POST = route(async (req) => {
+   const { db, user } = await withUser(req)
+-  return once(req, db, user.id, async () => {
++  return once(req, db, user.id, async (db) => {
+     const row = await upsertWeight(db, user.id, await body(req, weightSchema))
+     return json({ item: { id: row.id, date: row.date, weightKg: row.weightKg, note: row.note } }, { status: 201 })
+   })
+diff --git a/src/app/api/v1/diary/autoplan/route.ts b/src/app/api/v1/diary/autoplan/route.ts
+index f9422c1..69e7098 100644
+--- a/src/app/api/v1/diary/autoplan/route.ts
++++ b/src/app/api/v1/diary/autoplan/route.ts
+@@ -16,7 +16,7 @@ export const GET = route(async (req) => {
+
+ export const POST = route(async (req) => {
+   const { db, user } = await withUser(req)
+-  return once(req, db, user.id, async () => {
++  return once(req, db, user.id, async (db) => {
+     const input = await body(req, autoplanSchema)
+     const entries = await applyPlan(db, user, input.date, input.variant, clientToday(input.today))
+     return json({ entries: entries.map(entryDto) }, { status: 201 })
+diff --git a/src/app/api/v1/diary/copy/route.ts b/src/app/api/v1/diary/copy/route.ts
+index ace8f08..4c6492c 100644
+--- a/src/app/api/v1/diary/copy/route.ts
++++ b/src/app/api/v1/diary/copy/route.ts
+@@ -6,8 +6,10 @@ import { body, json, route } from '@/server/http'
+ /** Copy a previous meal, or repeat a whole day when no meal is given. */
+ export const POST = route(async (req) => {
+   const { db, user } = await withUser(req)
+-  return once(req, db, user.id, async () => {
+-    const entries = await copyEntries(db, user, await body(req, copySchema))
++  return once(req, db, user.id, async (db) => {
++    const input = await body(req, copySchema)
++    if (req.headers.get('x-outbox-plan') === '1') input.planned = true
++    const entries = await copyEntries(db, user, input)
+     return json({ entries: entries.map(entryDto) }, { status: 201 })
+   })
+ })
+diff --git a/src/app/api/v1/diary/entries/[id]/duplicate/route.ts b/src/app/api/v1/diary/entries/[id]/duplicate/route.ts
+index 46279d6..f5b70b1 100644
+--- a/src/app/api/v1/diary/entries/[id]/duplicate/route.ts
++++ b/src/app/api/v1/diary/entries/[id]/duplicate/route.ts
+@@ -2,13 +2,16 @@ import { z } from 'zod'
+ import { duplicateEntry, entryDto } from '@/modules/diary/service'
+ import { once } from '@/server/idempotency'
+ import { withUser, type Params } from '@/server/api'
+-import { body, json, route } from '@/server/http'
++import { body, HttpError, json, route } from '@/server/http'
+
+ export const POST = route<Params<{ id: string }>>(async (req, { params }) => {
+   const { db, user } = await withUser(req)
+   const { id } = await params
+-  return once(req, db, user.id, async () => {
+-    const target = await body(req, z.object({ date: z.iso.date().optional(), mealSlot: z.string().max(32).optional() }))
++  return once(req, db, user.id, async (db) => {
++    const target = await body(req, z.object({ originalDate: z.iso.date().optional(), planned: z.boolean().optional(), date: z.iso.date().optional(), mealSlot: z.string().max(32).optional() }))
++    if (req.headers.has('x-outbox-user') && !target.date && !target.originalDate)
++      throw new HttpError(409, 'review_required')
++    if (req.headers.get('x-outbox-plan') === '1') target.planned = true
+     return json({ entry: entryDto(await duplicateEntry(db, user, id, target)) }, { status: 201 })
+   })
+ })
+diff --git a/src/app/api/v1/diary/entries/[id]/route.ts b/src/app/api/v1/diary/entries/[id]/route.ts
+index 708cf9c..684eea0 100644
+--- a/src/app/api/v1/diary/entries/[id]/route.ts
++++ b/src/app/api/v1/diary/entries/[id]/route.ts
+@@ -1,3 +1,4 @@
++import { once } from '@/server/idempotency'
+ import { deleteEntry, entryDto, updateEntry, updateEntrySchema } from '@/modules/diary/service'
+ import { withUser, type Params } from '@/server/api'
+ import { body, json, route } from '@/server/http'
+@@ -5,7 +6,8 @@ import { body, json, route } from '@/server/http'
+ export const PATCH = route<Params<{ id: string }>>(async (req, { params }) => {
+   const { db, user } = await withUser(req)
+   const { id } = await params
+-  return json({ entry: entryDto(await updateEntry(db, user, id, await body(req, updateEntrySchema))) })
++  return once(req, db, user.id, async (db) =>
++    json({ entry: entryDto(await updateEntry(db, user, id, await body(req, updateEntrySchema))) }))
+ })
+
+ export const DELETE = route<Params<{ id: string }>>(async (req, { params }) => {
+diff --git a/src/app/api/v1/diary/entries/route.ts b/src/app/api/v1/diary/entries/route.ts
+index cc823a7..23ab4a5 100644
+--- a/src/app/api/v1/diary/entries/route.ts
++++ b/src/app/api/v1/diary/entries/route.ts
+@@ -5,8 +5,10 @@ import { body, json, route } from '@/server/http'
+
+ export const POST = route(async (req) => {
+   const { db, user } = await withUser(req)
+-  return once(req, db, user.id, async () => {
+-    const entry = await addEntry(db, user, await body(req, addEntrySchema))
++  return once(req, db, user.id, async (db) => {
++    const input = await body(req, addEntrySchema)
++    if (req.headers.get('x-outbox-plan') === '1') input.planned = true
++    const entry = await addEntry(db, user, input)
+     return json({ entry: entryDto(entry) }, { status: 201 })
+   })
+ })
 diff --git a/src/app/api/v1/diary/health-refresh/route.ts b/src/app/api/v1/diary/health-refresh/route.ts
 new file mode 100644
 index 0000000..f86d242
@@ -574,12 +882,68 @@ index 0000000..f86d242
 +  }
 +  return json({ accountId: user.id, ...await nutritionRefreshPage(db, user.id, filter.through, filter.after) })
 +})
+diff --git a/src/app/api/v1/diary/shopping/route.ts b/src/app/api/v1/diary/shopping/route.ts
+index 8f89e65..5047283 100644
+--- a/src/app/api/v1/diary/shopping/route.ts
++++ b/src/app/api/v1/diary/shopping/route.ts
+@@ -1,6 +1,6 @@
+ import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm'
+ import { z } from 'zod'
+-import { diaryEntries } from '@/db/schema'
++import { diaryEntries as consumed, plannedEntries } from '@/db/schema'
+ import { withUser } from '@/server/api'
+ import { json, route } from '@/server/http'
+
+@@ -14,6 +14,9 @@ export const GET = route(async (req) => {
+   const day = z.iso.date()
+   const from = day.parse(q.get('from'))
+   const to = day.parse(q.get('to'))
++  // Both sources belong on a shopping list, but only confirmed entries count as intake.
++  const diaryEntries = db.select().from(consumed).where(eq(consumed.userId, user.id))
++    .unionAll(db.select().from(plannedEntries).where(eq(plannedEntries.userId, user.id))).as('shopping_entries')
+   const rows = (await db
+     .select({
+       name: diaryEntries.name,
+@@ -23,7 +26,7 @@ export const GET = route(async (req) => {
+       times: sql<number>`count(*)::int`,
+     })
+     .from(diaryEntries)
+-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to), isNotNull(diaryEntries.name), sql`${diaryEntries.mealSlot} <> 'drinks'`))
++    .where(and(gte(diaryEntries.date, from), lte(diaryEntries.date, to), isNotNull(diaryEntries.name), sql`${diaryEntries.mealSlot} <> 'drinks'`))
+     .groupBy(diaryEntries.name, diaryEntries.foodId, diaryEntries.equivalentUnit)
+     .orderBy(diaryEntries.name)) as { name: string; foodId: string | null; unit: 'g' | 'ml' | null; quantity: number | null; times: number }[]
+   return json({ from, to, items: rows.map((r) => ({ name: r.name, foodId: r.foodId, unit: r.unit, quantity: r.quantity === null ? null : Math.round(Number(r.quantity)), times: r.times })) })
+diff --git a/src/app/api/v1/intakes/route.ts b/src/app/api/v1/intakes/route.ts
+index 78a4377..236e05b 100644
+--- a/src/app/api/v1/intakes/route.ts
++++ b/src/app/api/v1/intakes/route.ts
+@@ -2,7 +2,7 @@ import { z } from 'zod'
+ import { intakeSchema, listIntakes, logIntake } from '@/modules/supplements/service'
+ import { once } from '@/server/idempotency'
+ import { withUser } from '@/server/api'
+-import { body, json, query, route } from '@/server/http'
++import { body, HttpError, json, query, route } from '@/server/http'
+
+ const range = z.object({ from: z.iso.date(), to: z.iso.date() })
+
+@@ -14,8 +14,9 @@ export const GET = route(async (req) => {
+
+ export const POST = route(async (req) => {
+   const { db, user } = await withUser(req)
+-  return once(req, db, user.id, async () => {
+-    const row = await logIntake(db, user, await body(req, intakeSchema))
++  return once(req, db, user.id, async (db) => {
++    if (req.headers.get('x-outbox-plan') === '1') throw new HttpError(409, 'review_required')
++    const row = await logIntake(db, user, await body(req, intakeSchema), user.settings.dayStartHour)
+     const { userId: _u, ...intake } = row
+     return json({ intake }, { status: 201 })
+   })
 diff --git a/src/app/api/v1/integration/hydration/route.ts b/src/app/api/v1/integration/hydration/route.ts
 new file mode 100644
-index 0000000..bbc8723
+index 0000000..f1a04db
 --- /dev/null
 +++ b/src/app/api/v1/integration/hydration/route.ts
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,44 @@
 +// Cronicle hydration integration for openNutrition v0.3.3 (AGPL-3.0).
 +import { and, eq } from 'drizzle-orm'
 +import { z } from 'zod'
@@ -614,6 +978,8 @@ index 0000000..bbc8723
 +      }
 +      return previous
 +    }
++    if (input.date > new Intl.DateTimeFormat('en-CA',{timeZone:user.settings.timezone || 'UTC'}).format(new Date()))
++      throw new HttpError(400,'future_consumption')
 +    const water = drinkEntry(DRINKS[0], input.amount_ml, input.date, 'Water', 'Cronicle')
 +    const entry = await addEntry(tx as unknown as Db, user, addEntrySchema.parse(water))
 +    const saved = { ...input, entry_id: entry.id }
@@ -681,6 +1047,54 @@ index 0000000..171103c
 +    throw new HttpError(503, 'nutrition_unconfirmed')
 +  }
 +})
+diff --git a/src/app/api/v1/measurements/route.ts b/src/app/api/v1/measurements/route.ts
+index a35e298..02406e4 100644
+--- a/src/app/api/v1/measurements/route.ts
++++ b/src/app/api/v1/measurements/route.ts
+@@ -11,5 +11,5 @@ export const GET = route(async (req) => {
+
+ export const POST = route(async (req) => {
+   const { db, user } = await withUser(req)
+-  return once(req, db, user.id, async () => json({ item: await upsertMeasurement(db, user.id, await body(req, measurementSchema)) }, { status: 201 }))
++  return once(req, db, user.id, async (db) => json({ item: await upsertMeasurement(db, user.id, await body(req, measurementSchema)) }, { status: 201 }))
+ })
+diff --git a/src/app/api/v1/saved-meals/[id]/log/route.ts b/src/app/api/v1/saved-meals/[id]/log/route.ts
+index e31d0ff..b72bc9f 100644
+--- a/src/app/api/v1/saved-meals/[id]/log/route.ts
++++ b/src/app/api/v1/saved-meals/[id]/log/route.ts
+@@ -1,3 +1,4 @@
++import { once } from '@/server/idempotency'
+ import { z } from 'zod'
+ import { entryDto, logSavedMeal } from '@/modules/diary/service'
+ import { withUser, type Params } from '@/server/api'
+@@ -5,7 +6,9 @@ import { body, json, route } from '@/server/http'
+
+ export const POST = route<Params<{ id: string }>>(async (req, { params }) => {
+   const { db, user } = await withUser(req)
+-  const input = await body(req, z.object({ date: z.iso.date(), mealSlot: z.string().max(32) }))
+-  const entries = await logSavedMeal(db, user, (await params).id, input.date, input.mealSlot)
++  return once(req,db,user.id,async db => {
++  const input = await body(req, z.object({ planned:z.boolean().optional(),date: z.iso.date(), mealSlot: z.string().max(32) }))
++  const entries = await logSavedMeal(db, user, (await params).id, input.date, input.mealSlot,input.planned)
+   return json({ entries: entries.map(entryDto) }, { status: 201 })
++  })
+ })
+diff --git a/src/components/AddSheet.tsx b/src/components/AddSheet.tsx
+index 2141f6e..400aa5a 100644
+--- a/src/components/AddSheet.tsx
++++ b/src/components/AddSheet.tsx
+@@ -50,9 +50,9 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
+   const prevCount = prev.data?.meals.reduce((a, x) => a + x.entries.length, 0) ?? 0
+   async function logMeal(id: string, name: string) {
+     try {
+-      await api(`/api/v1/saved-meals/${id}/log`, { body: { date: d, mealSlot: m } })
++      const receipt = await api<{queued?:boolean}>(`/api/v1/saved-meals/${id}/log`, { body: { date: d, mealSlot: m } })
+       invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
+-      toast(t('add.logged', { name }))
++      toast(receipt.queued ? t('sync.pending') : t('add.logged', { name }))
+     } catch (e) {
+       toast(errorText(e, t), true)
+     }
 diff --git a/src/components/AppProvider.tsx b/src/components/AppProvider.tsx
 index 663e741..e0346a2 100644
 --- a/src/components/AppProvider.tsx
@@ -690,7 +1104,7 @@ index 663e741..e0346a2 100644
  import { applyAccent } from '@/lib/accent'
  import { hideBoot } from '@/lib/client/boot'
 +import { syncHistoricalHealth } from '@/lib/client/appleHealth'
- 
+
  interface AppCtx {
    user: User
 @@ -83,6 +84,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
@@ -717,8 +1131,67 @@ index 663e741..e0346a2 100644
    useEffect(() => {
      setOutboxUser(userId)
      const t = translator(locale)
+diff --git a/src/components/FoodBrowser.tsx b/src/components/FoodBrowser.tsx
+index da702c5..4b4a6cc 100644
+--- a/src/components/FoodBrowser.tsx
++++ b/src/components/FoodBrowser.tsx
+@@ -495,9 +495,9 @@ function SavedMeals({ date, meal }: { date: string; meal: string }) {
+   const r = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>('/api/v1/saved-meals')
+   async function log(id: string) {
+     try {
+-      await api(`/api/v1/saved-meals/${id}/log`, { body: { date, mealSlot: meal } })
++      const receipt = await api<{queued?:boolean}>(`/api/v1/saved-meals/${id}/log`, { body: { date, mealSlot: meal } })
+       invalidate('/api/v1/diary/', '/api/v1/analytics/')
+-      toast(t('common.saved'))
++      toast(receipt.queued ? t('sync.pending') : t('common.saved'))
+       router.push(date === localISO() ? '/' : `/?date=${date}`)
+     } catch (e) {
+       toast(errorText(e, t), true)
+diff --git a/src/components/FoodSheet.tsx b/src/components/FoodSheet.tsx
+index 297d3d5..6877682 100644
+--- a/src/components/FoodSheet.tsx
++++ b/src/components/FoodSheet.tsx
+@@ -222,7 +222,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
+     setBusy(true)
+     try {
+       if (entry) {
+-        await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })
++        await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, originalDate: entry.date, ...(day !== entry.date && { date: day }), estimated } })
+       } else {
+         await api('/api/v1/diary/entries', {
+           hint: { name: food.name, nutrients: result.r.nutrients },
+@@ -388,7 +388,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
+             ))}
+           </select>
+         </label>
+-        <DatePill value={day} onChange={setDay} label={t('food.date')} max={addDays(localISO(), PLAN_DAYS)} format={(d) => relDay(d, t, fmt.date)} />
++        <DatePill value={day} onChange={setDay} label={t('food.date')} max={entry ? localISO() : addDays(localISO(), PLAN_DAYS)} format={(d) => relDay(d, t, fmt.date)} />
+       </div>
+
+       {result?.ok && (
+diff --git a/src/components/PlanDaySheet.tsx b/src/components/PlanDaySheet.tsx
+index baa4f58..a15a8f1 100644
+--- a/src/components/PlanDaySheet.tsx
++++ b/src/components/PlanDaySheet.tsx
+@@ -30,9 +30,14 @@ export function PlanDaySheet({ open, onClose, date }: { open: boolean; onClose:
+   async function log() {
+     setBusy(true)
+     try {
+-      const r = await api<{ entries: { id: string }[] }>('/api/v1/diary/autoplan', { body: { date, variant, today: localISO() } })
++      const r = await api<{ entries: { id: string }[]; queued?: boolean }>('/api/v1/diary/autoplan', { body: { date, variant, today: localISO() } })
+       invalidate('/api/v1/diary', '/api/v1/analytics/')
+-      toast(t('autoplan.done'), false, {
++      if (r.queued) {
++        toast(t('sync.pending'))
++        onClose()
++        return
++      }
++      toast(t('mplan.planned'), false, {
+         label: t('common.undo'),
+         run: () =>
+           void Promise.all(r.entries.map((e) => api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })))
 diff --git a/src/db/schema.ts b/src/db/schema.ts
-index 3925882..db5d146 100644
+index 3925882..8bbbf19 100644
 --- a/src/db/schema.ts
 +++ b/src/db/schema.ts
 @@ -25,7 +25,7 @@ import {
@@ -728,12 +1201,12 @@ index 3925882..db5d146 100644
 -import type { NutrientFlags, NutrientMap } from '@/lib/nutrients/registry'
 +import type { NutrientCode, NutrientFlag, NutrientFlags, NutrientMap } from '@/lib/nutrients/registry'
  import type { Serving } from '@/lib/nutrients/calc'
- 
+
  /** Label facts from Open Food Facts: Nutri-Score, NOVA group, declared allergens and traces. */
 @@ -386,7 +386,49 @@ export const recentSearches = pgTable(
- 
+
  // ------------------------------------------------------------------- recipes --
- 
+
 +export interface NutrientEvidence {
 +  state: 'confirmed' | 'sourced' | 'estimated' | 'partial' | 'unknown' | 'not_applicable' | 'declared_zero' | 'trace'
 +  source: string
@@ -780,7 +1253,38 @@ index 3925882..db5d146 100644
    foodId: string | null
    recipeId?: string | null
    source: string
-@@ -776,3 +818,36 @@ export const idempotencyKeys = pgTable(
+@@ -450,9 +492,7 @@ export const userImports = pgTable('user_imports', {
+   undoneAt: ts('undone_at'),
+ })
+
+-export const diaryEntries = pgTable(
+-  'diary_entries',
+-  {
++const entryColumns = () => ({
+     id: uuid('id').primaryKey().defaultRandom(),
+     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+     date: date('date', { mode: 'string' }).notNull(),
+@@ -481,7 +521,10 @@ export const diaryEntries = pgTable(
+     savedMealId: uuid('saved_meal_id').references((): AnyPgColumn => savedMeals.id, { onDelete: 'set null' }),
+     createdAt: createdAt(),
+     updatedAt: updatedAt(),
+-  },
++})
++export const plannedEntries = pgTable('planned_entries', entryColumns(),
++  t => [index('planned_user_date_idx').on(t.userId, t.date)])
++export const diaryEntries = pgTable('diary_entries', entryColumns(),
+   (t) => [index('diary_user_date_idx').on(t.userId, t.date), index('diary_user_food_idx').on(t.userId, t.foodId)],
+ )
+
+@@ -595,6 +638,7 @@ export const userSupplements = pgTable(
+ )
+
+ export interface SupplementSnapshot {
++  timeUnknown?: boolean
+   supplementId: string
+   brand: string | null
+   name: string
+@@ -776,3 +820,36 @@ export const idempotencyKeys = pgTable(
    },
    (t) => [primaryKey({ columns: [t.userId, t.key] })],
  )
@@ -818,10 +1322,10 @@ index 3925882..db5d146 100644
 +  revision: integer('revision').notNull().default(1),
 +}, (t) => [primaryKey({ columns: [t.userId, t.date] })])
 diff --git a/src/i18n/de.ts b/src/i18n/de.ts
-index 5e202d1..ef00640 100644
+index 5e202d1..e81de00 100644
 --- a/src/i18n/de.ts
 +++ b/src/i18n/de.ts
-@@ -694,12 +694,26 @@ const de: Record<MessageKey, string> = {
+@@ -694,12 +694,32 @@ const de: Record<MessageKey, string> = {
    'settings.currentPassword': 'Aktuelles Passwort',
    'settings.newPassword': 'Neues Passwort',
    'settings.tokens': 'Verbundene Apps',
@@ -838,6 +1342,12 @@ index 5e202d1..ef00640 100644
 +  'settings.nutrition_day': 'Tagebuchtag lesen',
 +  'settings.nutrition_day_sub': 'Einträge und Summen eines Datums lesen',
 +  'settings.nutrition_log': 'Ernährung eintragen',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': 'Verzehrte Lebensmittel, Mahlzeiten und Getränke eintragen',
 +  'settings.nutrition_revise': 'Ernährungseinträge ändern',
 +  'settings.nutrition_revise_sub': 'Mit dieser Verbindung erstellte Einträge ersetzen',
@@ -850,7 +1360,7 @@ index 5e202d1..ef00640 100644
    'pair.row': 'openGym verbinden',
    'pair.rowSub': 'Ein Code statt Token kopieren',
    'pair.localOnly': 'Braucht openNutrition auf deinem eigenen Server: openGym erreicht keine App, die nur auf diesem Handy läuft.',
-@@ -800,6 +814,7 @@ const de: Record<MessageKey, string> = {
+@@ -800,6 +820,7 @@ const de: Record<MessageKey, string> = {
    'nutrient.carbohydrateShort': 'Kohlenh.',
    'nutrient.fat': 'Fett',
    'nutrient.fibre': 'Ballaststoffe',
@@ -858,7 +1368,7 @@ index 5e202d1..ef00640 100644
    'nutrient.sugars': 'Zucker',
    'nutrient.starch': 'Stärke',
    'nutrient.saturated_fat': 'Gesättigte Fettsäuren',
-@@ -1317,8 +1332,11 @@ const de: Record<MessageKey, string> = {
+@@ -1317,8 +1338,11 @@ const de: Record<MessageKey, string> = {
    'iphone.changeServer': 'Anderen Server nehmen',
    'iphone.version': 'App {v}',
    'iphone.health': 'Apple Health',
@@ -873,10 +1383,10 @@ index 5e202d1..ef00640 100644
    'iphone.healthUnavailable': 'Apple Health gibt es auf diesem Gerät nicht.',
    'iphone.hc.health': "Health Connect",
 diff --git a/src/i18n/en.ts b/src/i18n/en.ts
-index 54b412f..58130a9 100644
+index 54b412f..eb02a72 100644
 --- a/src/i18n/en.ts
 +++ b/src/i18n/en.ts
-@@ -693,12 +693,26 @@ const en = {
+@@ -693,12 +693,32 @@ const en = {
    'settings.currentPassword': 'Current password',
    'settings.newPassword': 'New password',
    'settings.tokens': 'Connected apps',
@@ -893,6 +1403,12 @@ index 54b412f..58130a9 100644
 +  'settings.nutrition_day': 'Read a diary day',
 +  'settings.nutrition_day_sub': 'Read entries and totals for a selected date',
 +  'settings.nutrition_log': 'Add nutrition records',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': 'Log consumed foods, meals and beverages',
 +  'settings.nutrition_revise': 'Revise nutrition records',
 +  'settings.nutrition_revise_sub': 'Replace records created by this connector',
@@ -905,7 +1421,7 @@ index 54b412f..58130a9 100644
    'pair.row': 'Link openGym',
    'pair.rowSub': 'A code instead of copying a token',
    'pair.localOnly': 'Needs openNutrition on your own server: openGym cannot reach an app that runs on this phone only.',
-@@ -799,6 +813,7 @@ const en = {
+@@ -799,6 +819,7 @@ const en = {
    'nutrient.carbohydrateShort': 'Carbs',
    'nutrient.fat': 'Fat',
    'nutrient.fibre': 'Fibre',
@@ -913,7 +1429,7 @@ index 54b412f..58130a9 100644
    'nutrient.sugars': 'Sugars',
    'nutrient.starch': 'Starch',
    'nutrient.saturated_fat': 'Saturated fat',
-@@ -1316,8 +1331,11 @@ const en = {
+@@ -1316,8 +1337,11 @@ const en = {
    'iphone.changeServer': 'Use another server',
    'iphone.version': 'App {v}',
    'iphone.health': 'Apple Health',
@@ -928,10 +1444,10 @@ index 54b412f..58130a9 100644
    'iphone.healthUnavailable': 'Apple Health is not available on this device.',
    'iphone.hc.health': "Health Connect",
 diff --git a/src/i18n/es.ts b/src/i18n/es.ts
-index 3701023..ef4d420 100644
+index 3701023..e592d25 100644
 --- a/src/i18n/es.ts
 +++ b/src/i18n/es.ts
-@@ -694,12 +694,26 @@ const es: Record<MessageKey, string> = {
+@@ -694,12 +694,32 @@ const es: Record<MessageKey, string> = {
    'settings.currentPassword': 'Contraseña actual',
    'settings.newPassword': 'Contraseña nueva',
    'settings.tokens': 'Apps conectadas',
@@ -948,6 +1464,12 @@ index 3701023..ef4d420 100644
 +  'settings.nutrition_day': 'Leer un día del diario',
 +  'settings.nutrition_day_sub': 'Leer las entradas y los totales de una fecha',
 +  'settings.nutrition_log': 'Añadir registros de nutrición',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': 'Registrar alimentos, comidas y bebidas consumidos',
 +  'settings.nutrition_revise': 'Revisar registros de nutrición',
 +  'settings.nutrition_revise_sub': 'Reemplazar registros creados por este conector',
@@ -960,7 +1482,7 @@ index 3701023..ef4d420 100644
    'pair.row': 'Vincular openGym',
    'pair.rowSub': 'Un código en vez de copiar un token',
    'pair.localOnly': 'Necesita openNutrition en tu propio servidor: openGym no puede llegar a una app que solo funciona en este teléfono.',
-@@ -800,6 +814,7 @@ const es: Record<MessageKey, string> = {
+@@ -800,6 +820,7 @@ const es: Record<MessageKey, string> = {
    'nutrient.carbohydrateShort': 'Hidratos',
    'nutrient.fat': 'Grasas',
    'nutrient.fibre': 'Fibra',
@@ -968,7 +1490,7 @@ index 3701023..ef4d420 100644
    'nutrient.sugars': 'Azúcares',
    'nutrient.starch': 'Almidón',
    'nutrient.saturated_fat': 'Grasas saturadas',
-@@ -1317,8 +1332,11 @@ const es: Record<MessageKey, string> = {
+@@ -1317,8 +1338,11 @@ const es: Record<MessageKey, string> = {
    'iphone.changeServer': 'Usar otro servidor',
    'iphone.version': 'App {v}',
    'iphone.health': 'Apple Salud',
@@ -983,10 +1505,10 @@ index 3701023..ef4d420 100644
    'iphone.healthUnavailable': 'Apple Salud no está disponible en este dispositivo.',
    'iphone.hc.health': "Health Connect",
 diff --git a/src/i18n/fr.ts b/src/i18n/fr.ts
-index 0d8d22f..cf42d54 100644
+index 0d8d22f..f11896c 100644
 --- a/src/i18n/fr.ts
 +++ b/src/i18n/fr.ts
-@@ -694,12 +694,26 @@ const fr: Record<MessageKey, string> = {
+@@ -694,12 +694,32 @@ const fr: Record<MessageKey, string> = {
    'settings.currentPassword': 'Mot de passe actuel',
    'settings.newPassword': 'Nouveau mot de passe',
    'settings.tokens': 'Apps connectées',
@@ -1003,6 +1525,12 @@ index 0d8d22f..cf42d54 100644
 +  'settings.nutrition_day': 'Lire une journée du journal',
 +  'settings.nutrition_day_sub': 'Lire les entrées et les totaux à une date donnée',
 +  'settings.nutrition_log': 'Ajouter des entrées de nutrition',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': 'Enregistrer les aliments, repas et boissons consommés',
 +  'settings.nutrition_revise': 'Modifier des entrées de nutrition',
 +  'settings.nutrition_revise_sub': 'Remplacer les entrées créées par ce connecteur',
@@ -1015,7 +1543,7 @@ index 0d8d22f..cf42d54 100644
    'pair.row': 'Relier openGym',
    'pair.rowSub': 'Un code au lieu de copier un jeton',
    'pair.localOnly': 'Nécessite openNutrition sur ton propre serveur : openGym ne peut pas joindre une app qui tourne seulement sur ce téléphone.',
-@@ -800,6 +814,7 @@ const fr: Record<MessageKey, string> = {
+@@ -800,6 +820,7 @@ const fr: Record<MessageKey, string> = {
    'nutrient.carbohydrateShort': 'Glucides',
    'nutrient.fat': 'Lipides',
    'nutrient.fibre': 'Fibres',
@@ -1023,7 +1551,7 @@ index 0d8d22f..cf42d54 100644
    'nutrient.sugars': 'Sucres',
    'nutrient.starch': 'Amidon',
    'nutrient.saturated_fat': 'Acides gras saturés',
-@@ -1317,8 +1332,11 @@ const fr: Record<MessageKey, string> = {
+@@ -1317,8 +1338,11 @@ const fr: Record<MessageKey, string> = {
    'iphone.changeServer': 'Utiliser un autre serveur',
    'iphone.version': 'App {v}',
    'iphone.health': 'Apple Santé',
@@ -1038,10 +1566,10 @@ index 0d8d22f..cf42d54 100644
    'iphone.healthUnavailable': "Apple Santé n'est pas disponible sur cet appareil.",
    'iphone.hc.health': "Health Connect",
 diff --git a/src/i18n/it.ts b/src/i18n/it.ts
-index 686cf40..be6fea3 100644
+index 686cf40..f8713a7 100644
 --- a/src/i18n/it.ts
 +++ b/src/i18n/it.ts
-@@ -694,12 +694,26 @@ const it: Record<MessageKey, string> = {
+@@ -694,12 +694,32 @@ const it: Record<MessageKey, string> = {
    'settings.currentPassword': 'Password attuale',
    'settings.newPassword': 'Nuova password',
    'settings.tokens': 'App collegate',
@@ -1058,6 +1586,12 @@ index 686cf40..be6fea3 100644
 +  'settings.nutrition_day': 'Leggi un giorno del diario',
 +  'settings.nutrition_day_sub': 'Leggi le voci e i totali di una data',
 +  'settings.nutrition_log': 'Aggiungi voci nutrizionali',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': 'Registra alimenti, pasti e bevande consumati',
 +  'settings.nutrition_revise': 'Modifica voci nutrizionali',
 +  'settings.nutrition_revise_sub': 'Sostituisci le voci create da questo connettore',
@@ -1070,7 +1604,7 @@ index 686cf40..be6fea3 100644
    'pair.row': 'Collega openGym',
    'pair.rowSub': 'Un codice invece di copiare un token',
    'pair.localOnly': "Serve openNutrition sul tuo server: openGym non può raggiungere un'app che gira solo su questo telefono.",
-@@ -800,6 +814,7 @@ const it: Record<MessageKey, string> = {
+@@ -800,6 +820,7 @@ const it: Record<MessageKey, string> = {
    'nutrient.carbohydrateShort': 'Carbo',
    'nutrient.fat': 'Grassi',
    'nutrient.fibre': 'Fibre',
@@ -1078,7 +1612,7 @@ index 686cf40..be6fea3 100644
    'nutrient.sugars': 'Zuccheri',
    'nutrient.starch': 'Amido',
    'nutrient.saturated_fat': 'Grassi saturi',
-@@ -1317,8 +1332,11 @@ const it: Record<MessageKey, string> = {
+@@ -1317,8 +1338,11 @@ const it: Record<MessageKey, string> = {
    'iphone.changeServer': 'Usa un altro server',
    'iphone.version': 'App {v}',
    'iphone.health': 'Apple Salute',
@@ -1093,10 +1627,10 @@ index 686cf40..be6fea3 100644
    'iphone.healthUnavailable': 'Apple Salute non è disponibile su questo dispositivo.',
    'iphone.hc.health': "Health Connect",
 diff --git a/src/i18n/pt.ts b/src/i18n/pt.ts
-index 3b48832..03f8d1c 100644
+index 3b48832..92181df 100644
 --- a/src/i18n/pt.ts
 +++ b/src/i18n/pt.ts
-@@ -694,12 +694,26 @@ const pt: Record<MessageKey, string> = {
+@@ -694,12 +694,32 @@ const pt: Record<MessageKey, string> = {
    'settings.currentPassword': 'Palavra-passe atual',
    'settings.newPassword': 'Nova palavra-passe',
    'settings.tokens': 'Apps ligadas',
@@ -1113,6 +1647,12 @@ index 3b48832..03f8d1c 100644
 +  'settings.nutrition_day': 'Ler um dia do diário',
 +  'settings.nutrition_day_sub': 'Ler os registos e totais de uma data',
 +  'settings.nutrition_log': 'Adicionar registos de nutrição',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': 'Registar alimentos, refeições e bebidas consumidos',
 +  'settings.nutrition_revise': 'Alterar registos de nutrição',
 +  'settings.nutrition_revise_sub': 'Substituir registos criados por este conector',
@@ -1125,7 +1665,7 @@ index 3b48832..03f8d1c 100644
    'pair.row': 'Ligar o openGym',
    'pair.rowSub': 'Um código em vez de copiar um token',
    'pair.localOnly': 'Precisa do openNutrition no teu próprio servidor: o openGym não consegue chegar a uma app que só corre neste telefone.',
-@@ -800,6 +814,7 @@ const pt: Record<MessageKey, string> = {
+@@ -800,6 +820,7 @@ const pt: Record<MessageKey, string> = {
    'nutrient.carbohydrateShort': 'Hidratos',
    'nutrient.fat': 'Gordura',
    'nutrient.fibre': 'Fibra',
@@ -1133,7 +1673,7 @@ index 3b48832..03f8d1c 100644
    'nutrient.sugars': 'Açúcares',
    'nutrient.starch': 'Amido',
    'nutrient.saturated_fat': 'Gordura saturada',
-@@ -1317,8 +1332,11 @@ const pt: Record<MessageKey, string> = {
+@@ -1317,8 +1338,11 @@ const pt: Record<MessageKey, string> = {
    'iphone.changeServer': 'Usar outro servidor',
    'iphone.version': 'App {v}',
    'iphone.health': 'Apple Saúde',
@@ -1148,10 +1688,10 @@ index 3b48832..03f8d1c 100644
    'iphone.healthUnavailable': 'O Apple Saúde não está disponível neste dispositivo.',
    'iphone.hc.health': "Health Connect",
 diff --git a/src/i18n/vi.ts b/src/i18n/vi.ts
-index d16ccac..e792ce3 100644
+index d16ccac..f7816bf 100644
 --- a/src/i18n/vi.ts
 +++ b/src/i18n/vi.ts
-@@ -685,12 +685,26 @@ const vi: Record<MessageKey, string> = {
+@@ -685,12 +685,32 @@ const vi: Record<MessageKey, string> = {
    'settings.currentPassword': 'Mật khẩu hiện tại',
    'settings.newPassword': 'Mật khẩu mới',
    'settings.tokens': 'Ứng dụng đã kết nối',
@@ -1168,6 +1708,12 @@ index d16ccac..e792ce3 100644
 +  'settings.nutrition_day': 'Đọc một ngày trong nhật ký',
 +  'settings.nutrition_day_sub': 'Đọc các mục và tổng lượng của ngày đã chọn',
 +  'settings.nutrition_log': 'Thêm mục dinh dưỡng',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': 'Ghi thực phẩm, bữa ăn và đồ uống đã dùng',
 +  'settings.nutrition_revise': 'Sửa mục dinh dưỡng',
 +  'settings.nutrition_revise_sub': 'Thay thế các mục do trình kết nối này tạo',
@@ -1180,7 +1726,7 @@ index d16ccac..e792ce3 100644
    'pair.row': 'Liên kết openGym',
    'pair.rowSub': 'Dùng mã thay vì sao chép token',
    'pair.steps': 'Trong openGym, mở Cài đặt, Tích hợp, Ứng dụng anh em, openNutrition. Nhập địa chỉ này và mã.',
-@@ -774,6 +788,7 @@ const vi: Record<MessageKey, string> = {
+@@ -774,6 +794,7 @@ const vi: Record<MessageKey, string> = {
    'nutrient.carbohydrateShort': 'Carb',
    'nutrient.fat': 'Chất béo',
    'nutrient.fibre': 'Chất xơ',
@@ -1188,7 +1734,7 @@ index d16ccac..e792ce3 100644
    'nutrient.sugars': 'Đường',
    'nutrient.starch': 'Tinh bột',
    'nutrient.saturated_fat': 'Chất béo bão hòa',
-@@ -1277,8 +1292,11 @@ const vi: Record<MessageKey, string> = {
+@@ -1277,8 +1298,11 @@ const vi: Record<MessageKey, string> = {
    'iphone.changeServer': 'Dùng máy chủ khác',
    'iphone.version': 'Ứng dụng {v}',
    'iphone.health': 'Apple Health',
@@ -1203,10 +1749,10 @@ index d16ccac..e792ce3 100644
    'iphone.healthUnavailable': 'Apple Health không có trên thiết bị này.',
    'iphone.hc.health': "Health Connect",
 diff --git a/src/i18n/zh-Hant.ts b/src/i18n/zh-Hant.ts
-index 4f9cec0..2569b93 100644
+index 4f9cec0..ce04b06 100644
 --- a/src/i18n/zh-Hant.ts
 +++ b/src/i18n/zh-Hant.ts
-@@ -682,12 +682,26 @@ const zhHant: Record<MessageKey, string> = {
+@@ -682,12 +682,32 @@ const zhHant: Record<MessageKey, string> = {
    'settings.currentPassword': '目前的密碼',
    'settings.newPassword': '新密碼',
    'settings.tokens': '已連結的 App',
@@ -1223,6 +1769,12 @@ index 4f9cec0..2569b93 100644
 +  'settings.nutrition_day': '讀取一天的日誌',
 +  'settings.nutrition_day_sub': '讀取所選日期的紀錄與總量',
 +  'settings.nutrition_log': '新增營養紀錄',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': '記錄已攝取的食物、餐點與飲品',
 +  'settings.nutrition_revise': '修改營養紀錄',
 +  'settings.nutrition_revise_sub': '取代此連接器建立的紀錄',
@@ -1235,7 +1787,7 @@ index 4f9cec0..2569b93 100644
    'pair.row': '連結 openGym',
    'pair.rowSub': '用代碼取代複製權杖',
    'pair.localOnly': '需要 openNutrition 架在你自己的伺服器上：openGym 連不到只在這支手機上執行的 App。',
-@@ -781,6 +795,7 @@ const zhHant: Record<MessageKey, string> = {
+@@ -781,6 +801,7 @@ const zhHant: Record<MessageKey, string> = {
    'nutrient.carbohydrateShort': '碳水',
    'nutrient.fat': '脂肪',
    'nutrient.fibre': '膳食纖維',
@@ -1243,7 +1795,7 @@ index 4f9cec0..2569b93 100644
    'nutrient.sugars': '糖',
    'nutrient.starch': '澱粉',
    'nutrient.saturated_fat': '飽和脂肪',
-@@ -1294,8 +1309,11 @@ const zhHant: Record<MessageKey, string> = {
+@@ -1294,8 +1315,11 @@ const zhHant: Record<MessageKey, string> = {
    'iphone.changeServer': '改用其他伺服器',
    'iphone.version': 'App {v}',
    'iphone.health': 'Apple Health',
@@ -1258,10 +1810,10 @@ index 4f9cec0..2569b93 100644
    'iphone.healthUnavailable': '這部裝置無法使用 Apple Health。',
    'iphone.hc.health': "Health Connect",
 diff --git a/src/i18n/zh.ts b/src/i18n/zh.ts
-index e2eea39..a5c170e 100644
+index e2eea39..246be75 100644
 --- a/src/i18n/zh.ts
 +++ b/src/i18n/zh.ts
-@@ -697,12 +697,26 @@ const zh: Record<MessageKey, string> = {
+@@ -697,12 +697,32 @@ const zh: Record<MessageKey, string> = {
    'settings.currentPassword': '当前密码',
    'settings.newPassword': '新密码',
    'settings.tokens': '已连接应用',
@@ -1278,6 +1830,12 @@ index e2eea39..a5c170e 100644
 +  'settings.nutrition_day': '读取一天的日记',
 +  'settings.nutrition_day_sub': '读取所选日期的记录和总量',
 +  'settings.nutrition_log': '添加营养记录',
++  'settings.nutrition_targets': 'Nutrition targets',
++  'settings.nutrition_targets_sub': 'Read targets, intake, weight trends and weekly previews',
++  'settings.nutrition_adjust': 'Change nutrition targets',
++  'settings.nutrition_adjust_sub': 'Apply and roll back eligible target changes',
++  'settings.nutrition_supplements': 'Supplements',
++  'settings.nutrition_supplements_sub': 'Search products and log, correct or undo doses',
 +  'settings.nutrition_log_sub': '记录已食用的食物、餐食和饮料',
 +  'settings.nutrition_revise': '修改营养记录',
 +  'settings.nutrition_revise_sub': '替换此连接器创建的记录',
@@ -1290,7 +1848,7 @@ index e2eea39..a5c170e 100644
    'pair.row': '连接 openGym',
    'pair.rowSub': '用验证码代替复制令牌',
    'pair.localOnly': '需要 openNutrition 运行在你自己的服务器上：openGym 无法访问只在这台手机上运行的应用。',
-@@ -803,6 +817,7 @@ const zh: Record<MessageKey, string> = {
+@@ -803,6 +823,7 @@ const zh: Record<MessageKey, string> = {
    'nutrient.carbohydrateShort': '碳水',
    'nutrient.fat': '脂肪',
    'nutrient.fibre': '膳食纤维',
@@ -1298,7 +1856,7 @@ index e2eea39..a5c170e 100644
    'nutrient.sugars': '糖',
    'nutrient.starch': '淀粉',
    'nutrient.saturated_fat': '饱和脂肪',
-@@ -1322,8 +1337,11 @@ const zh: Record<MessageKey, string> = {
+@@ -1322,8 +1343,11 @@ const zh: Record<MessageKey, string> = {
    'iphone.changeServer': '使用其他服务器',
    'iphone.version': '应用 {v}',
    'iphone.health': 'Apple Health',
@@ -1312,6 +1870,85 @@ index e2eea39..a5c170e 100644
    'iphone.healthDenied': 'Apple Health 未允许。打开“健康”App，依次进入“共享”“App”“openNutrition”，然后开启这些数值。',
    'iphone.healthUnavailable': '此设备上无法使用 Apple Health。',
    'iphone.hc.health': 'Health Connect',
+diff --git a/src/lib/client/api.ts b/src/lib/client/api.ts
+index d0cb300..fb19336 100644
+--- a/src/lib/client/api.ts
++++ b/src/lib/client/api.ts
+@@ -4,7 +4,8 @@ import { uuid } from '@/lib/client/uuid'
+ import { useCallback, useEffect, useSyncExternalStore } from 'react'
+ import { apiFetch } from './transport'
+ import type { NutrientMap } from '@/lib/nutrients/registry'
+-import { enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
++import { localISO } from './format'
++import { outboxOwner, enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
+
+ export class ApiError extends Error {
+   constructor(
+@@ -34,6 +35,7 @@ interface Opts {
+ function previewFor(method: string, path: string, body: unknown, hint: Opts['hint']): Preview | undefined {
+   const id = (re: RegExp) => decodeURIComponent(re.exec(path)?.[1] ?? '')
+   const b = (body ?? {}) as Record<string, unknown>
++  if (b.planned === true || b.confirm_plan === true) return undefined
+   if (method === 'POST' && path === '/api/v1/diary/entries') return entryPreview(b, hint)
+   if (method === 'DELETE' && /\/diary\/entries\//.test(path)) return { kind: 'remove', id: id(/entries\/([^/]+)/) }
+   if (method === 'PATCH' && /\/diary\/entries\//.test(path)) return { kind: 'patch', id: id(/entries\/([^/]+)/), amount: b.amount as number, unit: b.unit as string, mealSlot: b.mealSlot as string }
+@@ -54,18 +56,37 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
+  * are still waiting (so the order stays right).
+  */
+ async function queued(method: string, path: string, opts: Opts) {
++  const owner = outboxOwner()
++  const now = new Date()
++  const input = opts.body as {date?:string;toDate?:string} | undefined
++  if (input?.date && (path === '/api/v1/intakes' || (method === 'PATCH' && path.startsWith('/api/v1/diary/entries/')))) {
++    const today = localISO()
++    if (input.date > today) throw new ApiError(409, 'future_consumption', 'Cannot log future consumption')
++    if (path === '/api/v1/intakes') {
++      // A day-only historical log has no known time. Capture today's instant
++      // before the first request, so retries never substitute delivery time.
++      opts = { ...opts, body: {
++        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
++        ...(input.date === today && { takenAt: now.toISOString() }),
++        ...input,
++      } }
++    }
++  }
++  if (method === 'POST' && (path.startsWith('/api/v1/diary/') || path.startsWith('/api/v1/saved-meals/')) && input)
++    opts = {...opts,body:{planned:(input.toDate ?? input.date ?? '') > localISO(),...input}}
+   const op = { id: uuid(), method, path, body: opts.body, at: Date.now(), preview: previewFor(method, path, opts.body, opts.hint), label: opts.hint?.name ?? ((opts.body as { custom?: { name?: string }; snapshot?: { name?: string } } | undefined)?.custom?.name ?? (opts.body as { snapshot?: { name?: string } } | undefined)?.snapshot?.name) }
+   if (path.includes(PENDING) || path.includes(encodeURIComponent(PENDING)) || navigator.onLine === false || pendingOps().length) return enqueue(op)
+   try {
+-    return await send(path, { ...opts, method, key: op.id, timeout: 15000 })
++    return await send(path, { ...opts, method, key: op.id, owner, timeout: 15000 })
+   } catch (e) {
+-    if (e instanceof ApiError && e.offline) return enqueue(op)
++    if (e instanceof ApiError && e.offline && owner === outboxOwner()) return enqueue({ ...op, attempted: true })
+     throw e
+   }
+ }
+
+-async function send<T>(path: string, opts: Opts & { key?: string; timeout?: number }): Promise<T> {
++async function send<T>(path: string, opts: Opts & { key?: string; owner?: string | null; timeout?: number }): Promise<T> {
+   const headers: Record<string, string> = { accept: 'application/json' }
++  if (opts.owner) headers['x-outbox-user'] = opts.owner
+   if (opts.key) headers['idempotency-key'] = opts.key
+   let body: BodyInit | undefined
+   if (opts.form) body = opts.form
+@@ -81,13 +102,14 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
+     if (opts.signal?.aborted) throw e
+     throw new ApiError(0, 'offline', 'offline')
+   }
+-  const text = await res.text()
++  const text = await res.text().catch(() => { throw new ApiError(0,'offline','Incomplete response') })
+   let data: unknown = null
+   try {
+     data = text ? JSON.parse(text) : null
+   } catch {
+     data = null
+   }
++  if (res.ok && opts.key && !data) throw new ApiError(0,'offline','Incomplete response')
+   if (!res.ok) {
+     const err = (data as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error
+     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
 diff --git a/src/lib/client/appleHealth.ts b/src/lib/client/appleHealth.ts
 index 4e10d49..cbc0645 100644
 --- a/src/lib/client/appleHealth.ts
@@ -1343,7 +1980,7 @@ index 4e10d49..cbc0645 100644
 -}
 +import { BASIC_FIELDS, HEALTH_FIELDS } from '@/lib/nutrients/health-fields'
 +export { HEALTH_FIELDS } from '@/lib/nutrients/health-fields'
- 
+
  export type HealthValues = Record<string, number>
 +type HealthDay = { date: string; totals: Pick<Day['totals'], 'combined'>; drinks: Pick<Day['drinks'], 'ml'> }
 +type DayResult = 'written' | 'removed' | 'partial' | 'skipped'
@@ -1351,14 +1988,14 @@ index 4e10d49..cbc0645 100644
 +type HealthStatus = { status: string; granted?: boolean } & Partial<AppleAccess>
 +type HealthPermission = { granted: boolean; completed?: boolean } & Partial<AppleAccess>
 +type RefreshPage = { accountId: string; items: { date: string; revision: number }[]; nextAfter: string | null }
- 
+
  const ENABLED_KEY = 'on.appleHealth'
 +const OWNER_KEY = 'on.appleHealth.owner'
  const WRITTEN_KEY = 'on.appleHealth.day.'
 +const STATE_KEY = 'on.appleHealth.fields.'
 +const HISTORY_KEY = 'on.appleHealth.history.'
 +const REFRESH_PATH = '/api/v1/diary/health-refresh'
- 
+
 -/**
 - * The values of a day for Apple Health: food and the supplements that count toward the totals
 - * (the same "combined" totals Today shows), plus the water drunk in ml. Unknown stays out rather
@@ -1387,12 +2024,12 @@ index 4e10d49..cbc0645 100644
 -  return out
 +  return values
  }
- 
+
 -/** The same values always give the same string, so an unchanged day is not written twice. */
  export function fingerprint(values: HealthValues): string {
    return JSON.stringify(Object.keys(values).sort().map((k) => [k, values[k]]))
  }
- 
+
 -/** Whether a day should go to Apple Health at all: not a day ahead (planned), not an invalid date. */
  export function shouldWriteDay(date: string, today = localISO()): boolean {
 -  return /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today
@@ -1400,17 +2037,17 @@ index 4e10d49..cbc0645 100644
 +  const parsed = new Date(`${date}T00:00:00Z`)
 +  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
  }
- 
+
  function store(): Storage | null {
 @@ -61,54 +57,180 @@ function store(): Storage | null {
  }
- 
+
  export const appleHealthAvailable = () => hasPlugin('OnHealth')
 -export const appleHealthEnabled = () => appleHealthAvailable() && store()?.getItem(ENABLED_KEY) === '1'
 -
 -/** Health Connect (Android) rather than Apple Health (iPhone): only the words differ. */
  export const isHealthConnect = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
- 
+
 -/** Turns it on: the Health dialog first. Resolves 'on', or why not. */
 -export async function enableAppleHealth(): Promise<'on' | 'denied' | 'unavailable' | 'install'> {
 -  const s = await callNative<{ status: string }>('OnHealth', 'status')
@@ -1447,7 +2084,7 @@ index 4e10d49..cbc0645 100644
 +  storage?.setItem(ENABLED_KEY, '1')
 +  return permission.authorized && permission.supported && permission.authorized.length < permission.supported.length ? 'partial' : 'on'
  }
- 
+
 -/** Off on this phone. What is in Apple Health stays there (the person can delete it in Health). */
 +let enablement = 0
 +
@@ -1472,7 +2109,7 @@ index 4e10d49..cbc0645 100644
 +    if (key?.startsWith(WRITTEN_KEY) || key?.startsWith(STATE_KEY) || key?.startsWith(HISTORY_KEY)) storage.removeItem(key)
    }
  }
- 
+
 -/**
 - * Brings Apple Health up to date with this day, if the switch is on and the day changed since the
 - * last write from this phone. Never throws: Apple Health is a copy, the diary is the record.
@@ -1614,6 +2251,133 @@ index 4e10d49..cbc0645 100644
 +    if (refreshing.get(accountId)?.task === task) refreshing.delete(accountId)
 +  }
 +}
+diff --git a/src/lib/client/outbox.ts b/src/lib/client/outbox.ts
+index 4bd287e..1ebf060 100644
+--- a/src/lib/client/outbox.ts
++++ b/src/lib/client/outbox.ts
+@@ -3,6 +3,7 @@
+ // the write is stored here (per user, in localStorage), shown at once in the day it belongs to
+ // (marked as pending), and sent when the connection is back. Every write carries an
+ // Idempotency-Key from its first attempt, so a retry never logs anything twice.
++import { localISO } from './format'
+ import { apiFetch } from './transport'
+ import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
+ import { VOLUME_UNITS } from '@/lib/nutrients/units'
+@@ -27,12 +28,15 @@ export interface Op {
+   label?: string
+   /** on its way to the server right now (from this or another tab) */
+   sending?: boolean
++  attempted?: boolean
+ }
+
+ export const PENDING = 'pending:'
+
+ /** Writes that may wait for the connection. Everything else (settings, targets) needs it. */
+ const QUEUEABLE: [string, RegExp][] = [
++  ['POST', /^\/api\/v1\/saved-meals\/[^/]+\/log$/],
++  ['POST', /^\/api\/v1\/diary\/autoplan$/],
+   ['POST', /^\/api\/v1\/diary\/entries$/],
+   ['PATCH', /^\/api\/v1\/diary\/entries\/[^/]+$/],
+   ['DELETE', /^\/api\/v1\/diary\/entries\/[^/]+$/],
+@@ -94,6 +98,7 @@ export function setOutboxUser(id: string | null) {
+   publish()
+   if (ops.length) void flush()
+ }
++export const outboxOwner = () => user
+ export const outboxReady = () => user !== null
+ export const pendingOps = () => ops
+
+@@ -123,7 +128,7 @@ export function enqueue(op: Op): unknown {
+   const waiting = pendingTarget(op.path)
+   if (waiting) {
+     const orig = ops.find((o) => o.id === waiting)
+-    if (orig && !orig.sending) {
++    if (orig && !orig.sending && !orig.attempted) {
+       if (op.method === 'DELETE') ops = ops.filter((o) => o.id !== orig.id)
+       else if (op.method === 'PATCH') {
+         const b = op.body as { amount?: number; unit?: string; mealSlot?: string; date?: string }
+@@ -320,12 +325,14 @@ export async function flush(force = false): Promise<void> {
+   if (!ops.length) return
+   if (!force && Date.now() < retryAt) return
+   if (typeof navigator !== 'undefined' && navigator.onLine === false) return
++  const owner = user
+   const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManager }).locks : undefined
+-  if (locks) await locks.request(`on-outbox:${user}`, { ifAvailable: true }, (lock) => (lock ? send() : undefined))
++  if (locks) await locks.request(`on-outbox:${user}`, { ifAvailable: true }, (lock) => (lock && owner === user ? send() : undefined))
+   else await send()
+ }
+
+ async function send(): Promise<void> {
++  const owner = user
+   syncing = true
+   lastError = null
+   publish()
+@@ -337,12 +344,13 @@ async function send(): Promise<void> {
+     backoff = Math.min(backoff * 2, 120_000)
+   }
+   const release = (id: string) => {
++    if (owner !== user) return
+     load()
+     ops = ops.map((o) => (o.id === id ? { ...o, sending: false } : o))
+     save()
+   }
+   try {
+-    for (;;) {
++    while (owner === user) {
+       load()
+       let op = ops[0]
+       if (!op) break
+@@ -356,13 +364,18 @@ async function send(): Promise<void> {
+         }
+         op = retarget(op, waiting, ids[waiting])
+       }
+-      ops = ops.map((o) => (o.id === op.id ? { ...op, sending: true } : o))
++      ops = ops.map((o) => (o.id === op.id ? { ...op, sending: true, attempted:true } : o))
+       save()
++      // Pre-upgrade jobs have a creation instant but no frozen planning flag.
++      // Keep the old bytes for receipt lookup. Only a fresh insert uses this hint.
++      const input = op.body as {planned?:boolean;date?:string;toDate?:string} | undefined
++      const legacyPlan = op.method === 'POST' && (op.path.startsWith('/api/v1/diary/') || op.path === '/api/v1/intakes') &&
++        input?.planned === undefined && (input?.toDate ?? input?.date ?? '') > localISO(new Date(op.at))
+       let res: Response
+       try {
+         res = await apiFetch(op.path, {
+           method: op.method,
+-          headers: { accept: 'application/json', 'idempotency-key': op.id, 'x-outbox-user': user ?? '', ...(op.body !== undefined ? { 'content-type': 'application/json' } : {}) },
++          headers: { accept: 'application/json', 'idempotency-key': op.id, 'x-outbox-user': owner ?? '', ...(legacyPlan ? {'x-outbox-plan':'1'} : {}), ...(op.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+           body: op.body !== undefined ? JSON.stringify(op.body) : undefined,
+           credentials: 'same-origin',
+           signal: AbortSignal.timeout(15000),
+@@ -373,6 +386,12 @@ async function send(): Promise<void> {
+         return
+       }
+       const data = (await res.json().catch(() => null)) as { entry?: { id?: string }; error?: { code?: string; message?: string } } | null
++      if (owner !== user) return
++      if (res.ok && (!data || (op.method === 'POST' && op.path === '/api/v1/diary/entries' && !data.entry?.id))) {
++        release(op.id)
++        later()
++        return
++      }
+       const code = data?.error?.code
+       // signed out, or signed in as someone else in another tab: keep it for its own account
+       if (res.status === 401 || code === 'wrong_account') {
+diff --git a/src/lib/client/types.ts b/src/lib/client/types.ts
+index c44d31d..162f253 100644
+--- a/src/lib/client/types.ts
++++ b/src/lib/client/types.ts
+@@ -141,10 +141,11 @@ export interface Intake {
+   servings: number
+   countsTowardTotals: boolean
+   nutrients: NutrientMap
+-  snapshot: { name: string; brand: string | null; servingQuantity: number; servingUnit: string; ingredients: SupplementIngredient[] }
++  snapshot: { timeUnknown?: boolean; name: string; brand: string | null; servingQuantity: number; servingUnit: string; ingredients: SupplementIngredient[] }
+ }
+
+ export interface Day {
++  planned?: Entry[]
+   date: string
+   meals: { id: string; name: string; entries: Entry[]; subtotal: Totals }[]
+   /** `ml` counts toward the water goal; `mealMl` of it was drunk with a meal, not logged under Drinks */
 diff --git a/src/lib/nutrients/calc.ts b/src/lib/nutrients/calc.ts
 index a56d850..804fcd3 100644
 --- a/src/lib/nutrients/calc.ts
@@ -1708,13 +2472,46 @@ index a855fc8..549c20c 100644
    { code: 'monounsaturated_fat', unit: 'g', group: 'fat', label: 'monounsaturated_fat' },
 @@ -91,7 +92,7 @@ export type NutrientFlags = Partial<Record<NutrientCode, NutrientFlag>>
  export const CORE_CODES = defs.filter((d) => 'core' in d && d.core).map((d) => d.code) as NutrientCode[]
- 
+
  export function isNutrientCode(code: string): code is NutrientCode {
 -  return code in NUTRIENT_BY_CODE
 +  return Object.hasOwn(NUTRIENT_BY_CODE, code)
  }
- 
+
  /** Drop non-finite and negative values and unknown codes. Keeps measured zeros. */
+diff --git a/src/modules/account/csv.ts b/src/modules/account/csv.ts
+index 8d5384e..1e4c069 100644
+--- a/src/modules/account/csv.ts
++++ b/src/modules/account/csv.ts
+@@ -49,7 +49,7 @@ export async function exportCsv(db: Db, user: User, kind: CsvKind): Promise<stri
+     const cols = nutrientColumns(rows.map((r) => r.nutrients))
+     return toCsv([
+       ['date', 'taken_at', 'supplement', 'servings', 'scheduled_time', ...cols.map(head)],
+-      ...rows.map((r) => [r.date, r.takenAt.toISOString(), r.snapshot?.name, r.servings, r.scheduledTime, ...cols.map((c) => r.nutrients[c])]),
++      ...rows.map((r) => [r.date, r.snapshot.timeUnknown ? null : r.takenAt.toISOString(), r.snapshot?.name, r.servings, r.scheduledTime, ...cols.map((c) => r.nutrients[c])]),
+     ])
+   }
+   const rows = await db.select().from(diaryEntries).where(eq(diaryEntries.userId, uid)).orderBy(asc(diaryEntries.date), asc(diaryEntries.mealSlot), asc(diaryEntries.position))
+diff --git a/src/modules/account/service.ts b/src/modules/account/service.ts
+index 35039ca..27daf2d 100644
+--- a/src/modules/account/service.ts
++++ b/src/modules/account/service.ts
+@@ -20,6 +20,7 @@ import {
+   dayNotes,
+   bodyWeights,
+   diaryEntries,
++  plannedEntries,
+   favouriteFoods,
+   foods,
+   invites,
+@@ -367,6 +368,7 @@ export async function exportUserData(db: Db, user: User) {
+       createdAt: user.createdAt,
+     },
+     targets: await db.select().from(nutritionTargets).where(eq(nutritionTargets.userId, uid)),
++    plannedEntries: await db.select().from(plannedEntries).where(eq(plannedEntries.userId, uid)).orderBy(plannedEntries.date),
+     diary: await db.select().from(diaryEntries).where(eq(diaryEntries.userId, uid)).orderBy(diaryEntries.date),
+     recipes: myRecipes.map((r) => ({ ...r, ingredients: ingredients.filter((i) => i.recipeId === r.id) })),
+     savedMeals: await db.select().from(savedMeals).where(eq(savedMeals.userId, uid)),
 diff --git a/src/modules/analytics/service.ts b/src/modules/analytics/service.ts
 index d205b02..bb315c6 100644
 --- a/src/modules/analytics/service.ts
@@ -1722,7 +2519,7 @@ index d205b02..bb315c6 100644
 @@ -16,9 +16,6 @@ import { dayTargetsResolver } from '../account/dayTargets'
  import { DRI_CODES, driStatus, referenceFor, referencePerson } from '@/lib/nutrients/dri'
  import { DRINKS_SLOT, waterMl } from '../diary/service'
- 
+
 -/** the portion labels of an entry's food in one string ("500 ml", "1 can"): tells a drink that is measured in grams */
 -const SERVING_LABELS = sql<string>`coalesce((select string_agg(s->>'label', ' ') from jsonb_array_elements(case when jsonb_typeof(${diaryEntries.snapshot}->'servings') = 'array' then ${diaryEntries.snapshot}->'servings' else '[]'::jsonb end) s), '')`
 -
@@ -1730,7 +2527,7 @@ index d205b02..bb315c6 100644
    .object({ from: z.iso.date(), to: z.iso.date() })
    .refine((r) => r.from <= r.to, 'from must be before to')
 @@ -95,7 +92,7 @@ function byDate<T extends { date: string }>(rows: T[]) {
- 
+
  export async function history(db: Db, user: User, from: string, to: string) {
    const entries = await db
 -    .select({ date: diaryEntries.date, name: diaryEntries.name, servingLabels: SERVING_LABELS, mealSlot: diaryEntries.mealSlot, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, estimated: diaryEntries.estimated, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
@@ -1748,27 +2545,99 @@ index d205b02..bb315c6 100644
      .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
    const intakes = await db
 diff --git a/src/modules/checkin/service.ts b/src/modules/checkin/service.ts
-index ea27993..2296925 100644
+index ea27993..7d8a302 100644
 --- a/src/modules/checkin/service.ts
 +++ b/src/modules/checkin/service.ts
 @@ -54,7 +54,7 @@ export function wantedPace(user: User, trendKg: number | null): { kgPerWeek: num
  }
- 
+
  /** Daily kcal for days that look completely logged, and every weigh-in, over the look-back window. */
 -async function dailyData(db: Db, userId: string, from: string, to: string, targets: Awaited<ReturnType<typeof targetHistory>>) {
 +export async function dailyData(db: Db, userId: string, from: string, to: string, targets: Awaited<ReturnType<typeof targetHistory>>) {
    const rows = (await db
      .select({
        date: diaryEntries.date,
+@@ -152,11 +152,21 @@ export const decideSchema = z.object({
+ })
+
+ export async function decideCheckIn(db: Db, user: User, today: string, input: z.infer<typeof decideSchema>) {
+-  const state = await checkInState(db, user, today)
++  return db.transaction(async (tx) => {
++    const state = await checkInState(tx as unknown as Db, user, today)
++    return writeCheckInDecision(tx, user, today, input, state)
++  })
++}
++
++export async function writeCheckInDecision(
++  tx: Parameters<Parameters<Db['transaction']>[0]>[0],
++  user: User,
++  today: string,
++  input: z.infer<typeof decideSchema>,
++  state: Awaited<ReturnType<typeof checkInState>>,
++) {
+   if (!state.ready || !state.proposal) throw new HttpError(409, 'not_ready', 'Not enough data for a check-in yet')
+   if (input.action === 'edit' && !input.targets) throw new HttpError(400, 'targets_required', 'Send the edited targets')
+-  // once a day: accepting twice would move the targets halfway again on the same data
+-  if (input.action !== 'skip' && state.last?.date === today && state.last.status !== 'skipped') throw new HttpError(409, 'already_checked_in', 'You already checked in today')
+   const { energy, protein, carbohydrate, fat } = state.proposal
+   const proposed: MacroTargets = { energy, protein, carbohydrate, fat }
+   const applied: MacroTargets | null = input.action === 'accept' ? proposed : input.action === 'edit' ? input.targets! : null
+@@ -174,8 +184,12 @@ export async function decideCheckIn(db: Db, user: User, today: string, input: z.
+     kcalPerKg: KCAL_PER_KG,
+   }
+   const values = { userId: user.id, date: today, tdee: state.estimate.tdee, trendKg: state.trendKg, previous: state.current, proposed, applied, explanation, status: (input.action === 'accept' ? 'accepted' : input.action === 'edit' ? 'edited' : 'skipped') as 'accepted' | 'edited' | 'skipped' }
+-  const [row] = await db.insert(checkIns).values(values).onConflictDoUpdate({ target: [checkIns.userId, checkIns.date], set: values }).returning()
++  // Replace a skip only. The database checks the existing decision even if another caller just wrote it.
++  const [row] = await tx.insert(checkIns).values(values).onConflictDoUpdate({
++    target: [checkIns.userId, checkIns.date], set: values, setWhere: eq(checkIns.status, 'skipped'),
++  }).returning()
++  if (!row) throw new HttpError(409, 'already_checked_in', 'You already checked in today')
+   // accepted targets are ordinary targets from today on; fibre, water and the rest stay as they were
+-  if (applied) await setTargets(db, user.id, { effectiveFrom: today, targets: { ...state.current, ...applied } })
++  if (applied) await setTargets(tx as unknown as Db, user.id, { effectiveFrom: today, targets: { ...state.current, ...applied } })
+   return row
+ }
+diff --git a/src/modules/diary/autoplan.ts b/src/modules/diary/autoplan.ts
+index f997a98..694740b 100644
+--- a/src/modules/diary/autoplan.ts
++++ b/src/modules/diary/autoplan.ts
+@@ -5,7 +5,7 @@
+ import { and, asc, eq, gte, lte } from "drizzle-orm";
+ import { z } from "zod";
+ import type { Db } from "@/db";
+-import { diaryEntries } from "@/db/schema";
++import { diaryEntries, plannedEntries } from "@/db/schema";
+ import { HttpError } from "@/server/http";
+ import type { User } from "@/server/session";
+ import { targetHistory, targetsOn } from "../account/service";
+@@ -121,6 +121,7 @@ export async function planDay(
+     .select()
+     .from(diaryEntries)
+     .where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.date, date)));
++  already.push(...await db.select().from(plannedEntries).where(and(eq(plannedEntries.userId,user.id),eq(plannedEntries.date,date))))
+   const eaten = already.reduce(
+     (a, e) => ({
+       energy: a.energy + (e.nutrients.energy ?? 0),
+@@ -297,7 +298,7 @@ export async function applyPlan(
+           ...rest
+         } = i.source;
+         const [row] = await tx
+-          .insert(diaryEntries)
++          .insert(plannedEntries)
+           .values({
+             ...rest,
+             date,
 diff --git a/src/modules/diary/service.ts b/src/modules/diary/service.ts
-index 1e985a1..2ced8cd 100644
+index 1e985a1..ebd7e32 100644
 --- a/src/modules/diary/service.ts
 +++ b/src/modules/diary/service.ts
-@@ -10,14 +10,14 @@ import { listMyServings, withMyServings } from '@/modules/foods/servings'
+@@ -9,15 +9,15 @@ import { z } from 'zod'
+ import { listMyServings, withMyServings } from '@/modules/foods/servings'
  import { VOLUME_UNITS } from '@/lib/nutrients/units'
  import type { Db } from '@/db'
- import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
+-import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
 -import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
++import { dayNotes, diaryEntries, plannedEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
 +import { nutrientsFor, resolveToBasis, sumNutrients } from '@/lib/nutrients/calc'
  import { cleanNutrients, type NutrientMap } from '@/lib/nutrients/registry'
  import { HttpError, notFound } from '@/server/http'
@@ -1778,10 +2647,10 @@ index 1e985a1..2ced8cd 100644
  import { getOwnRecipe, snapshotFromRecipe } from '../recipes/service'
 -import { basisFromSnapshot, snapshotFromFood } from './snapshot'
 +import { basisFromSnapshot, evidenceMatchesNutrients, fieldEvidenceSchema, flagsWithEvidence, nutrientCodeSchema, snapshotFromFood } from './snapshot'
- 
+
  export type DiaryEntry = typeof diaryEntries.$inferSelect
- 
-@@ -34,11 +34,13 @@ const clientSnapshot = z.object({
+
+@@ -34,13 +34,16 @@ const clientSnapshot = z.object({
    sourceId: z.string().max(80).nullish(),
    basisUnit: z.enum(['g', 'ml', 'serving']),
    nutrients: z.record(z.string(), z.number().min(0)),
@@ -1793,12 +2662,15 @@ index 1e985a1..2ced8cd 100644
    attribution: z.string().max(300).nullish(),
 -})
 +}).refine((s) => evidenceMatchesNutrients(s.nutrients, s.fieldEvidence), 'Evidence does not match nutrient values')
- 
+
  export const addEntrySchema = z.object({
++  planned: z.boolean().optional(),
    date: isoDate,
-@@ -61,7 +63,9 @@ export type AddEntryInput = z.infer<typeof addEntrySchema>
+   mealSlot: z.string().min(1).max(32),
+   amount: z.number().positive().max(100000),
+@@ -61,7 +64,9 @@ export type AddEntryInput = z.infer<typeof addEntrySchema>
  export const DRINKS_SLOT = 'drinks'
- 
+
  /** How much of an entry is liquid, in ml: from a volume unit, or from the ml a serving stands for. */
 -export function volumeMl(e: { amount: number; unit: string; equivalentQuantity: number | null; equivalentUnit: string | null }): number {
 +export function volumeMl(e: { amount: number; unit: string; equivalentQuantity: number | null; equivalentUnit: string | null; snapshot?: FoodSnapshot | null }): number {
@@ -1807,8 +2679,8 @@ index 1e985a1..2ced8cd 100644
    const f = (VOLUME_UNITS as Record<string, number>)[e.unit]
    if (f) return e.amount * f
    if (e.equivalentUnit === 'ml' && e.equivalentQuantity) return e.equivalentQuantity
-@@ -70,6 +74,10 @@ export function volumeMl(e: { amount: number; unit: string; equivalentQuantity:
- 
+@@ -70,6 +75,10 @@ export function volumeMl(e: { amount: number; unit: string; equivalentQuantity:
+
  /** What counts toward the water goal: every drink except alcoholic ones (beer, wine, spirits). */
  export function hydrationMl(e: Parameters<typeof volumeMl>[0] & { nutrients: NutrientMap }): number {
 +  if (e.snapshot?.cronicle) {
@@ -1817,8 +2689,8 @@ index 1e985a1..2ced8cd 100644
 +  }
    return (e.nutrients.alcohol ?? 0) > 0 ? 0 : volumeMl(e)
  }
- 
-@@ -99,6 +107,7 @@ type WaterEntry = Parameters<typeof hydrationMl>[0] & { mealSlot: string; name?:
+
+@@ -99,6 +108,7 @@ type WaterEntry = Parameters<typeof hydrationMl>[0] & { mealSlot: string; name?:
   * (oil, cream, syrup, milk chocolate) is left out by how much energy it packs.
   */
  export function waterMl(e: WaterEntry): number {
@@ -1826,7 +2698,7 @@ index 1e985a1..2ced8cd 100644
    if ((e.nutrients.alcohol ?? 0) > 0) return 0
    let ml = volumeMl(e)
    if (ml <= 0) {
-@@ -140,7 +149,8 @@ async function resolveSnapshot(db: Db, user: User, input: AddEntryInput): Promis
+@@ -140,7 +150,8 @@ async function resolveSnapshot(db: Db, user: User, input: AddEntryInput): Promis
      const s = input.snapshot
      return {
        foodId: null, recipeId: null, source: s.source, sourceId: s.sourceId ?? null, name: s.name, brand: s.brand ?? null,
@@ -1836,22 +2708,31 @@ index 1e985a1..2ced8cd 100644
        defaultServingId: s.defaultServingId ?? null, packageQuantity: null, license: s.license ?? null, attribution: s.attribution ?? null, capturedFrom: null,
      }
    }
-@@ -160,9 +170,9 @@ export async function nextPosition(db: Db, userId: string, date: string, slot: s
+@@ -160,12 +171,17 @@ export async function nextPosition(db: Db, userId: string, date: string, slot: s
    return (r?.m ?? -1) + 1
  }
- 
+
 -export async function addEntry(db: Db, user: User, input: AddEntryInput): Promise<DiaryEntry> {
-+export async function addEntry(db: Db, user: User, input: AddEntryInput, frozenSnapshot?: FoodSnapshot): Promise<DiaryEntry> {
++function destination(user: User, date: string, planned = false, zone?: string) {
++  const today = new Intl.DateTimeFormat('en-CA', {timeZone:zone || user.settings.timezone || 'UTC'}).format(new Date())
++  return planned || date > today ? plannedEntries : diaryEntries
++}
++
++export async function addEntry(db: Db, user: User, input: AddEntryInput, frozenSnapshot?: FoodSnapshot, zone?: string): Promise<DiaryEntry> {
    assertSlot(user, input.mealSlot)
 -  const snapshot = await resolveSnapshot(db, user, input)
 +  const snapshot = frozenSnapshot ?? await resolveSnapshot(db, user, input)
    const computed = computeEntry(snapshot, input.amount, input.unit)
    const [row] = await db
-     .insert(diaryEntries)
-@@ -188,9 +198,10 @@ export async function addEntry(db: Db, user: User, input: AddEntryInput): Promis
+-    .insert(diaryEntries)
++    .insert(destination(user,input.date,input.planned,zone))
+     .values({
+       userId: user.id,
+       date: input.date,
+@@ -188,14 +204,17 @@ export async function addEntry(db: Db, user: User, input: AddEntryInput): Promis
    return row
  }
- 
+
 -async function ownEntry(db: Db, userId: string, id: string): Promise<DiaryEntry> {
 +async function ownEntry(db: Db, userId: string, id: string, lock = false): Promise<DiaryEntry> {
    if (!z.uuid().safeParse(id).success) throw notFound('entry')
@@ -1861,9 +2742,16 @@ index 1e985a1..2ced8cd 100644
    if (!e) throw notFound('entry')
    return e
  }
-@@ -205,26 +216,36 @@ export const updateEntrySchema = z.object({
+
+ export const updateEntrySchema = z.object({
++  confirm_plan: z.literal(true).optional(),
++  originalDate: isoDate.optional(),
+   amount: z.number().positive().max(100000).optional(),
+   unit: unit.optional(),
+   mealSlot: z.string().min(1).max(32).optional(),
+@@ -205,29 +224,55 @@ export const updateEntrySchema = z.object({
  })
- 
+
  export async function updateEntry(db: Db, user: User, id: string, input: z.infer<typeof updateEntrySchema>): Promise<DiaryEntry> {
 -  const e = await ownEntry(db, user.id, id)
 -  if (input.mealSlot) assertSlot(user, input.mealSlot)
@@ -1886,7 +2774,19 @@ index 1e985a1..2ced8cd 100644
 -    .returning()
 -  return row
 +  return db.transaction(async (tx) => {
++    if (input.confirm_plan) {
++      if (Object.keys(input).length !== 1 || !z.uuid().safeParse(id).success) throw new HttpError(400,'invalid_confirmation')
++      const [plan] = await tx.delete(plannedEntries).where(and(eq(plannedEntries.userId,user.id),eq(plannedEntries.id,id))).returning()
++      if (!plan) throw notFound('plan')
++      if (destination(user,plan.date) === plannedEntries) throw new HttpError(409,'future_consumption')
++      const [confirmed] = await tx.insert(diaryEntries).values({...plan,createdAt:new Date(),updatedAt:new Date()}).returning()
++      return confirmed
++    }
++    if (input.date && destination(user,input.date) === plannedEntries) throw new HttpError(409,'future_consumption')
 +    const e = await ownEntry(tx as unknown as Db, user.id, id, true)
++    // A stale portion edit must never undo another client's move. Legacy clients
++    // can edit on the same day, but a move requires the date the editor saw.
++    if ((input.originalDate ?? input.date ?? e.date) !== e.date) throw new HttpError(409, 'stale_diary_date')
 +    if (input.mealSlot) assertSlot(user, input.mealSlot)
 +    const amount = input.amount ?? e.amount
 +    const u = input.unit ?? e.unit
@@ -1916,8 +2816,81 @@ index 1e985a1..2ced8cd 100644
 +    return row
 +  })
  }
- 
+
  export async function deleteEntry(db: Db, userId: string, id: string) {
++  if (z.uuid().safeParse(id).success) {
++    const deleted = await db.delete(plannedEntries).where(and(eq(plannedEntries.userId,userId),eq(plannedEntries.id,id))).returning({id:plannedEntries.id})
++    if (deleted.length) return
++  }
+   await ownEntry(db, userId, id)
+   await db.delete(diaryEntries).where(and(eq(diaryEntries.id, id), eq(diaryEntries.userId, userId)))
+ }
+@@ -237,18 +282,20 @@ function cloneValues(e: DiaryEntry, date: string, slot: string, position: number
+   return { ...rest, date, mealSlot: slot, position, sourceKind: kind }
+ }
+
+-export async function duplicateEntry(db: Db, user: User, id: string, target: { date?: string; mealSlot?: string }) {
++export async function duplicateEntry(db: Db, user: User, id: string, target: { originalDate?: string; date?: string; mealSlot?: string; planned?: boolean }) {
+   const e = await ownEntry(db, user.id, id)
++  if (target.originalDate && target.originalDate !== e.date) throw new HttpError(409, 'stale_diary_date')
+   const date = target.date ?? e.date
+   const slot = target.mealSlot ?? e.mealSlot
+   assertSlot(user, slot)
+-  const [row] = await db.insert(diaryEntries).values(cloneValues(e, date, slot, await nextPosition(db, user.id, date, slot), 'copy')).returning()
++  const [row] = await db.insert(destination(user,date,target.planned)).values(cloneValues(e, date, slot, await nextPosition(db, user.id, date, slot), 'copy')).returning()
+   return row
+ }
+
+ export const copySchema = z.object({
+   fromDate: isoDate,
+   toDate: isoDate,
++  planned: z.boolean().optional(),
+   /** omit to copy the whole day */
+   fromMeal: z.string().max(32).optional(),
+   toMeal: z.string().max(32).optional(),
+@@ -264,7 +311,7 @@ export async function copyEntries(db: Db, user: User, input: z.infer<typeof copy
+   for (const e of src) {
+     const slot = input.toMeal ?? e.mealSlot
+     if (slot !== DRINKS_SLOT && !user.settings.mealSlots.some((s) => s.id === slot)) continue
+-    const [row] = await db.insert(diaryEntries).values(cloneValues(e, input.toDate, slot, await nextPosition(db, user.id, input.toDate, slot), 'copy')).returning()
++    const [row] = await db.insert(destination(user,input.toDate,input.planned)).values(cloneValues(e, input.toDate, slot, await nextPosition(db, user.id, input.toDate, slot), 'copy')).returning()
+     out.push(row)
+   }
+   return out
+@@ -285,6 +332,7 @@ export async function getDay(db: Db, user: User, date: string) {
+   const intakes = await db.select().from(supplementIntakes).where(and(eq(supplementIntakes.userId, user.id), eq(supplementIntakes.date, date))).orderBy(asc(supplementIntakes.takenAt))
+   const [note] = await db.select({ text: dayNotes.text }).from(dayNotes).where(and(eq(dayNotes.userId, user.id), eq(dayNotes.date, date)))
+
++  const planned = await db.select().from(plannedEntries).where(and(eq(plannedEntries.userId,user.id),eq(plannedEntries.date,date))).orderBy(plannedEntries.position,plannedEntries.id)
+   const slots = [...user.settings.mealSlots]
+   // entries in a slot that was since removed from settings still show up
+   for (const e of entries) if (e.mealSlot !== DRINKS_SLOT && !slots.some((s) => s.id === e.mealSlot)) slots.push({ id: e.mealSlot, name: e.mealSlot })
+@@ -313,6 +361,7 @@ export async function getDay(db: Db, user: User, date: string) {
+   return {
+     date,
+     meals,
++    planned: planned.map(entryDto),
+     drinks: {
+       entries: drinkList.map((e) => ({ ...entryDto(e), ml: Math.round(volumeMl(e)) })),
+       // toward the water goal: everything here, and what was drunk with a meal (`mealMl` of it)
+@@ -446,7 +495,7 @@ export async function deleteSavedMeal(db: Db, userId: string, id: string) {
+     await db.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))
+ }
+
+-export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string) {
++export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string, planned = false) {
+   assertSlot(user, slot)
+   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
+   const [m] = await db.select().from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, user.id))).limit(1)
+@@ -455,7 +504,7 @@ export async function logSavedMeal(db: Db, user: User, id: string, date: string,
+   for (const i of m.items) {
+     const computed = computeEntry(i.snapshot, i.amount, i.unit)
+     const [row] = await db
+-      .insert(diaryEntries)
++      .insert(destination(user,date,planned))
+       .values({
+         userId: user.id, date, mealSlot: slot, position: await nextPosition(db, user.id, date, slot),
+         foodId: i.foodId, recipeId: i.recipeId, savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
 diff --git a/src/modules/diary/snapshot.ts b/src/modules/diary/snapshot.ts
 index 61c67d4..3ed49bc 100644
 --- a/src/modules/diary/snapshot.ts
@@ -1929,7 +2902,7 @@ index 61c67d4..3ed49bc 100644
 +import { NUTRIENT_CODES, type NutrientCode, type NutrientFlag, type NutrientFlags, type NutrientMap } from '@/lib/nutrients/registry'
  import type { NutritionBasis } from '@/lib/nutrients/calc'
  import type { Food } from '../foods/service'
- 
+
 +export const nutrientCodeSchema = z.enum(NUTRIENT_CODES)
 +export const nutrientValueSchema = z.number().min(0).max(100000)
 +export const fieldEvidenceSchema = z.partialRecord(nutrientCodeSchema, z.strictObject({
@@ -1979,15 +2952,44 @@ index c929c51..f050b16 100644
 @@ -377,7 +377,7 @@ export function clearBarcodeCaches() {
    inflight.clear()
  }
- 
+
 -async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Food | null> {
 +export async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Food | null> {
    const rows = await db
      .select({ food: foods })
      .from(foodBarcodes)
+diff --git a/src/modules/imports/service.ts b/src/modules/imports/service.ts
+index 8df5246..615dffa 100644
+--- a/src/modules/imports/service.ts
++++ b/src/modules/imports/service.ts
+@@ -52,8 +52,16 @@ const foodKey = (f: { name: string; brand: string | null; basisUnit: string; nut
+ const goalToSet = (user: User, goalKg: number | null) => (goalKg !== null && !user.settings.targetWeightKg ? goalKg : null)
+
+ /** What an import would do, without writing anything. */
++function requireHistoricalFood(user: User, rows: FoodRow[]) {
++  const today = new Intl.DateTimeFormat('en-CA', { timeZone: user.settings.timezone || 'UTC' }).format(new Date())
++  if (rows.some(row => row.date > today)) {
++    throw new HttpError(409, 'future_consumption', 'Remove future meals before importing food history.')
++  }
++}
++
+ export async function previewImport(db: Db, user: User, files: ImportFile[]) {
+   const { parsed, unreadable, foods: foodRows, weights, ownFoods, app, goalKg } = parseAll(files)
++  requireHistoricalFood(user, foodRows)
+   const { newFoods, newWeights, newOwn } = await notYetThere(db, user.id, foodRows, weights, ownFoods)
+   const derived = await plan(db, user.id, newFoods, app)
+   return {
+@@ -151,6 +159,7 @@ async function notYetThere(db: Db, userId: string, foodRows: FoodRow[], weights:
+ export async function runImport(db: Db, user: User, files: ImportFile[]) {
+   const { parsed, foods: foodRows, weights, ownFoods, app, goalKg } = parseAll(files)
+   if (!parsed.length) throw new HttpError(400, 'unreadable', 'None of these files looks like a food or weight export')
++  requireHistoricalFood(user, foodRows)
+   const { newFoods, newWeights, newOwn } = await notYetThere(db, user.id, foodRows, weights, ownFoods)
+   const goal = goalToSet(user, goalKg)
+   const derived = await plan(db, user.id, newFoods, app)
 diff --git a/src/modules/integration/nutrition-coverage.ts b/src/modules/integration/nutrition-coverage.ts
 new file mode 100644
-index 0000000..e59a179
+index 0000000..66e7ef2
 --- /dev/null
 +++ b/src/modules/integration/nutrition-coverage.ts
 @@ -0,0 +1,150 @@
@@ -2080,7 +3082,7 @@ index 0000000..e59a179
 +        const partial = flag === 'partial' || evidence?.state === 'partial'
 +        if (partial) unresolved++
 +        const meta = entry.snapshot?.cronicle
-+        const approximatePortion = meta?.portionEstimated ?? entry.estimated ?? false
++        const approximatePortion = meta?.portionEstimated ?? (evidence ? false : entry.estimated ?? false)
 +        const uncertainField =
 +          partial || (evidence ? evidence.state === 'estimated' : flag === 'estimated' || flag === 'calculated')
 +        const inferred = approximatePortion || uncertainField
@@ -2143,16 +3145,16 @@ index 0000000..e59a179
 +}
 diff --git a/src/modules/integration/nutrition.ts b/src/modules/integration/nutrition.ts
 new file mode 100644
-index 0000000..dd8ae89
+index 0000000..c15719c
 --- /dev/null
 +++ b/src/modules/integration/nutrition.ts
-@@ -0,0 +1,925 @@
+@@ -0,0 +1,998 @@
 +// All mutations reserve the request, lock the record and update diary rows in one transaction.
 +import { desc, isNotNull, and, eq, ilike, inArray, isNull, like, sql } from 'drizzle-orm'
 +import { z } from 'zod'
 +import type { Db } from '@/db'
 +import {
-+  nutritionTargets, users, type MacroTargets,
++  supplementIntakes, nutritionTargets, users, type MacroTargets, type SupplementSnapshot,
 +  cronicleRecords as records,
 +  cronicleRequests as requests,
 +  diaryEntries,
@@ -2168,7 +3170,7 @@ index 0000000..dd8ae89
 +import { NUTRIENT_CODES, type NutrientCode, type NutrientFlags, type NutrientMap } from '@/lib/nutrients/registry'
 +import { HttpError } from '@/server/http'
 +import { sha256, type User } from '@/server/session'
-+import { dailyData, checkInState } from '../checkin/service'
++import { dailyData, checkInState, writeCheckInDecision } from '../checkin/service'
 +import { dayTargetsResolver } from '../account/dayTargets'
 +import { targetHistory, targetsOn } from '../account/service'
 +import { addEntry, addEntrySchema, deleteEntry, getDay, volumeMl, waterMl, type DiaryEntry } from '../diary/service'
@@ -2184,9 +3186,14 @@ index 0000000..dd8ae89
 +import { localBarcode, searchFoods, searchSchema } from '../foods/service'
 +import { searchKey } from '../foods/text'
 +import { nutritionCoverage, unresolvedCaffeine } from './nutrition-coverage'
++import { getSupplement, deleteIntake, logIntake, intakeSchema, searchSupplements, supplementSearchSchema } from '../supplements/service'
 +import { registerNutritionRefresh } from './nutritionHealthRefresh'
 +
 +export const operations = {
++  search_supplements: 'nutrition:supplements',
++  log_supplement: 'nutrition:supplements',
++  revise_supplement: 'nutrition:supplements',
++  undo_supplement: 'nutrition:supplements',
 +  get_nutrition_targets: 'nutrition:targets',
 +  get_nutrition_trends: 'nutrition:targets',
 +  apply_nutrition_adjustment: 'nutrition:adjust',
@@ -2286,7 +3293,7 @@ index 0000000..dd8ae89
 +}
 +const meal = z.strictObject(mealFields)
 +const expected_revision = z.int().positive().max(2147483646)
-+const revise = z.strictObject({ ...mealFields, expected_revision })
++const revise = z.strictObject({ ...mealFields, expected_revision, correct_from_date: z.iso.date().optional() })
 +const remove = z.strictObject({ ...identity, expected_revision })
 +const protectedNutrients = new Set<NutrientCode>(['water', 'alcohol'])
 +const enrichmentChange = z.strictObject({
@@ -2309,6 +3316,12 @@ index 0000000..dd8ae89
 +  ),
 +})
 +const rollback = z.strictObject({ ...identity, expected_revision, target_request_id: id })
++const dose = z.strictObject({
++  ...identity, diary_date: z.iso.date(), supplement_id: id, label_hash: z.string().regex(/^[a-f0-9]{64}$/),
++  taken_at: z.iso.datetime({offset:true}), timezone: consumptionTime.shape.timezone,
++  amount: quantity, unit: z.string().min(1).max(20),
++})
++const doseSchemas = { log_supplement: dose, revise_supplement: dose.extend({ expected_revision }), undo_supplement: remove }
 +const mutationSchemas = {
 +  log_meal: meal,
 +  log_beverage: meal,
@@ -2328,6 +3341,11 @@ index 0000000..dd8ae89
 +  return v
 +}
 +const hash = (value: unknown) => sha256(JSON.stringify(sorted(value)))
++const labelHash = (s: SupplementSnapshot) => hash({
++  ...s,
++  ingredients: s.ingredients.map(({name,amount,unit,form,amountBasis,nutrientCode,elementalAmount,elementalSource}) =>
++    ({name,amount,unit,form,amountBasis,nutrientCode,elementalAmount,elementalSource})),
++})
 +const fingerprint = (rows: DiaryEntry[]) =>
 +  hash(rows.map((e) => ({ ...e, position: undefined })).sort((a, b) => a.id.localeCompare(b.id)))
 +
@@ -2500,6 +3518,7 @@ index 0000000..dd8ae89
 +        estimated: i.portion_estimated === true || i.confidence !== 'high' || i.assumptions.length > 0,
 +      }),
 +      frozen,
++      i.consumption_time?.timezone ?? input.consumption_time?.timezone,
 +    )
 +    // Bind the expected values before writing the receipt. Read-back never accepts extras based on their appearance alone.
 +    const expected = frozen ?? (fill && s ? {
@@ -2704,7 +3723,12 @@ index 0000000..dd8ae89
 +    .flatMap((record) => record.entryIds.map((entryId) => [entryId, record] as const)))
 +  const mealSlots = d.meals.map((m) => ({ id: m.id, name: m.name }))
 +  const goal = targetsOn(await targetHistory(db, user.id), a.diary_date)?.water ?? null
-+  const dayVersion = hash([all, versions, supplements, d.totals, d.drinks.ml, d.possibleDoubleCount, mealSlots, goal])
++  const doseRecords = supplements.length ? await db.select().from(records).where(and(
++    eq(records.userId,user.id),eq(records.removed,false),like(records.fingerprint,'dose:%'),
++    inArray(sql<string>`${records.entryIds}->>0`, supplements.map(i=>i.id))
++  )).orderBy(records.recordId) : []
++  const doses = new Map(doseRecords.map(r=>[r.entryIds[0],r]))
++  const dayVersion = hash([all, versions, doseRecords, supplements, d.totals, d.drinks.ml, d.possibleDoubleCount, mealSlots, goal])
 +  if (a.expected_day_version !== undefined && a.expected_day_version !== dayVersion) throw conflict()
 +  const doubleCounts = new Set(d.possibleDoubleCount)
 +  const counted = supplements.filter((intake) => intake.countsTowardTotals).length
@@ -2776,11 +3800,17 @@ index 0000000..dd8ae89
 +    })
 +    const details = supplements.slice(Math.max(0, a.offset - all.length), Math.max(0, end - all.length)).map((intake) => ({
 +      intake_id: intake.id,
++      record_id: doses.get(intake.id)?.recordId ?? null,
++      revision: doses.get(intake.id)?.revision ?? null,
++      supplement_id: intake.snapshot.supplementId,
++      amount: intake.servings * intake.snapshot.servingQuantity,
++      unit: intake.snapshot.servingUnit,
++      servings: intake.servings,
 +      name: intake.snapshot.name,
 +      counts_toward_totals: intake.countsTowardTotals,
 +      nutrients: intake.nutrients,
 +      nutrient_flags: intake.nutrientFlags,
-+      taken_at: intake.takenAt,
++      taken_at: intake.snapshot.timeUnknown ? null : intake.takenAt,
 +      possible_double_count: doubleCounts.has(intake.id),
 +      caffeine_mg: intake.nutrients.caffeine,
 +      unresolved_caffeine: intake.countsTowardTotals && unresolvedCaffeine({
@@ -2879,15 +3909,16 @@ index 0000000..dd8ae89
 +          else after[k] = change.before[k]
 +        }
 +        reason = 'Reverted ' + last.requestId
++        await tx.insert(nutritionTargets).values({ userId, effectiveFrom: date, targets: after })
++          .onConflictDoUpdate({ target: [nutritionTargets.userId, nutritionTargets.effectiveFrom], set: { targets: after } })
 +      } else {
 +        if (!proposal) throw conflict()
 +        for (const k of macroKeys) after[k] = proposal[k]
 +        reason = JSON.stringify({ basis: state.estimate.basis, confidence: state.estimate.confidence, pace: state.pace })
++        await writeCheckInDecision(tx, user, date, { action: 'accept' }, state)
 +      }
 +      await tx.insert(requests).values({ userId, requestId: a.request_id, recordId, revision: revision + 1,
 +        operation: op, payloadHash: hash(a), targetChange: { date, before: base, after, reason } })
-+      await tx.insert(nutritionTargets).values({ userId, effectiveFrom: date, targets: after })
-+        .onConflictDoUpdate({ target: [nutritionTargets.userId, nutritionTargets.effectiveFrom], set: { targets: after } })
 +      return { ...receipt, state: 'diary_recorded' }
 +    }
 +    const items = []
@@ -2907,7 +3938,7 @@ index 0000000..dd8ae89
 +          kcal: data?.intake ?? null, weight_kg: data?.weightKg ?? null,
 +          trend_kg: state.estimate.points.find(p => p.date === diary_date)?.trendKg ?? null,
 +          water_ml: first.items.length ? first.water_ml : null, unknown_water: first.unknown_water_entries,
-+          macros: Object.fromEntries(macroKeys.slice(1).map(k => [k, c[k].status === 'complete' ? c[k].known_subtotal : null])),
++          macros: Object.fromEntries([...macroKeys.slice(1), "fibre" as const].map(k => [k, c[k].status === 'complete' ? c[k].known_subtotal : null])),
 +          caffeine_mg: c.caffeine.known_subtotal, unresolved_caffeine: c.caffeine.unresolved })
 +      }
 +    }
@@ -2930,6 +3961,15 @@ index 0000000..dd8ae89
 +      isolationLevel: 'repeatable read',
 +      accessMode: 'read only',
 +    })
++  }
++  if (op === 'search_supplements') {
++    const a = z.strictObject({request_id:id, query:z.string().trim().min(1).max(120)}).parse(raw)
++    const found = await searchSupplements(db,user.id,supplementSearchSchema.parse({q:a.query,pageSize:8}))
++    const items = found.items.map(({id,name,brand,barcode,category,source,license,servingQuantity,servingUnit,servingWeightG,ingredients}) => ({
++      id,name,brand,barcode,servingQuantity,servingUnit,ingredients,
++      label_hash: labelHash({supplementId:id,name,brand,barcode,category,source,license,servingQuantity,servingUnit,servingWeightG,ingredients}),
++    }))
++    return {request_id:a.request_id,operation:op,state:'read_back_verified',result:{items,has_more:found.hasMore}}
 +  }
 +  if (op === 'search_foods') {
 +    const a = z
@@ -2976,7 +4016,9 @@ index 0000000..dd8ae89
 +      result: { items: foods.map((f) => ({ ...snapshotFromFood(f), barcode: f.barcode })) },
 +    }
 +  }
-+  const mutation = op === 'enrich_nutrition_entry'
++  const mutation = op === 'log_supplement' || op === 'revise_supplement' || op === 'undo_supplement'
++    ? {kind:'dose' as const, input:doseSchemas[op].parse(raw)}
++    : op === 'enrich_nutrition_entry'
 +    ? { kind: 'enrich' as const, input: enrich.parse(raw) }
 +    : op === 'rollback_nutrition_enrichment'
 +      ? { kind: 'rollback' as const, input: rollback.parse(raw) }
@@ -3024,6 +4066,30 @@ index 0000000..dd8ae89
 +    }
 +    const [r] = await tx.select().from(records).where(recordWhere).for('update')
 +    if (!r || r.revision !== (fresh ? previous : revision) || (fresh && r.removed)) throw conflict()
++    if (mutation.kind === 'dose') {
++      const a = mutation.input
++      const prior = r.entryIds.length ? await tx.select().from(supplementIntakes)
++        .where(and(eq(supplementIntakes.userId,userId),inArray(supplementIntakes.id,r.entryIds))).for('update') : []
++      if (r.revision && r.fingerprint !== 'dose:' + hash(prior)) throw conflict()
++      if (!fresh) return {...receipt,state:'read_back_verified'}
++      if (prior.length) await deleteIntake(conn,user,prior[0].id)
++      const saved = []
++      if ('supplement_id' in a) {
++        const takenAt = new Date(a.taken_at)
++        const local = new Intl.DateTimeFormat('en-CA',{timeZone:a.timezone}).format(takenAt)
++        if (local !== a.diary_date || takenAt.getTime() > Date.now() || prior.some(i=>i.date !== local) ||
++            (user.settings.timezone && user.settings.timezone !== a.timezone)) throw conflict()
++        const { supplement } = await getSupplement(conn,userId,a.supplement_id)
++        if (supplement.servingUnit !== a.unit || !supplement.servingQuantity) throw conflict()
++        const intake = await logIntake(conn,user,intakeSchema.parse({supplementId:a.supplement_id,date:local,
++          takenAt:a.taken_at,timezone:a.timezone,servings:a.amount/supplement.servingQuantity,countsTowardTotals:prior[0]?.countsTowardTotals}))
++        if (a.label_hash !== labelHash(intake.snapshot)) throw conflict()
++        saved.push(intake)
++      }
++      await tx.update(records).set({revision,removed:!saved.length,entryIds:saved.map(i=>i.id),fingerprint:'dose:'+hash(saved)}).where(recordWhere)
++      await registerNutritionRefresh(conn,userId,[...prior,...saved].map(i=>i.date))
++      return {...receipt,state:'diary_recorded'}
++    }
 +    const actual = r.entryIds.length
 +      ? await tx
 +          .select()
@@ -3031,6 +4097,15 @@ index 0000000..dd8ae89
 +          .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, r.entryIds)))
 +          .for('update')
 +      : []
++    if (fresh && 'items' in input) {
++      const originalDate = ('correct_from_date' in input && input.correct_from_date) || input.diary_date
++      if (actual.some(e => e.date !== originalDate)) throw conflict()
++      for (const item of input.items) {
++        const timeZone = item.consumption_time?.timezone ?? input.consumption_time?.timezone ?? user.settings.timezone ?? 'UTC'
++        if (input.diary_date > new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date()))
++          throw new HttpError(400, 'future_consumption')
++      }
++    }
 +    if (fingerprint(actual) !== r.fingerprint) throw conflict()
 +    if (!fresh) {
 +      try {
@@ -3103,13 +4178,14 @@ index 0000000..83b7fe5
 +  return { items, nextAfter: hasMore ? items[items.length - 1].date : null }
 +}
 diff --git a/src/modules/integration/service.ts b/src/modules/integration/service.ts
-index 55342bf..880b6d3 100644
+index 55342bf..a4b18b9 100644
 --- a/src/modules/integration/service.ts
 +++ b/src/modules/integration/service.ts
-@@ -16,6 +16,15 @@ import { DRINKS_SLOT } from '../diary/service'
+@@ -16,6 +16,16 @@ import { DRINKS_SLOT } from '../diary/service'
  import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
- 
+
  export const SCOPES = {
++  'nutrition:supplements': 'Search supplements and record, correct or undo supplement doses',
 +  'nutrition:search': 'Search catalogue foods and your recipes',
 +  'nutrition:day': 'Read one nutrition diary day',
 +  'nutrition:targets': 'Read nutrition goals, progress, weight trends and weekly proposals',
@@ -3122,7 +4198,7 @@ index 55342bf..880b6d3 100644
    'summary:read': 'Daily nutrition totals, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
    'coach:read': 'A coach\'s read-only view: daily totals, the foods eaten, day notes, body weight, measurements, check-ins and openGym sessions with lift trends (no photos, nothing can be changed)',
  } as const
-@@ -24,9 +33,9 @@ export type Scope = keyof typeof SCOPES
+@@ -24,9 +34,9 @@ export type Scope = keyof typeof SCOPES
  /**
   * The scopes a person may put on a token they create themselves in Settings (POST /me/tokens).
   * An explicit list, not "every key of SCOPES": a scope added later for some other flow is not
@@ -3130,8 +4206,8 @@ index 55342bf..880b6d3 100644
 + * self-grantable until it is listed here. The water grant is restricted to the dedicated hydration route.
   */
 -export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read'] as const satisfies readonly Scope[]
-+export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'hydration:write', 'nutrition:search', 'nutrition:day', 'nutrition:log', 'nutrition:revise', 'nutrition:enrich', 'nutrition:remove', 'nutrition:targets', 'nutrition:adjust'] as const satisfies readonly Scope[]
- 
++export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'hydration:write', 'nutrition:search', 'nutrition:day', 'nutrition:log', 'nutrition:revise', 'nutrition:enrich', 'nutrition:remove', 'nutrition:targets', 'nutrition:adjust', 'nutrition:supplements'] as const satisfies readonly Scope[]
+
  export const tokenSchema = z.object({
    name: z.string().trim().min(1).max(60),
 diff --git a/src/modules/sources/csv.ts b/src/modules/sources/csv.ts
@@ -3147,9 +4223,245 @@ index 11e80f2..81f9026 100644
    fiber: 'fibre', fibre: 'fibre', dietary_fiber: 'fibre', dietary_fibre: 'fibre',
    salt: 'salt',
  }
+diff --git a/src/modules/supplements/service.ts b/src/modules/supplements/service.ts
+index 49ded75..09d6036 100644
+--- a/src/modules/supplements/service.ts
++++ b/src/modules/supplements/service.ts
+@@ -5,7 +5,7 @@
+ import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm'
+ import { z } from 'zod'
+ import type { Db } from '@/db'
+-import { supplementIngredients, supplementIntakes, supplements, userSupplements, type SupplementSnapshot } from '@/db/schema'
++import { supplementIngredients, supplementIntakes, supplements, users, userSupplements, type SupplementSnapshot } from '@/db/schema'
+ import { allBarcodeKeys, normalizeBarcode } from '@/lib/barcode'
+ import { HttpError, notFound } from '@/server/http'
+ import type { User } from '@/server/session'
+@@ -275,6 +275,7 @@ export const intakeSchema = z.object({
+   servings: z.number().positive().max(50),
+   date: z.iso.date(),
+   takenAt: z.iso.datetime({ offset: true }).optional(),
++  timezone: z.string().min(1).max(100).optional(),
+   scheduledTime: time.nullish(),
+   countsTowardTotals: z.boolean().optional(),
+   notes: z.string().max(500).nullish(),
+@@ -305,7 +306,37 @@ export function snapshotSupplement(s: Supplement, ings: SupplementIngredient[]):
+   }
+ }
+
+-export async function logIntake(db: Db, user: User, input: z.infer<typeof intakeSchema>) {
++export async function logIntake(db: Db, user: User, input: z.infer<typeof intakeSchema>, dayStartHour = 0) {
++  const now = new Date()
++  const takenAt = input.takenAt ? new Date(input.takenAt) : now
++  const zone = user.settings.timezone || input.timezone || 'UTC'
++  let calendar: Intl.DateTimeFormat
++  try {
++    calendar = new Intl.DateTimeFormat('en-CA', { timeZone: zone })
++  } catch {
++    throw new HttpError(400, 'invalid_timezone')
++  }
++  // Match the native diary's configurable start of day. The connector
++  // specifies a calendar date and therefore keeps the default midnight.
++  const day = (instant: Date) => calendar.format(instant.getTime() - dayStartHour * 3_600_000)
++  if (takenAt > now || input.date > day(now)) throw new HttpError(409, 'future_consumption')
++  if (input.takenAt && day(takenAt) !== input.date) throw new HttpError(409, 'invalid_intake_date')
++  return db.transaction(async tx => {
++    // Native writes and connector requests share the same serialization point,
++    // including writes without an idempotency key.
++    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('no key update')
++    if (input.takenAt) {
++      const [duplicate] = await tx.select({ id: supplementIntakes.id }).from(supplementIntakes).where(and(
++        eq(supplementIntakes.userId, user.id), eq(supplementIntakes.supplementId, input.supplementId),
++        eq(supplementIntakes.takenAt, takenAt),
++      )).limit(1)
++      if (duplicate) throw new HttpError(409, 'duplicate_dose')
++    }
++    return insertIntake(tx as unknown as Db, user, input, takenAt)
++  })
++}
++
++async function insertIntake(db: Db, user: User, input: z.infer<typeof intakeSchema>, takenAt: Date) {
+   const { supplement, ingredients } = await getSupplement(db, user.id, input.supplementId)
+   const [stack] = await db
+     .select()
+@@ -322,6 +353,7 @@ export async function logIntake(db: Db, user: User, input: z.infer<typeof intake
+     if (dup[0]) throw new HttpError(409, 'already_taken', 'This scheduled dose is already logged')
+   }
+   const snapshot = snapshotSupplement(supplement, ingredients)
++  if (!input.takenAt) snapshot.timeUnknown = true
+   const contribution = supplementContribution(snapshot, input.servings)
+   const [row] = await db
+     .insert(supplementIntakes)
+@@ -329,7 +361,7 @@ export async function logIntake(db: Db, user: User, input: z.infer<typeof intake
+       userId: user.id,
+       supplementId: supplement.id,
+       date: input.date,
+-      takenAt: input.takenAt ? new Date(input.takenAt) : new Date(),
++      takenAt,
+       scheduledTime: input.scheduledTime ?? null,
+       servings: input.servings,
+       countsTowardTotals: counts,
+diff --git a/src/server/api.ts b/src/server/api.ts
+index 8a2fdd8..b5b8013 100644
+--- a/src/server/api.ts
++++ b/src/server/api.ts
+@@ -1,3 +1,4 @@
++import { HttpError } from './http'
+ import { getDb, type Db } from '@/db'
+ import { requireAdmin, requireUser, type AuthContext, type User } from './session'
+
+@@ -10,6 +11,8 @@ export interface Ctx {
+ export async function withUser(req: Request, scope?: string): Promise<Ctx> {
+   const db = await getDb()
+   const auth = await requireUser(db, req, scope)
++  const owner = req.headers.get('x-outbox-user')
++  if (owner && owner !== auth.user.id) throw new HttpError(409,'wrong_account')
+   return { db, auth, user: auth.user }
+ }
+
+diff --git a/src/server/idempotency.ts b/src/server/idempotency.ts
+index 6fb534a..112acb7 100644
+--- a/src/server/idempotency.ts
++++ b/src/server/idempotency.ts
+@@ -4,58 +4,52 @@
+ //
+ // The key is reserved before the write runs (status 0), so two requests with the same key at
+ // the same moment (two tabs, or a retry while the first is still working) cannot both run:
+-// the second gets 409 "in_progress" and the outbox simply tries again a little later.
+-import { and, eq, lt } from 'drizzle-orm'
++// a concurrent request waits for the transaction and replays its committed receipt.
++import { and, eq } from 'drizzle-orm'
++import { sha256 } from './session'
+ import type { Db } from '@/db'
+ import { idempotencyKeys } from '@/db/schema'
+ import { HttpError, json } from './http'
+
+-const KEEP_MS = 7 * 86_400_000
+-/** a reservation older than this belongs to a request that died with the server */
+-const STALE_MS = 2 * 60_000
+-
+-export async function once(req: Request, db: Db, userId: string, run: () => Promise<Response>): Promise<Response> {
++export async function once(req: Request, db: Db, userId: string, run: (db: Db) => Promise<Response>): Promise<Response> {
+   // the outbox says whose write this is: a queue of one account must not land in another one
+   // that is now signed in on the same browser
+   const owner = req.headers.get('x-outbox-user')
+   if (owner && owner !== userId) throw new HttpError(409, 'wrong_account', 'This change belongs to another account')
+   const raw = req.headers.get('idempotency-key')?.trim()
+-  if (!raw) return run()
++  if (!raw) return run(db)
+   if (raw.length > 100) throw new HttpError(400, 'invalid_idempotency_key', 'The Idempotency-Key is too long')
+   // A key belongs to one route: the same key sent to another write must not replay this answer
+   // there (a weigh-in reported as a logged food), and it can never meet the push reminders' own
+   // claims (push:…) in the same table.
+   const key = `${req.method} ${new URL(req.url).pathname} ${raw}`
+-  const where = and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key))
+-  // answers stored before keys were scoped (a retry queued across the upgrade): still replayed
+-  const [legacy] = await db.select().from(idempotencyKeys).where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, raw))).limit(1)
+-  if (legacy && legacy.status > 0 && legacy.response !== null && !raw.startsWith('push:')) return replay(legacy.status, legacy.response)
+-
+-  const [reserved] = await db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null }).onConflictDoNothing().returning()
+-  if (!reserved) {
+-    const [hit] = await db.select().from(idempotencyKeys).where(where).limit(1)
+-    if (hit && hit.status > 0) return replay(hit.status, hit.response)
+-    if (hit && Date.now() - hit.createdAt.getTime() < STALE_MS) return json({ error: { code: 'in_progress', message: 'This change is being saved right now' } }, { status: 409 })
+-    // a reservation left behind by a crash: take it over
+-    await db.update(idempotencyKeys).set({ createdAt: new Date() }).where(where)
+-  }
++  const digest = sha256(await req.clone().text())
++  return db.transaction(async (tx) => {
++    const where = and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key))
++    const [legacy] = await tx.select().from(idempotencyKeys).where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, raw))).limit(1)
++    if (legacy && legacy.status > 0 && legacy.response !== null && !raw.startsWith('push:')) return replay(legacy.status, legacy.response)
+
+-  let res: Response
+-  try {
+-    res = await run()
+-  } catch (e) {
+-    await db.delete(idempotencyKeys).where(where)
+-    throw e
+-  }
+-  if (res.ok) {
+-    const data = await res.clone().json().catch(() => null)
+-    await db.update(idempotencyKeys).set({ status: res.status, response: data }).where(where)
+-    if (Math.random() < 0.02) await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, new Date(Date.now() - KEEP_MS))).catch(() => {})
+-  } else {
+-    // only successes are remembered: a refused attempt may be retried and succeed
+-    await db.delete(idempotencyKeys).where(where)
+-  }
+-  return res
++    // The reservation, every row of a copy and its receipt commit together.
++    // Never age out a successful key: an offline device may replay it after deletion.
++    const [reserved] = await tx.insert(idempotencyKeys).values({ userId, key, status: 0, response: null }).onConflictDoNothing().returning()
++    if (!reserved) {
++      const [hit] = await tx.select().from(idempotencyKeys).where(where)
++      if (!hit?.status) {
++        // A legacy reservation may have committed a write without its receipt.
++        if (hit && Date.now() - hit.createdAt.getTime() >= 120000) throw new HttpError(409, 'review_required')
++        return json({ error: { code: 'in_progress', message: 'This change is being saved right now' } }, { status: 409 })
++      }
++      const saved = hit.response as { requestDigest?: string; body?: unknown } | null
++      if (!saved?.requestDigest) return replay(hit.status, hit.response)
++      if (saved.requestDigest !== digest) throw new HttpError(409, 'idempotency_mismatch')
++      return replay(hit.status, saved.body)
++    }
++    const res = await run(tx as unknown as Db)
++    if (!res.ok) throw new HttpError(res.status, 'write_rejected')
++    const response = { requestDigest: digest, body: await res.clone().json() }
++    await tx.update(idempotencyKeys).set({ status: res.status, response }).where(where)
++    return res
++  })
+ }
+
+ function replay(status: number, body: unknown) {
+diff --git a/tests/integration/autoplan.test.ts b/tests/integration/autoplan.test.ts
+index 654af07..eb418df 100644
+--- a/tests/integration/autoplan.test.ts
++++ b/tests/integration/autoplan.test.ts
+@@ -59,13 +59,14 @@ describe('plan this day for me', () => {
+     for (const i of p.meals.flatMap((m: { items: { amount: number }[] }) => m.items)) expect(i.amount % 5).toBe(0)
+   })
+
+-  it('shuffle shows another good day; logging puts the previewed one in the diary', async () => {
++  it('shuffle shows another good day; saving puts the preview in plans only', async () => {
+     const a = (await call(preview, 'GET', `/x?date=${TOMORROW}&variant=1`, { cookie: kai.cookie })).json.plan
+     expect(a.variants).toBeGreaterThan(1)
+     const r = await call(apply, 'POST', '/x', { cookie: kai.cookie, body: { date: TOMORROW, variant: 1 } })
+     expect(r.status).toBe(201)
+     const d = await call(getDay, 'GET', '/x', { cookie: kai.cookie, params: { date: TOMORROW } })
+-    expect(Math.round(d.json.totals.food.totals.energy)).toBe(Math.round(a.totals.energy))
++    expect(d.json.totals.food.count).toBe(0)
++    expect(Math.round(d.json.planned.reduce((n:number,e:{nutrients:{energy:number}})=>n+e.nutrients.energy,0))).toBe(Math.round(a.totals.energy))
+     // the day is full now
+     expect((await call(preview, 'GET', `/x?date=${TOMORROW}`, { cookie: kai.cookie })).json.plan).toBeNull()
+   })
+@@ -95,3 +96,25 @@ describe('plan this day for me', () => {
+     expect(Date.now() - t0).toBeLessThan(3000)
+   })
+ })
++
++it('holds delayed prep copies until confirmed, isolating owners and preventing replay', async () => {
++  const {POST:copy} = await import('@/app/api/v1/diary/copy/route')
++  const {PATCH:change} = await import('@/app/api/v1/diary/entries/[id]/route')
++  const cookie = kai.cookie
++  const body = {fromDate:day(-1),toDate:TODAY,fromMeal:'breakfast',planned:true}
++  const headers = {'idempotency-key':crypto.randomUUID()}
++  const send = () => call(copy,'POST','/api/v1/diary/copy',{cookie,body,headers})
++  await send()
++  await send()
++  const read = async () => (await call(getDay,'GET','/x',{cookie,params:{date:TODAY}})).json
++  const d = await read()
++  expect(d.totals.food.count).toBe(0)
++  expect(d.planned).toHaveLength(1)
++  const confirm = (cookie:string) => call(change,'PATCH','/x',{cookie,headers,params:{id:d.planned[0].id},body:{confirm_plan:true}})
++  expect((await confirm((await signUp('other')).cookie)).status).toBe(404)
++  expect((await confirm(cookie)).status).toBe(200)
++  expect((await confirm(cookie)).headers.get('idempotent-replay')).toBe('true')
++  await send()
++  expect((await read()).planned).toHaveLength(0)
++  expect((await read()).totals.food.count).toBe(1)
++})
 diff --git a/tests/integration/cronicle-enrichment.test.ts b/tests/integration/cronicle-enrichment.test.ts
 new file mode 100644
-index 0000000..a698f45
+index 0000000..a780d9b
 --- /dev/null
 +++ b/tests/integration/cronicle-enrichment.test.ts
 @@ -0,0 +1,602 @@
@@ -3465,7 +4777,7 @@ index 0000000..a698f45
 +  const instances = await Promise.all([true, false].map((countsTowardTotals) => call(logIntake, 'POST', '/x', {
 +    cookie,
 +    body: {
-+      supplementId: product.json.supplement.id, date, servings: 1, countsTowardTotals, takenAt: date + 'T13:15:00Z',
++      supplementId: product.json.supplement.id, date, servings: 1, countsTowardTotals, takenAt: date + (countsTowardTotals ? 'T13:15:00Z' : 'T17:15:00Z'),
 +    },
 +  })))
 +  expect(instances.map((r) => r.status)).toEqual([201, 201])
@@ -3757,10 +5069,10 @@ index 0000000..a698f45
 +})
 diff --git a/tests/integration/cronicle-health-refresh.test.ts b/tests/integration/cronicle-health-refresh.test.ts
 new file mode 100644
-index 0000000..a1d809c
+index 0000000..f814392
 --- /dev/null
 +++ b/tests/integration/cronicle-health-refresh.test.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,66 @@
 +import { afterAll, beforeAll, expect, it } from 'vitest'
 +import { call, freshDb, signUp } from '../helpers'
 +import { POST as grant } from '@/app/api/v1/me/tokens/route'
@@ -3815,7 +5127,8 @@ index 0000000..a1d809c
 +  })).status).toBe(200)
 +  expect((await read(`?through=${old}`)).json.items).toEqual([{ date: old, revision: 3 }])
 +  expect((await read(`?date=${old}`)).json.day.totals.combined.totals).not.toHaveProperty('vitamin_c')
-+  const move = { ...record, request_id: uid(), expected_revision: 3, diary_date: moved }
++  const move = { ...record, request_id: uid(), expected_revision: 3, diary_date: moved, correct_from_date: old }
++  expect((await post('revise_entry', {...move,correct_from_date:moved})).status).toBe(409)
 +  expect((await post('revise_entry', move)).status).toBe(200)
 +  expect((await post('revise_entry', move)).status).toBe(200)
 +  expect((await read(`?through=${old}`)).json.items).toEqual([{ date: old, revision: 4 }])
@@ -3870,10 +5183,10 @@ index 0000000..fc18945
 +})
 diff --git a/tests/integration/cronicle-nutrition.test.ts b/tests/integration/cronicle-nutrition.test.ts
 new file mode 100644
-index 0000000..02ea7bb
+index 0000000..775543c
 --- /dev/null
 +++ b/tests/integration/cronicle-nutrition.test.ts
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,343 @@
 +import { afterAll, beforeAll, expect, it } from 'vitest'
 +import { call, freshDb, signUp } from '../helpers'
 +import { POST as grant } from '@/app/api/v1/me/tokens/route'
@@ -4156,6 +5469,193 @@ index 0000000..02ea7bb
 +  expect(result.items).toHaveLength(1)
 +  expect(result.totals.totals).toMatchObject({energy: 270, sodium: 120, sugars: 9, added_sugars: 3})
 +})
++
++it('keeps previous meals, a future plan and two actual drinks separate through reads and replay', async () => {
++  const date = '2025-11-02'
++  const previous = {...meal(), diary_date:'2025-11-01'}
++  expect((await post('log_meal',previous)).status).toBe(200)
++  const { POST: add } = await import('@/app/api/v1/diary/entries/route')
++  const plan = {date:'2025-11-03', planned:true, mealSlot:'lunch', amount:1, unit:'serving', sourceKind:'custom',
++    snapshot:{ name:'Plan', basisUnit:'serving', nutrients:{energy:100}, servings:[{id:'p',label:'serving',quantity:1,unit:'serving'}], source:'custom' }}
++  expect((await call(add,'POST','/api/v1/diary/entries',{cookie,body:plan})).status).toBe(201)
++  const next = (await call(diary,'GET','/x',{cookie,params:{date:plan.date}})).json
++  expect(next.planned).toHaveLength(1)
++  expect(next.totals.food.count).toBe(0)
++  for(const time of ['00:01','23:59']) {
++    const a = {...meal(), diary_date:date, meal_slot:'drinks', consumption_time:{timezone:'America/New_York',local_time:time,approximate:false,reported:time},
++      items:[{...portion,amount:100,unit:'ml',snapshot:{name:'Water',basis:'ml',nutrients:{water:100}},drink:{kind:'plain_water',consumed_ml:100}}]}
++    for(const phase of ['queued','queued','diary_recorded']) expect((await post('log_beverage',a,phase)).status).toBe(200)
++  }
++  const read = async () => (await post('get_nutrition_day',{request_id:uuid(),diary_date:date})).json.result
++  const first = await read()
++  expect(first.items).toHaveLength(2)
++  expect(first.water_ml).toBe(200)
++  expect(first.coverage.caffeine.unresolved).toBe(0)
++  expect(await read()).toEqual(first)
++  expect((await post('revise_entry',{...previous,diary_date:date,request_id:uuid(),expected_revision:1})).status).toBe(409)
++  expect((await post('log_meal',{...meal(),diary_date:'2999-01-01'})).status).toBe(400)
++  expect(await read()).toEqual(first)
++})
++
++it('refuses to retarget a native retry to another day',async()=>{
++  const { POST: add } = await import('@/app/api/v1/diary/entries/route')
++  const headers={'idempotency-key':uuid()}
++  const send=(date:string)=>call(add,'POST','/api/v1/diary/entries',{cookie,headers,body:{date,mealSlot:'lunch',amount:100,unit:'g',sourceKind:'custom',snapshot:{name:'Example',basisUnit:'g',nutrients:{energy:10},source:'custom'}}})
++  expect((await send('2025-10-01')).status).toBe(201)
++  expect((await send('2025-10-02')).status).toBe(409)
++})
++
++it('rolls back partial native writes and does not resurrect a deleted entry on replay',async()=>{
++  const {once} = await import('@/server/idempotency')
++  const {users,diaryEntries} = await import('@/db/schema')
++  const {eq} = await import('drizzle-orm')
++  const [owner] = await h.db.select().from(users)
++  const request = () => new Request('https://example.test/api/v1/diary/copy',{method:'POST',headers:{'idempotency-key':uuid()}})
++  const [sample] = await h.db.select().from(diaryEntries)
++  const id = uuid()
++  await expect(once(request(),h.db,owner.id,async db=>{
++    await db.insert(diaryEntries).values({...sample,id})
++    throw new Error('interrupted')
++  })).rejects.toThrow('interrupted')
++  const read = () => h.db.select().from(diaryEntries).where(eq(diaryEntries.id,id))
++  expect(await read()).toHaveLength(0)
++  const req = request()
++  const retry = () => once(req.clone(),h.db,owner.id,async db=>{
++    await db.insert(diaryEntries).values({...sample,id})
++    return Response.json({id})
++  })
++  await Promise.all([retry(),retry()])
++  expect(await read()).toHaveLength(1)
++  await h.db.delete(diaryEntries).where(eq(diaryEntries.id,id))
++  expect((await retry()).headers.get('idempotent-replay')).toBe('true')
++  expect(await read()).toHaveLength(0)
++})
+diff --git a/tests/integration/diary.test.ts b/tests/integration/diary.test.ts
+index b86fdc6..95cfea2 100644
+--- a/tests/integration/diary.test.ts
++++ b/tests/integration/diary.test.ts
+@@ -346,3 +346,21 @@ describe('idempotency: concurrency and accounts', () => {
+     expect(w.json.error.code).toBe('wrong_account')
+   })
+ })
++
++it('keeps the original day as a precondition for a queued edit or duplicate', async () => {
++  const cookie = bob.cookie
++  const from = '2025-06-12', to = '2025-06-13'
++  const created = await call(add, 'POST', '/x', {cookie, body:{date:from, mealSlot:'breakfast', foodId:oats, amount:10, unit:'g'}})
++  const params = {id:created.json.entry.id}
++  const move = {cookie, params, headers:{'idempotency-key':crypto.randomUUID()}, body:{originalDate:from, date:to}}
++  expect((await call(patch,'PATCH','/x',move)).json.entry.date).toBe(to)
++  expect((await call(patch,'PATCH','/x',move)).status).toBe(200)
++  for (const body of [{originalDate:from, amount:50}, {date:from, amount:50}]) {
++    expect((await call(patch,'PATCH','/x',{cookie,params,body})).status).toBe(409)
++  }
++  expect((await call(dup,'POST','/x',{cookie,params,body:{originalDate:from,date:from}})).status).toBe(409)
++  const original = await call(day,'GET','/x',{cookie,params:{date:from}})
++  expect(original.json.totals.food.count).toBe(0)
++  const current = await call(day,'GET','/x',{cookie,params:{date:to}})
++  expect(current.json.meals[0].entries.map((e:{amount:number}) => e.amount)).toEqual([10])
++})
+diff --git a/tests/integration/imports.test.ts b/tests/integration/imports.test.ts
+index 0272b1f..bd03238 100644
+--- a/tests/integration/imports.test.ts
++++ b/tests/integration/imports.test.ts
+@@ -237,3 +237,12 @@ describe('foods behind the imported rows', () => {
+     expect((await call(upload, 'POST', '/x', { cookie: dave.cookie, body: form([['d.csv', longer]]) })).json.import.stats).toMatchObject({ foods: 1, linked: 2 })
+   })
+ })
++
++it('rejects mixed future intake files at preview and commit without partial writes', async () => {
++  const before = await h.db.select().from(diaryEntries)
++  for (const preview of [true, false]) {
++    const r = await call(upload, 'POST', '/x', { cookie: bob.cookie, body: form([['servings.csv', CRONO.replace('2026-09-04', '2099-09-04')]], preview) })
++    expect(r.status).toBe(409)
++  }
++  expect(await h.db.select().from(diaryEntries)).toEqual(before)
++})
+diff --git a/tests/integration/shopping.test.ts b/tests/integration/shopping.test.ts
+index aee0af7..fad507f 100644
+--- a/tests/integration/shopping.test.ts
++++ b/tests/integration/shopping.test.ts
+@@ -27,3 +27,16 @@ describe('shopping list from planned days', () => {
+     ])
+   })
+ })
++
++it('includes scheduled food in shopping and exports it separately from consumption', async () => {
++  const cookie = alice.cookie
++  const date = '2099-10-25'
++  const saved = await call(add, 'POST', '/x', { cookie, body: { date, mealSlot: 'lunch', custom: { name: 'Planned', nutrients: { energy: 100 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
++  expect(saved.status).toBeLessThan(300)
++  const list = await call(shopping, 'GET', '/x?from=' + date + '&to=' + date, { cookie })
++  expect(list.json.items).toMatchObject([{ name: 'Planned', times: 1 }])
++  const { GET } = await import('@/app/api/v1/me/export/route')
++  const data = (await call(GET, 'GET', '/x', { cookie })).json
++  expect(data.plannedEntries).toMatchObject([{ name: 'Planned', date }])
++  expect(data.diary.some((e: { date: string }) => e.date === date)).toBe(false)
++})
+diff --git a/tests/integration/supplements.test.ts b/tests/integration/supplements.test.ts
+index bc9ce22..305a948 100644
+--- a/tests/integration/supplements.test.ts
++++ b/tests/integration/supplements.test.ts
+@@ -228,3 +228,57 @@ describe('search keys of supplements stored before Han characters were kept', ()
+     expect(row.s).toBe('鱼油 omega 3 musli biochem')
+   })
+ })
++
++it('validates native dose dates and deduplicates distinct keys at an identical instant', async () => {
++  const body = {supplementId:d3Id, servings:1, date:'2025-08-10', takenAt:'2025-08-11T02:30:00Z', timezone:'America/New_York'}
++  const submit = (b:object, key=crypto.randomUUID()) => call(logIntake, 'POST', '/api/v1/intakes', {
++    cookie: bob.cookie, body:b, headers:{'idempotency-key':key}
++  })
++  const key = crypto.randomUUID()
++  const pair = await Promise.all([submit(body,key),submit({...body,takenAt:'2025-08-10T22:30:00-04:00'})])
++  expect(pair.map(r => r.status).sort()).toEqual([201,409])
++  const winner = pair[0].status === 201 ? pair[0] : pair[1]
++  if (pair[0] === winner) expect((await submit(body,key)).json.intake.id).toBe(winner.json.intake.id)
++  expect((await submit({...body, takenAt:'2025-08-11T05:30:00Z'})).status).toBe(409)
++  expect((await submit({...body,date:'2999-08-10',takenAt:undefined})).status).toBe(409)
++  expect((await submit({...body,takenAt:undefined})).json.intake.snapshot.timeUnknown).toBe(true)
++})
++
++it('respects the native day boundary and holds unconfirmed future jobs from older queues', async () => {
++  const { PATCH } = await import('@/app/api/v1/me/route')
++  const { cookie } = await signUp('nightshift')
++  const settings = { timezone: 'UTC', dayStartHour: 4 }
++  expect((await call(PATCH,'PATCH','/x',{cookie,body:{settings}})).status).toBe(200)
++  const body = { supplementId:d3Id, servings:1, date:'2025-08-10', takenAt:'2025-08-11T01:00:00Z' }
++  const headers = {'idempotency-key':crypto.randomUUID()}
++  expect((await call(logIntake,'POST','/x',{cookie,body,headers})).status).toBe(201)
++  const flagged = {'x-outbox-plan':'1'}
++  expect((await call(logIntake,'POST','/x',{cookie,body,headers:{...headers,...flagged}})).status).toBe(201)
++  expect((await call(logIntake,'POST','/x',{cookie,body:{...body,takenAt:undefined},headers:flagged})).status).toBe(409)
++})
++
++it('deduplicates a native intake after a verified connector write', async () => {
++  const { POST: token } = await import('@/app/api/v1/me/tokens/route')
++  const { POST: connector } = await import('@/app/api/v1/integration/nutrition/[operation]/route')
++  const cookie = bob.cookie
++  const grant = await call(token, 'POST', '/x', { cookie, body: { name: 'synthetic', scopes: ['nutrition:supplements'] } })
++  const run = (operation:string, args:object, phase='queued') => call(connector, 'POST', '/x', {
++    headers: { authorization: 'Bearer ' + grant.json.token }, params: { operation }, body: { phase, args },
++  })
++  const product = await call(create, 'POST', '/x', { cookie, body: {
++    name:'Synthetic intake capsule', category:'other', form:'capsule', servingQuantity:1, servingUnit:'capsule',
++    ingredients:[{name:'Caffeine',amount:20,unit:'mg',amountBasis:'nutrient',nutrientCode:'caffeine'}],
++  }})
++  expect(product.status).toBe(201)
++  const found = await run('search_supplements', {request_id:crypto.randomUUID(),query:'Synthetic intake capsule'})
++  const [item] = found.json.result.items
++  const dose = { request_id:crypto.randomUUID(),record_id:crypto.randomUUID(),diary_date:'2025-07-15',
++    taken_at:'2025-07-15T08:00:00Z',timezone:'UTC',supplement_id:item.id,label_hash:item.label_hash,
++    amount:item.servingQuantity,unit:item.servingUnit }
++  expect((await run('log_supplement',dose)).json.state).toBe('diary_recorded')
++  expect((await run('log_supplement',dose,'diary_recorded')).json.state).toBe('read_back_verified')
++  const logged = await call(logIntake,'POST','/x',{cookie,body:{
++    date:dose.diary_date,supplementId:item.id,servings:1,takenAt:dose.taken_at,
++  }})
++  expect(logged.status).toBe(409)
++})
 diff --git a/tests/unit/cronicle-added-sugars.test.ts b/tests/unit/cronicle-added-sugars.test.ts
 new file mode 100644
 index 0000000..e5e03bf
@@ -4177,10 +5677,10 @@ index 0000000..e5e03bf
 +})
 diff --git a/tests/unit/cronicle-coverage.test.ts b/tests/unit/cronicle-coverage.test.ts
 new file mode 100644
-index 0000000..6ed301c
+index 0000000..28cf752
 --- /dev/null
 +++ b/tests/unit/cronicle-coverage.test.ts
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,134 @@
 +import { describe, expect, it } from 'vitest'
 +import { nutritionCoverage } from '@/modules/integration/nutrition-coverage'
 +import { NUTRIENT_CODES } from '@/lib/nutrients/registry'
@@ -4299,6 +5799,22 @@ index 0000000..6ed301c
 +    status: 'not_applicable', known_subtotal: null, unresolved: 0,
 +  })
 +})
++
++it('separates estimated water from independently sourced drink nutrients', () => {
++  const drink = { estimated:true, nutrients:{water:91,sodium:32,caffeine:5,alcohol:0,sugars:0},
++    nutrientFlags:{}, snapshot:{cronicle:{drink:{method:'nutrient'}},fieldEvidence:{
++      water:{state:'estimated'},sodium:{state:'sourced'},caffeine:{state:'confirmed'},
++      alcohol:{state:'declared_zero'},sugars:{state:'trace'},iron:{state:'unknown'},protein:{state:'not_applicable'}
++    }}}
++  const c = nutritionCoverage([drink],[])
++  expect(c.water.estimated_contribution).toBe(91)
++  expect(c.sodium.sourced_contribution).toBe(32)
++  expect(c.caffeine.confirmed_contribution).toBe(5)
++  expect(c.sugars.source_quality.trace).toBe(1)
++  expect(c.alcohol.source_quality.declared_zero).toBe(1)
++  expect(c.iron.status).toBe('unknown')
++  expect(c.protein.status).toBe('not_applicable')
++})
 diff --git a/tests/unit/native-app.test.ts b/tests/unit/native-app.test.ts
 index d4e2300..a29986a 100644
 --- a/tests/unit/native-app.test.ts
@@ -4315,7 +5831,7 @@ index d4e2300..a29986a 100644
 +import { NUTRIENT_BY_CODE } from '@/lib/nutrients/registry'
  import { isOurReminder, planSupplementReminders, REMINDER_ID_BASE, syncNativeReminders } from '@/lib/client/nativeReminders'
  import { fromNativeFormat, scanCancelled } from '@/lib/client/nativeScan'
- 
+
 @@ -65,11 +67,29 @@ const day = (date: string, totals: Record<string, number>, ml = 0) => ({
  describe('Apple Health', () => {
    it('takes energy, the macros and the water, leaves unknown out', () => {
@@ -4325,7 +5841,7 @@ index d4e2300..a29986a 100644
      })
      expect(dayHealthValues(day('2026-10-20', {}))).toEqual({})
    })
- 
+
 +  it('exports canonical micronutrient amounts, with Android keeping its existing fields', () => {
 +    const d = day('2020-01-02', { vitamin_d: 0.025, vitamin_b12: 0.04, iron: 0.032, calcium: 40, selenium: 21, alcohol: 3 }, 122)
 +    expect(dayHealthValues(d)).toEqual({ vitaminD: 0.025, vitaminB12: 0.04, iron: 0.032, calcium: 40, selenium: 21, water: 122 })
@@ -4353,7 +5869,7 @@ index d4e2300..a29986a 100644
      expect(shouldWriteDay('nonsense', '2026-10-20')).toBe(false)
 +    expect(shouldWriteDay('2026-02-29', '2026-10-20')).toBe(false)
    })
- 
+
    it('writes a changed day once, removes an emptied one, and does nothing while off', async () => {
      const app = fakeApp(['OnHealth'])
      const d = day('2020-01-02', { energy: 1800, protein: 120 })
@@ -4498,4 +6014,130 @@ index d4e2300..a29986a 100644
 +    expect(app.calls).toEqual([{ plugin: 'OnHealth', method: 'saveDay', options: { date, values: { water: 250 } } }])
    })
  })
- 
+
+diff --git a/tests/unit/outbox.test.ts b/tests/unit/outbox.test.ts
+index 4331d20..717783f 100644
+--- a/tests/unit/outbox.test.ts
++++ b/tests/unit/outbox.test.ts
+@@ -98,3 +98,121 @@ describe('sending', () => {
+     vi.unstubAllGlobals()
+   })
+ })
++it('holds the original payload and follows with delete after a lost acknowledgement', () => {
++  const body = {date:'2026-05-01',mealSlot:'lunch',amount:1,unit:'g'}
++  const original = {...op({body,preview:entryPreview(body)}), attempted:true}
++  enqueue(original)
++  enqueue(op({method:'DELETE',path:'/api/v1/diary/entries/pending:'+original.id}))
++  expect(pendingOps().map(o=>o.method)).toEqual(['POST','DELETE'])
++})
++
++it('retains the same attempted create after a truncated 201, then sends the dependent delete',async()=>{
++  const {flush} = await import('@/lib/client/outbox')
++  const original = op({body:{date:'2026-01-01'}})
++  const calls:string[]=[]
++  vi.stubGlobal('fetch',async(path:string,init:RequestInit)=>{
++    calls.push(path)
++    if(calls.length<=2) expect(new Headers(init.headers).get('idempotency-key')).toBe(original.id)
++    return new Response(calls.length===1?'{':JSON.stringify({entry:{id:'stored'}}),{status:201})
++  })
++  try {
++    enqueue(original)
++    await flush(true)
++    expect(pendingOps()[0]?.attempted).toBe(true)
++    enqueue(op({method:'DELETE',path:'/api/v1/diary/entries/pending:'+original.id}))
++    await flush(true)
++    expect(calls).toEqual([original.path,original.path,original.path+'/stored'])
++  } finally {vi.unstubAllGlobals()}
++})
++
++it('binds online requests to the opening account and holds truncated success for replay', async()=>{
++  const {api} = await import('@/lib/client/api')
++  setOutboxUser('first')
++  let key = ''
++  vi.stubGlobal('navigator',{onLine:true})
++  vi.stubGlobal('fetch',async (_url:string,opts:RequestInit)=>{
++    const headers = new Headers(opts.headers)
++    expect(headers.get('x-outbox-user')).toBe('first')
++    key = headers.get('idempotency-key')!
++    return new Response('{',{status:201})
++  })
++  try {
++    await api('/api/v1/diary/entries',{body:{date:'2025-04-01',mealSlot:'lunch',amount:1,unit:'g'}})
++    expect(key).toBeTruthy()
++    expect(pendingOps()[0]).toMatchObject({id:key,attempted:true})
++    setOutboxUser('second')
++    expect(pendingOps()).toEqual([])
++  } finally {vi.unstubAllGlobals()}
++})
++
++it('routes saved meals and plans through the account-scoped outbox', async()=>{
++  const {queueable} = await import('@/lib/client/outbox')
++  for (const path of ['/api/v1/diary/autoplan','/api/v1/saved-meals/example/log']) {
++    expect(queueable('POST',path)).toBe(true)
++    expect(queueable('GET',path)).toBe(false)
++  }
++})
++
++it('preserves a legacy future copy at delayed replay without changing its key or body',async()=>{
++  const {flush} = await import('@/lib/client/outbox')
++  const original = op({path:'/api/v1/diary/copy',at:Date.parse('2025-05-01T12:00:00Z'),
++    body:{fromDate:'2025-04-30',toDate:'2025-05-03'}})
++  const seen:RequestInit[]=[]
++  vi.stubGlobal('fetch',async (_url:string,init:RequestInit)=>{
++    seen.push(init)
++    return Response.json({entries:[]})
++  })
++  try {
++    enqueue(original)
++    await flush(true)
++    const headers = new Headers(seen[0].headers)
++    expect(headers.get('x-outbox-plan')).toBe('1')
++    expect(headers.get('idempotency-key')).toBe(original.id)
++    expect(seen[0].body).toBe(JSON.stringify(original.body))
++  } finally {vi.unstubAllGlobals()}
++})
++
++it('freezes dose instants and rejects future edits before offline queuing',async()=>{
++  const {api} = await import('@/lib/client/api')
++  const {localISO} = await import('@/lib/client/format')
++  const {flush} = await import('@/lib/client/outbox')
++  const now = new Date(2025,7,10,23,59,0)
++  vi.useFakeTimers()
++  vi.setSystemTime(now)
++  vi.stubGlobal('navigator',{onLine:false})
++  try {
++    await api('/api/v1/intakes',{body:{supplementId:'one',date:localISO(),servings:1}})
++    expect(pendingOps()[0].body).toMatchObject({takenAt:now.toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone})
++    await expect(api('/api/v1/diary/entries/id',{method:'PATCH',body:{date:'2025-08-11',originalDate:localISO()}})).rejects.toMatchObject({status:409})
++    await expect(api('/api/v1/intakes',{body:{supplementId:'one',date:'2025-08-11',servings:1}})).rejects.toMatchObject({status:409})
++    const stored = pendingOps()[0]
++    vi.setSystemTime(new Date(2025,7,11,0,5,0))
++    vi.stubGlobal('navigator',{onLine:true})
++    const calls:RequestInit[]=[]
++    vi.stubGlobal('fetch',async (_url:string,init:RequestInit)=>{
++      calls.push(init)
++      return calls.length===1 ? new Response('{',{status:201}) : Response.json({intake:{id:'saved'}})
++    })
++    await flush(true)
++    await flush(true)
++    expect(calls.map(c=>c.body)).toEqual([JSON.stringify(stored.body),JSON.stringify(stored.body)])
++    expect(calls.map(c=>new Headers(c.headers).get('idempotency-key'))).toEqual([stored.id,stored.id])
++  } finally {vi.useRealTimers(); vi.unstubAllGlobals()}
++})
++
++it('flags a pre-upgrade future supplement for review without changing the stored request', async () => {
++  const { flush } = await import('@/lib/client/outbox')
++  const original = op({path:'/api/v1/intakes',at:Date.parse('2025-08-01T12:00:00Z'),
++    body:{date:'2025-08-04', supplementId:'one', servings:1}})
++  const calls: RequestInit[]=[]
++  vi.stubGlobal('fetch',async (_url:string,init:RequestInit)=>{
++    calls.push(init)
++    return Response.json({error:{code:'review_required'}},{status:409})
++  })
++  try {
++    enqueue(original)
++    await flush(true)
++    expect(new Headers(calls[0].headers).get('x-outbox-plan')).toBe('1')
++    expect(calls[0].body).toBe(JSON.stringify(original.body))
++  } finally {vi.unstubAllGlobals()}
++})
