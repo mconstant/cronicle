@@ -24,6 +24,7 @@ jobs:
     if: >-
       vars.CRONICLE_TESTFLIGHT_ENABLED == 'true' &&
       github.event.workflow_run.head_branch != 'v1.19.0' && inputs.tag != 'v1.19.0' &&
+      github.event.workflow_run.head_branch != 'v1.20.0' && inputs.tag != 'v1.20.0' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&

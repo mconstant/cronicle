@@ -113,7 +113,7 @@ def independent_nutrition_tag(context):
     container = yaml.safe_load((workflows / "container.yml").read_text())
     quality = yaml.safe_load((workflows / "quality.yml").read_text())
     phone = yaml.safe_load((workflows / "phone.yml").read_text())
-    version = "v1.19.0"
+    version = "v1.20.0"
     tag = f"refs/tags/{version}"
     branch = f"release/cli-chat-{version}"
     apple_gate = container["jobs"]["quality"]["with"]["check_apple"]

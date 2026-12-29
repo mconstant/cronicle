@@ -19,6 +19,12 @@ if [[ "$version" != "$actual" ]]; then
 fi
 
 cat <<NOTES
+## Diary integrity, continuity and optional practices
+
+The [diary update]($source_url/docs/integrations/chatgpt-nutrition.md) keeps plans separate from confirmed intake and adds supplement receipts. The updated diary and connector require a separate rollout. No automatic repair, goal change or Apple distribution is included.
+
+The CLI adds [optional Gems]($source_url/docs/gems.md) and [conversation checkpoints]($source_url/docs/ambient-persistence.md). Host support for voice events and persistence varies.
+
 ## Adaptive nutrition
 
 Read [daily targets and weekly evidence]($source_url/docs/integrations/adaptive-nutrition.md) after upgrading the private connector and diary. Recommendations preserve current goals. Applying a change requires separate permission. This release skips Apple CI and distribution.
