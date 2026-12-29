@@ -218,10 +218,14 @@ capture.dispatch(db, "submit", json.loads(sys.stdin.read()))
         receipt = self.call("submit", **original)
         revision = {"operation_id": receipt["operation_id"], "grant_id": self.grant,
                     "proposal_revision": receipt["proposal_revision"], "certainty": "clear",
-                    "turn": original["turn"], "changes": original["changes"] | {"decision": "Bike"}, "event_id": str(uuid4()), "item_id": "2"}
+                    "turn": original["turn"], "changes": {"decision": "Bike"}, "event_id": str(uuid4()), "item_id": "2"}
         revised = self.call("revise", **revision)
         self.assertEqual(self.call("revise", **revision), revised)
         self.assertEqual(revised["state"], "review")
+        for invalid in (0, revised["proposal_revision"] + 1):
+            with self.assertRaises(ValueError):
+                self.call("revise", **(revision | {"proposal_revision": invalid}))
+        self.assertEqual(self.call("inspect", operation_id=receipt["operation_id"], grant_id=self.grant)["proposal"]["changes"]["subject"], "Route")
         self.call("approve", operation_id=receipt["operation_id"], grant_id=self.grant,
                   proposal_revision=revised["proposal_revision"])
         checkpoint = self.read_checkpoint()
@@ -230,7 +234,7 @@ capture.dispatch(db, "submit", json.loads(sys.stdin.read()))
         self.assertEqual(checkpoint["record"]["decision"], "Bike")
 
         self.call("policy", mode="AUTO")
-        replay = self.checkpoint(revision["changes"], key="other") | {"event_id": revision["event_id"], "item_id": "2"}
+        replay = self.checkpoint(original["changes"] | revision["changes"], key="other") | {"event_id": revision["event_id"], "item_id": "2"}
         with self.assertRaises(ValueError):
             self.call("submit", **replay)
         self.assertEqual(self.read_checkpoint("other")["revision"], 0)

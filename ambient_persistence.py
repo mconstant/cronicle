@@ -565,6 +565,8 @@ def dispatch(db, action, data):
             L.require(eligible_checkpoint(data) and data["turn"]["intent"] == old["intent"],
                       "A revised checkpoint needs a finalized, directed source turn with the original intent.")
             L.fields(data["turn"], "final addressee intent")
+            changed["changes"] = old["changes"] | changed["changes"]
+            changed["reported_fields"] = sorted(changed["changes"])
             changed["source_turn"] = {"event_id": identifier(data["event_id"]),
                                       "item_id": identifier(data.get("item_id", "0"))}
         if old != changed:
