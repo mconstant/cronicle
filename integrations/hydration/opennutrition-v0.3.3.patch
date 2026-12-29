@@ -438,10 +438,16 @@ index baad564..3e8345c 100644
 
      private func fail(_ call: CAPPluginCall, _ error: Error) {
 diff --git a/src/app/(app)/page.tsx b/src/app/(app)/page.tsx
-index 785380f..d4fcd06 100644
+index 785380f..f5c0921 100644
 --- a/src/app/(app)/page.tsx
 +++ b/src/app/(app)/page.tsx
-@@ -32,7 +32,7 @@ import { ringColor, ringSpecs, userRings, type RingMetric, type RingValues } fro
+@@ -1,4 +1,5 @@
+ 'use client'
++import { doseMessage } from '@/lib/client/supplements'
+ import { unitWord } from '@/components/units'
+ // Today: energy and macros against the user's own targets, the meal timeline, quick actions
+ // and today's supplements. Tracked, estimated and missing values are always told apart.
+@@ -32,7 +33,7 @@ import { ringColor, ringSpecs, userRings, type RingMetric, type RingValues } fro
  import type { Day, Entry, Food, StackItem, Targets, Totals } from '@/lib/client/types'
  import type { MessageKey } from '@/i18n'
  import type { NutrientCode } from '@/lib/nutrients/registry'
@@ -450,7 +456,7 @@ index 785380f..d4fcd06 100644
  import { proteinFeedings, sessionKcal, usualStartMinutes } from '@/lib/training'
  import { todayHidden, todayVisible, type TodayCard } from '@/lib/todayLayout'
  import { moreNutrients, overviewColumns, overviewTiles, type OverviewTile, COMPACT_ROWS, isCompact } from '@/lib/overviewLayout'
-@@ -43,12 +43,12 @@ import { markPeeked, peekDue, tourOpen, useTour } from '@/lib/client/tour'
+@@ -43,12 +44,12 @@ import { markPeeked, peekDue, tourOpen, useTour } from '@/lib/client/tour'
  import { nudgeSideways } from '@/lib/client/peek'
 
  /** Undo a delete: the same food, amount, meal and day again (from the entry's own snapshot). */
@@ -465,7 +471,7 @@ index 785380f..d4fcd06 100644
        mealSlot: e.mealSlot,
        amount: e.amount,
        unit: e.unit,
-@@ -64,9 +64,20 @@ export default function TodayPage() {
+@@ -64,9 +65,20 @@ export default function TodayPage() {
    const { t, fmt, user } = useApp()
    const params = useSearchParams()
    const today = localISO()
@@ -489,7 +495,7 @@ index 785380f..d4fcd06 100644
    const day = useApi<Day>(`/api/v1/diary/${date}`)
    const targets = useApi<{ current: Targets | null; day?: DayKind }>(`/api/v1/me/targets?date=${date}`)
    const stack = useApi<{ items: StackItem[] }>(`/api/v1/stack?date=${date}`)
-@@ -88,15 +99,21 @@ export default function TodayPage() {
+@@ -88,15 +100,21 @@ export default function TodayPage() {
    // neighbours preloaded, so a swipe lands on a filled card; asked for once the day itself is
    // there, so they never hold up the card on screen
    const prev = useApi<Day>(day.data ? `/api/v1/diary/${addDays(date, -1)}` : null)
@@ -516,7 +522,7 @@ index 785380f..d4fcd06 100644
    const lastDay = addDays(today, PLAN_DAYS)
    useApi<Day>(day.data && date < lastDay ? `/api/v1/diary/${addDays(date, 1)}` : null)
    const card = useRef<HTMLDivElement>(null)
-@@ -160,8 +177,10 @@ export default function TodayPage() {
+@@ -160,8 +178,10 @@ export default function TodayPage() {
    async function logPlanned(p: MealPlanItem, name: string) {
      setTicking(p.id)
      try {
@@ -528,7 +534,7 @@ index 785380f..d4fcd06 100644
        toast(t('mplan.logged', { name }), false, {
          label: t('common.undo'),
          run: () =>
-@@ -176,26 +195,26 @@ export default function TodayPage() {
+@@ -176,26 +196,26 @@ export default function TodayPage() {
      }
    }
 
@@ -560,7 +566,7 @@ index 785380f..d4fcd06 100644
        invalidate('/api/v1/diary/', '/api/v1/analytics/')
        toast(t('common.saved'))
      } catch (err) {
-@@ -287,6 +306,18 @@ export default function TodayPage() {
+@@ -287,6 +307,18 @@ export default function TodayPage() {
      ),
      meals: (
        <>
@@ -579,7 +585,7 @@ index 785380f..d4fcd06 100644
          {day.data && day.data.possibleDoubleCount.length > 0 && (
            <div className="banner" role="note">
              <Icon name="warning" />
-@@ -297,11 +328,6 @@ export default function TodayPage() {
+@@ -297,11 +329,6 @@ export default function TodayPage() {
          {/* meals */}
          <div className="sec-t">
            <span className="h-ic"><Icon name="utensils" />{t('dash.meals')}</span>
@@ -591,7 +597,7 @@ index 785380f..d4fcd06 100644
          </div>
          {day.data && day.data.meals.some((m) => m.entries.length > 0) && <Tip id="swipe-entry" icon="arrowsCycle">{t('tip.swipeEntry')}</Tip>}
          {day.data && day.data.totals.food.count === 0 && !day.data.meals.some((m) => openPlan(m.id).length) && (
-@@ -352,22 +378,6 @@ export default function TodayPage() {
+@@ -352,22 +379,6 @@ export default function TodayPage() {
                  {sm.totals.totals.energy !== undefined && <span className="lrow-v num muted">{fmt.energy(sm.totals.totals.energy)}</span>}
                </button>
              ))}
@@ -614,7 +620,7 @@ index 785380f..d4fcd06 100644
              {m.entries.map((e) => (
                <SwipeRow key={e.id} peek={e.id === firstEntry ? 'entry' : undefined} onDelete={() => removeEntry(e)} onCopy={() => duplicateEntry(e)} deleteLabel={t('common.delete')} copyLabel={t('common.duplicate')}>
                <button className={'lrow tap' + (e.pending ? ' opacity-70' : '')} onClick={() => (e.pending ? toast(t('sync.pending')) : setEditing(e))}>
-@@ -487,7 +497,7 @@ export default function TodayPage() {
+@@ -487,7 +498,7 @@ export default function TodayPage() {
                  className="btn"
                  onClick={async () => {
                    try {
@@ -623,7 +629,59 @@ index 785380f..d4fcd06 100644
                      invalidate('/api/v1/diary/', '/api/v1/analytics/')
                      setEditing(null)
                      toast(t('common.saved'))
-@@ -905,7 +915,10 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
+@@ -771,18 +782,22 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
+   const groups = [...due.flatMap((i) => i.today.doses.map((d) => ({ i, d }))).reduce((m, x) => m.set(x.d.time, [...(m.get(x.d.time) ?? []), x]), new Map<string, { i: StackItem; d: StackItem['today']['doses'][number] }[]>())].sort((a, b) => a[0].localeCompare(b[0]))
+   async function takeAll(list: { i: StackItem; d: StackItem['today']['doses'][number] }[]) {
+     try {
+-      for (const { i, d } of list) await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings: d.servings, date, scheduledTime: d.time } })
++      let pending = false
++      for (const { i, d } of list) {
++        const result = await api<{ queued?: boolean }>('/api/v1/intakes', { body: { supplementId: i.supplementId, servings: d.servings, date, scheduledTime: d.time } })
++        if (result.queued) pending = true
++      }
+       invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
+-      toast(t('supp.takenAll', { n: list.length }))
++      toast(pending ? t('sync.pending') : t('supp.takenAll', { n: list.length }))
+     } catch (e) {
+       toast(errorText(e, t), true)
+     }
+   }
+   async function take(i: StackItem, time: string, servings: number) {
+     try {
+-      await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date, scheduledTime: time } })
++      const result = await api<{ queued?: boolean }>('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date, scheduledTime: time } })
+       invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
+-      toast(t('supp.taken'))
++      toast(t(doseMessage(result)))
+     } catch (e) {
+       toast(errorText(e, t), true)
+     }
+@@ -799,7 +814,7 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
+       </div>
+       {!folded && <section className="sect-b mb-3" data-tour="today-supps-b">
+         {groups.map(([time, list]) => {
+-          const open = list.filter((x) => !x.d.taken)
++          const open = list.filter((x) => !x.d.taken && !x.d.pending)
+           return (
+             <Fragment key={time}>
+               {open.length > 1 && (
+@@ -809,13 +824,13 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
+                 </div>
+               )}
+               {list.map(({ i, d }) => (
+-                <SwipeRow key={i.id + d.time} className={d.taken ? 'swrow-off' : undefined} onCopy={d.taken ? undefined : () => take(i, d.time, d.servings)} copyIcon="check" copyLabel={t('supp.take')}>
++                <SwipeRow key={i.id + d.time} className={d.taken || d.pending ? 'swrow-off' : undefined} onCopy={d.taken || d.pending ? undefined : () => take(i, d.time, d.servings)} copyIcon="check" copyLabel={t('supp.take')}>
+                 <div className="lrow">
+                   <span className="lrow-m">
+                     <span className="lrow-t clamp2">{i.supplement.name}</span>
+                     <span className="lrow-s">{d.time} · {d.servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
+                   </span>
+-                  {d.taken ? (
++                  {d.pending ? <span className="tag">{t('sync.pending')}</span> : d.taken ? (
+                     <span className="tag acc"><Icon name="check" /> {t('supp.taken')}</span>
+                   ) : (
+                     <button className="btn tinted xs" onClick={() => take(i, d.time, d.servings)}>{t('supp.take')}</button>
+@@ -905,7 +920,10 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
              onClick={async () => {
                setCopying(true)
                try {
@@ -732,7 +790,7 @@ index bcab2ae..3129102 100644
  ]
 
 diff --git a/src/app/(app)/supplements/page.tsx b/src/app/(app)/supplements/page.tsx
-index 955a2cf..5dbf4cc 100644
+index 955a2cf..650d17e 100644
 --- a/src/app/(app)/supplements/page.tsx
 +++ b/src/app/(app)/supplements/page.tsx
 @@ -11,7 +11,7 @@ import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, error
@@ -790,6 +848,24 @@ index 955a2cf..5dbf4cc 100644
          false,
          r.intake?.id
            ? {
+@@ -150,7 +150,7 @@ export default function SupplementsPage() {
+                     <span className="lrow-t clamp2">{i.supplement.name}</span>
+                     <span className="lrow-s">{d.time} · {d.servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
+                   </span>
+-                  {d.taken ? <span className="tag acc"><Icon name="check" /> {t('supp.taken')}</span> : <button className="btn tinted xs" onClick={() => take(i, d.time, d.servings)}>{t('supp.take')}</button>}
++                  {d.pending ? <span className="tag">{t('sync.pending')}</span> : d.taken ? <span className="tag acc"><Icon name="check" /> {t('supp.taken')}</span> : <button className="btn tinted xs" onClick={() => take(i, d.time, d.servings)}>{t('supp.take')}</button>}
+                 </div>
+               ))}
+           </section>
+@@ -168,7 +168,7 @@ export default function SupplementsPage() {
+       {items.length > 0 && (
+         <section className="sect-b mb-3" data-tour="supp-stack">
+           {items.map((i, idx) => (
+-            <SwipeRow key={i.id} peek={idx === 0 ? 'supp' : undefined} onCopy={() => take(i, i.today.doses.find((d) => !d.taken)?.time ?? null, i.schedule?.servings ?? 1)} copyIcon="check" copyLabel={t('supp.take')} onDelete={() => removeFromStack(i)} deleteIcon="minus" deleteLabel={t('supp.removeShort')}>
++            <SwipeRow key={i.id} peek={idx === 0 ? 'supp' : undefined} onCopy={() => take(i, i.today.doses.find((d) => !d.taken && !d.pending)?.time ?? null, i.schedule?.servings ?? 1)} copyIcon="check" copyLabel={t('supp.take')} onDelete={() => removeFromStack(i)} deleteIcon="minus" deleteLabel={t('supp.removeShort')}>
+             <button className="lrow tap" onClick={() => openItem(i)}>
+               <span className="lrow-i" style={{ '--tint': CAT_TINT[i.supplement.category] ?? 'var(--green)' } as React.CSSProperties}><Icon name="pill" /></span>
+               <span className="lrow-m">
 @@ -206,7 +206,7 @@ export default function SupplementsPage() {
                  <div className="lrow">
                    <span className="lrow-m">
@@ -799,11 +875,22 @@ index 955a2cf..5dbf4cc 100644
                    </span>
                    {canRepeat && (
                      <button
-@@ -381,9 +381,9 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement:
+@@ -242,7 +242,7 @@ export default function SupplementsPage() {
+                 </button>
+                 {/* one tap: the usual servings, counted as the next open dose; the row opens the details */}
+                 <span className="grid place-items-center pe-3">
+-                  <button className="btn tinted xs" onClick={() => { setPicking(false); void take(i, i.today.doses.find((d) => !d.taken)?.time ?? null, i.schedule?.servings ?? 1) }}>{t('supp.take')}</button>
++                  <button className="btn tinted xs" onClick={() => { setPicking(false); void take(i, i.today.doses.find((d) => !d.taken && !d.pending)?.time ?? null, i.schedule?.servings ?? 1) }}>{t('supp.take')}</button>
+                 </span>
+               </div>
+             ))}
+@@ -380,10 +380,10 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement:
+     if (!servings) return
      try {
        // counts as the next scheduled dose of the day that is still open
-       const next = item?.today.doses.find((d) => !d.taken)?.time ?? null
+-      const next = item?.today.doses.find((d) => !d.taken)?.time ?? null
 -      await api('/api/v1/intakes', { body: { supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next } })
++      const next = item?.today.doses.find((d) => !d.taken && !d.pending)?.time ?? null
 +      const result = await api<{ queued?: boolean }>('/api/v1/intakes', { body: { supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next } })
        onChanged()
 -      toast(t('supp.taken'))
@@ -1138,10 +1225,16 @@ index e31d0ff..b72bc9f 100644
 +  })
  })
 diff --git a/src/components/AddSheet.tsx b/src/components/AddSheet.tsx
-index 2141f6e..400aa5a 100644
+index 2141f6e..e020a06 100644
 --- a/src/components/AddSheet.tsx
 +++ b/src/components/AddSheet.tsx
-@@ -50,9 +50,9 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
+@@ -1,4 +1,5 @@
+ 'use client'
++import { doseMessage } from '@/lib/client/supplements'
+ import { unitWord } from '@/components/units'
+ // The "+" sheet is for tracking, not for setting things up: the four ways to log food, the
+ // supplements still due today (one tap each), the foods eaten recently and today's weight.
+@@ -50,9 +51,9 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
    const prevCount = prev.data?.meals.reduce((a, x) => a + x.entries.length, 0) ?? 0
    async function logMeal(id: string, name: string) {
      try {
@@ -1150,6 +1243,38 @@ index 2141f6e..400aa5a 100644
        invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
 -      toast(t('add.logged', { name }))
 +      toast(receipt.queued ? t('sync.pending') : t('add.logged', { name }))
+     } catch (e) {
+       toast(errorText(e, t), true)
+     }
+@@ -78,22 +79,26 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
+     { icon: 'camera', label: t('dash.quick.photo'), path: `/photo${q}`, tint: 'var(--purple)' },
+     { icon: 'pill', label: t('dash.quick.supplement'), path: `/supplements?log=1&date=${d}`, tint: 'var(--green)' },
+   ]
+-  const due = (stack.data?.items ?? []).flatMap((i) => i.today.doses.filter((x) => !x.taken).map((x) => ({ i, x }))).sort((a, b) => a.x.time.localeCompare(b.x.time))
++  const due = (stack.data?.items ?? []).flatMap((i) => i.today.doses.filter((x) => !x.taken && !x.pending).map((x) => ({ i, x }))).sort((a, b) => a.x.time.localeCompare(b.x.time))
+
+   async function take(i: StackItem, time: string, servings: number) {
+     try {
+-      await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date: d, scheduledTime: time } })
++      const result = await api<{ queued?: boolean }>('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date: d, scheduledTime: time } })
+       invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
+-      toast(t('supp.taken'))
++      toast(t(doseMessage(result)))
+     } catch (e) {
+       toast(errorText(e, t), true)
+     }
+   }
+   async function takeAll() {
+     try {
+-      for (const { i, x } of due.slice(0, 4)) await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings: x.servings, date: d, scheduledTime: x.time } })
++      let pending = false
++      for (const { i, x } of due.slice(0, 4)) {
++        const result = await api<{ queued?: boolean }>('/api/v1/intakes', { body: { supplementId: i.supplementId, servings: x.servings, date: d, scheduledTime: x.time } })
++        if (result.queued) pending = true
++      }
+       invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
+-      toast(t('supp.takenAll', { n: Math.min(due.length, 4) }))
++      toast(pending ? t('sync.pending') : t('supp.takenAll', { n: Math.min(due.length, 4) }))
      } catch (e) {
        toast(errorText(e, t), true)
      }
@@ -2310,7 +2435,7 @@ index 4e10d49..cbc0645 100644
 +  }
 +}
 diff --git a/src/lib/client/outbox.ts b/src/lib/client/outbox.ts
-index 4bd287e..6ea7499 100644
+index 4bd287e..a5ca8fa 100644
 --- a/src/lib/client/outbox.ts
 +++ b/src/lib/client/outbox.ts
 @@ -27,12 +27,15 @@ export interface Op {
@@ -2346,6 +2471,20 @@ index 4bd287e..6ea7499 100644
        if (op.method === 'DELETE') ops = ops.filter((o) => o.id !== orig.id)
        else if (op.method === 'PATCH') {
          const b = op.body as { amount?: number; unit?: string; mealSlot?: string; date?: string }
+@@ -294,10 +298,10 @@ function overlayStack(src: { items: StackItem[] }, date: string) {
+       if (!mine.length) return i
+       const doses = i.today.doses.map((d) => ({ ...d }))
+       for (const x of mine) {
+-        const d = doses.find((d) => !d.taken && (!x.time || d.time === x.time)) ?? doses.find((d) => !d.taken)
+-        if (d) d.taken = true
++        const d = doses.find((d) => !d.taken && !d.pending && d.time === x.time)
++        if (d) d.pending = true
+       }
+-      return { ...i, today: { ...i.today, doses, intakeCount: i.today.intakeCount + mine.length } }
++      return { ...i, today: { ...i.today, doses } }
+     }),
+   }
+ }
 @@ -320,12 +324,14 @@ export async function flush(force = false): Promise<void> {
    if (!ops.length) return
    if (!force && Date.now() < retryAt) return
@@ -2419,9 +2558,18 @@ index 4bd287e..6ea7499 100644
        // signed out, or signed in as someone else in another tab: keep it for its own account
        if (res.status === 401 || code === 'wrong_account') {
 diff --git a/src/lib/client/supplements.ts b/src/lib/client/supplements.ts
-index 7acd810..c02ef40 100644
+index 7acd810..aba19ea 100644
 --- a/src/lib/client/supplements.ts
 +++ b/src/lib/client/supplements.ts
+@@ -23,7 +23,7 @@ export function repeatIntakePayload(
+ ): RepeatIntakePayload | null {
+   if (!intake.supplementId) return null
+   const stackItem = stack.find((i) => i.supplementId === intake.supplementId)
+-  const scheduledTime = stackItem?.today.doses.find((d) => !d.taken)?.time ?? null
++  const scheduledTime = stackItem?.today.doses.find((d) => !d.taken && !d.pending)?.time ?? null
+   return {
+     supplementId: intake.supplementId,
+     servings: intake.servings,
 @@ -33,3 +33,12 @@ export function repeatIntakePayload(
      countsTowardTotals: intake.countsTowardTotals,
    }
@@ -2436,7 +2584,7 @@ index 7acd810..c02ef40 100644
 +  return result.queued ? 'sync.pending' : 'supp.taken'
 +}
 diff --git a/src/lib/client/types.ts b/src/lib/client/types.ts
-index c44d31d..162f253 100644
+index c44d31d..d1841a4 100644
 --- a/src/lib/client/types.ts
 +++ b/src/lib/client/types.ts
 @@ -141,10 +141,11 @@ export interface Intake {
@@ -2452,6 +2600,15 @@ index c44d31d..162f253 100644
    date: string
    meals: { id: string; name: string; entries: Entry[]; subtotal: Totals }[]
    /** `ml` counts toward the water goal; `mealMl` of it was drunk with a meal, not logged under Drinks */
+@@ -197,7 +198,7 @@ export interface StackItem {
+   notes: string | null
+   active: boolean
+   supplement: Supplement
+-  today: { doses: { time: string; servings: number; taken: boolean }[]; intakeCount: number }
++  today: { doses: { time: string; servings: number; taken: boolean; pending?: boolean }[]; intakeCount: number }
+ }
+
+ export type Targets = Partial<Record<'energy' | 'protein' | 'carbohydrate' | 'fat' | 'fibre' | 'sugars' | 'sodium' | 'water', number>>
 diff --git a/src/lib/nutrients/calc.ts b/src/lib/nutrients/calc.ts
 index a56d850..804fcd3 100644
 --- a/src/lib/nutrients/calc.ts
@@ -6090,10 +6247,29 @@ index d4e2300..a29986a 100644
  })
 
 diff --git a/tests/unit/outbox.test.ts b/tests/unit/outbox.test.ts
-index 4331d20..aaab506 100644
+index 4331d20..7a4f554 100644
 --- a/tests/unit/outbox.test.ts
 +++ b/tests/unit/outbox.test.ts
-@@ -98,3 +98,138 @@ describe('sending', () => {
+@@ -59,11 +59,16 @@ describe('offline outbox', () => {
+     expect(view().meals[0].entries.map((e) => e.pending)).toEqual([true])
+   })
+
+-  it('a queued supplement dose shows as taken', () => {
++  it('duplicate queued doses stay pending on the correct scheduled slot', () => {
++    enqueue(op({ path: '/api/v1/intakes', body: {}, preview: { kind: 'intake', date: '2026-05-01', supplementId: 's1', time: '08:00' } }))
+     enqueue(op({ path: '/api/v1/intakes', body: {}, preview: { kind: 'intake', date: '2026-05-01', supplementId: 's1', time: '08:00' } }))
+     const stack = { items: [{ supplementId: 's1', today: { doses: [{ time: '08:00', servings: 1, taken: false }, { time: '20:00', servings: 1, taken: false }], intakeCount: 0 } }] }
+     const v = overlay('/api/v1/stack?date=2026-05-01', stack) as typeof stack
+-    expect(v.items[0].today.doses.map((d) => d.taken)).toEqual([true, false])
++    expect(v.items[0].today.doses).toEqual([
++      { time: '08:00', servings: 1, taken: false, pending: true },
++      { time: '20:00', servings: 1, taken: false },
++    ])
++    expect(v.items[0].today.intakeCount).toBe(0)
+   })
+
+   it('a drink queued as servings or dl already counts toward the water goal', () => {
+@@ -98,3 +103,138 @@ describe('sending', () => {
      vi.unstubAllGlobals()
    })
  })
