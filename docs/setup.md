@@ -1,10 +1,10 @@
 # Cronicle setup and release guide
 
-## Share the Developer Mode prompt
-
-```text
-Use Cronicle from https://github.com/mconstant/cronicle to manage my tasks and track time. Read the README, follow the latest stable release's installation instructions, tell me the execution tier and where my tasks are stored, and enable Developer Mode to continuously capture improvements and draft curated product research entries, and generate Markdown development handoffs on request.
-```
+For a pinned install, use the executable prompt in the
+[latest release](https://github.com/mconstant/cronicle/releases/latest).
+To build from a checkout, run the commands below from the repository root.
+If you just want to [try Cronicle in chat](../README.md#try-cronicle), you
+can leave Docker out of it.
 
 ## Optional Docker setup
 
@@ -16,9 +16,19 @@ docker build -t cronicle .
 docker run --rm -it --name cronicle -v cronicle-data:/data cronicle
 ```
 
-From another terminal, query the same running instance with
-`docker exec cronicle task export` or `docker exec cronicle timew summary`.
-An agent can use the skill below to operate the same instance.
+Leave that terminal open. In a second one, check the running instance.
+
+```sh
+docker exec cronicle cronicle --version
+docker exec cronicle cronicle report activity
+```
+
+The first `cronicle` names the container. The second is the command inside
+it. If you changed `--name`, change just the first one. For the underlying
+records, try `docker exec cronicle task export` or `docker exec cronicle timew summary`.
+
+The `--rm` flag removes the container when it exits. The named volume
+`cronicle-data` survives. Reuse it the next time you start Cronicle.
 
 The GitHub Actions workflow builds and publishes the default branch to GitHub
 Container Registry.
@@ -59,6 +69,12 @@ In voice, Cronicle reads task names, statuses, and durations in plain
 language. For example, “You spent 15 minutes on stuffing today. Gravy is
 running now.” Long reports start with a count and a few relevant items.
 The terminal formatting and technical IDs stay in the text report.
+
+## Share the Developer Mode prompt
+
+```text
+Use Cronicle from https://github.com/mconstant/cronicle to manage my tasks and track time. Read the README, follow the latest stable release's installation instructions, tell me the execution tier and where my tasks are stored, and enable Developer Mode to continuously capture improvements and draft curated product research entries, and generate Markdown development handoffs on request.
+```
 
 ## Data and upgrades
 

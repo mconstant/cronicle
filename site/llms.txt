@@ -1,11 +1,12 @@
 # Cronicle
 
-> Cronicle is an open-source ambient assistant for tasks, time, campaigns and readiness. It keeps a best-effort digital twin of a person's world (things and places), will (campaigns, aims, commitments) and history (time and what they did). Chat prompts request durable writes when Basic Memory is available in the selected session. End-to-end AUTO persistence in ChatGPT Voice and Claude awaits separate live trials. Hermes uses an executable ledger. The Apple Watch and iPhone apps use device-local storage.
+> Cronicle is an open-source logbook for tasks, time, equipment and ongoing projects (campaigns). Chat alone keeps state in the conversation. Basic Memory stores Markdown in a selected project. Hermes uses a local ledger. The Apple Watch and iPhone apps use device-local storage. Verify each destination independently. End-to-end AUTO persistence in ChatGPT Voice and Claude awaits separate live trials.
 
 ## Start here
 
 - [Stable release and copyable prompts](https://github.com/mconstant/cronicle/releases/latest): Use the Start in chat block for chat or real-time voice. Use the release-pinned executable prompt when your agent can reach a running Cronicle container.
 - [Durable chat memory with Basic Memory](https://mconstant.github.io/cronicle/guides/basic-memory.html): Connect the notes plugin, back up, migrate earlier notes, and keep artifacts in Drive and a calendar chronicle.
+- [Private OpenNutrition reports](https://github.com/mconstant/cronicle/blob/main/docs/integrations/adaptive-nutrition.md): Reading weekly trends and applying target changes require separate permissions.
 - [Notes format](https://mconstant.github.io/cronicle/guides/notes-format.html): Where each kind of record lives, identities, inventory registers, manifests, mise en place, campaigns with their why and themes, telos, style, health and sleep.
 - [Cronicle in Hermes Agent](https://mconstant.github.io/cronicle/guides/hermes.html) and its [activation prompt](https://mconstant.github.io/cronicle/guides/hermes-activation.html).
 - [Execution contract and handoff format](https://mconstant.github.io/cronicle/guides/contract.html)

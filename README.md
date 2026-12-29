@@ -1,116 +1,107 @@
 # Cronicle
 
-**Other task managers get in the way by making recording tasks one more
-source of cognitive overhead. Cronicle listens ambiently, gets out of the
-way and keeps track of everything you need to kick ass.**
+**Cronicle is an open-source logbook for work in progress.** Tell it what
+you’re doing, what’s running in the background and where you put the hex key.
+Come back after lunch and ask **“Where was I?”**
 
-Cronicle's name blends *chronicle*, a record of what happened, with *cron*,
-the Unix scheduler that reliably runs recurring jobs. It helps you get
-ready for what matters, quietly keep track as you go, and look back on what
-you did and where your time went.
+The name borrows from *cron* and *chronicle*. Some things happen on
+schedule. The rest make good reading.
 
 ## Try Cronicle
 
-1. For durable notes, connect **Basic Memory Cloud** in a tool-enabled
-   ChatGPT or Claude session and verify the selected project. [Setup guide](docs/integrations/basic-memory.md)
-   Google Drive, Google Calendar and Apple Health are optional extras.
-2. Open the [latest release](https://github.com/mconstant/cronicle/releases/latest),
-   copy the **Start in chat** block and paste it into a new chat. In voice, check
-   which tools that session can actually call. If note tools are unavailable, continue in text or export the chat.
-3. Say **“Catch me up”**, **“What’s next?”** or **“Enter Mise en Place Mode.”**
+Copy **Start in chat** from the [latest release](https://github.com/mconstant/cronicle/releases/latest)
+into a new ChatGPT or Claude conversation. Ask where this session can save
+changes. You can try the following in plain text without installing anything.
 
-Without a notes plugin, chat mode still works but keeps records only in
-that conversation. Say **“Export Cronicle”** before you leave to take an
-exact, checkable copy with you.
+> Enter Mise en Place Mode. I’m opening the repair café at ten. We need
+> the tool roll and a charged drill. The tool roll is packed. The drill
+> is charging. Printing signs would be nice. What’s holding us up?
 
-## What Cronicle keeps
+[Mise en Place Mode](docs/readiness.md) checks what you need to begin.
+The drill is the blocker. The signs can wait. Now give Cronicle an update.
 
-With a writable Basic Memory project, the chat instructions call for a
-same-turn write and a fresh read of every changed field. A scheduled recovery
-agent can finish eligible note-only edits explicitly approved for recovery
-while their authorization is current. Ledger edits and AUTO operations
-require an authorized session. [Automatic saves and recovery](docs/integrations/basic-memory.md#automatic-saves-and-recovery)
+> The drill is charged. I spent 12 minutes setting up the benches.
+> I put the hex key in the zip pouch of the repair tote. Catch me up.
 
-Cronicle records:
-
-- **Your world:** each thing and where it is, down to the bag pocket, with
-  its value and when it was last seen.
-- **Your will:**
-  - campaigns, each with its *why* and the themes inferred from your work;
-  - your long-term aims (telos, with optional ikigai);
-  - your style, including lifestyle and hygge;
-  - commitments, including ones you later withdraw.
-- **Your history:** time worked, with unknowns kept unknown, plus what moved
-  and a calendar chronicle of what you did.
-
-Mise en place is where will meets world: it shows what an activity still
-needs. When you ask, Cronicle can reflect on whether your time matches
-your aims. It offers a mirror, not a verdict. Health and sleep data from
-Apple Health serve as private evidence for practices such as exercise,
-mindfulness and better sleep. They are never stored raw and never come
-with medical advice. Generated images and files go to Drive by campaign.
-[Notes format](docs/notes-format.md)
-
-## Log water from ChatGPT
-
-Start by checking which tools your account and chat surface can use. The owner verified the personal Sites connection on web text. The hosted D1 queue delivered one synthetic request to an isolated diary on Vultr. A subsequent approved installation verified the persistent outbound worker and private Site deployment. The v1.15.0 remote MCP adapter can record water after authorized setup. Verify a diary write in OpenNutrition and its daily total separately on the iPhone. [Setup and activation](docs/integrations/chatgpt-water.md)
-
-Once you authorize private diary logging in AUTO for the session, “I had two eggs and drank 250 mL of water” is enough to log the meal and water in OpenNutrition. Cronicle checks each food and drink for supported nutrients before the first save, including vitamins, minerals and caffeine. Unknown values stay visible. When new evidence arrives, repair the existing connector entry or review a dry run for one local date. [Repair an entry or day](docs/integrations/private-nutrition-repair.md). [Evidence, deployment and rollback](docs/integrations/nutrition-intelligence.md). [Nutrition setup, acceptance and rollback](docs/integrations/chatgpt-nutrition.md)
+Check the result. You should see 12 minutes of work, a drill ready to use
+and a lead on the whereabouts of a small, notoriously itinerant tool.
+The charging time stays separate from your time at the bench.
 
 ## Keep your records between sessions
 
+| Where you work | Where the record lives | How to check |
+| --- | --- | --- |
+| Chat alone | This conversation | Say **“Export Cronicle”** before leaving. Keep the export for your next chat. |
+| ChatGPT or Claude with [Basic Memory Cloud](docs/integrations/basic-memory.md) | Markdown notes in the selected project | Open a fresh chat in the same project and ask where you put the hex key. |
+| [Hermes Agent](docs/integrations/hermes-agent.md) | A ledger on your machine | Run the [activation prompt](prompts/hermes-cronicle-activation.md) to check the installation and storage. |
+| [Docker](docs/setup.md) | Taskwarrior and Timewarrior data in a persistent volume | Run `docker exec cronicle cronicle report activity` against the running container. |
+| [Apple Watch](watch/README.md) | Tasks and timers on the watch | Open Focus Brief to review current and upcoming work. |
 
-[Hermes Agent](docs/integrations/hermes-agent.md) runs Cronicle's
-ledger on your own machine, so plans you make on Saturday are still
-there on Sunday. Paste the [activation prompt](prompts/hermes-cronicle-activation.md)
-into Hermes. It checks what is actually installed and warns you if
-anything won't persist.
+With writable Basic Memory notes, Cronicle asks the host to save authorized
+changes in the same turn and read back each changed field. If a save is
+interrupted, check the [recovery rules](docs/integrations/basic-memory.md#automatic-saves-and-recovery).
+A recovery agent can finish eligible, explicitly approved note edits.
+Ledger changes and automatic capture still need an authorized session.
 
-Share this short prompt with someone who wants to try it:
+## What Cronicle keeps
 
-```text
-Follow the “Start in chat” instructions at https://github.com/mconstant/cronicle/releases/latest and use Mise en Place Mode. Check which storage tools this session can use and tell me where my changes will be saved. I'll give you more context on what I'm working on.
-```
+A **campaign** gives related work a home. For the repair café, that might
+include why you run it, the packing list, decisions from last month and
+who promised to bring the soldering iron.
 
-Try **“Enter Mise en Place Mode. I’m getting ready to cook.”** Cronicle helps
-you decide what’s sufficient to start and what can wait.
-[Readiness and inventory guide](docs/readiness.md)
+- **Before you start**, ask “What’s missing from the kit?” Check the
+  inventory, including when and where each item was last seen.
+- **While you work**, record interruptions, completed tasks and changes
+  of plan. Leave a duration unknown if you don’t know it.
+- **Afterwards**, ask “How much time went into repairs and how much into
+  setup?” Compare the record with your aims and adjust the next session.
 
-Keep a routine for work that comes around again. Record a completed
-workday check, top up devices when a charger is handy, or compare workspace
-readings before and after a change.
+The [notes format](docs/notes-format.md) shows how campaigns, places,
+commitments and time fit together. Optional integrations can file artifacts
+in Google Drive, record completed work in Google Calendar and use approved
+[health and sleep summaries](docs/health-evidence.md) privately.
 
 ## Try it by voice or on Apple Watch
 
-- **Real-time voice chat.** Say **“Enter Ambient Mode”** in a voice session
-  that delivers completed turns. The CLI/chat update defaults to AUTO in
-  active, authorized sessions. **“Review before saving”** stages proposals;
-  **“Pause capture”** stops capture. Prompt packaging and connector tests
-  cover different parts of the path. End-to-end AUTO persistence in ChatGPT
-  Voice and Claude awaits separate live trials. Check the actual destination
-  before relying on a save. The v1.13.0 release used review at Ambient exit.
-  [Host evidence and limitations](docs/capabilities.md)
-- **Apple Watch.** The Watch app keeps a task list and timer on the device.
-  Focus Brief shows current and upcoming work and can read it aloud.
-  Voice capture is available in the Watch beta. See the
-  [Watch guide](watch/README.md) for beta setup and what works offline.
+Say **“Enter Ambient Mode”** in a voice session. Cronicle works from
+completed turns the host delivers. In an authorized session, AUTO requests
+a save as you go. Say **“Review before saving”** to stage changes or
+**“Pause capture”** to stop.
+
+Check a test entry at its destination before relying on voice saves.
+End-to-end AUTO capture in ChatGPT Voice and Claude still needs separate
+live trials. [Platform capabilities](docs/capabilities.md) lists the checks
+for each host.
+
+On Apple Watch, Focus Brief can read your queue aloud. Voice capture is
+available in the [Watch beta](watch/README.md).
+
+## Log water from ChatGPT
+
+With the [private OpenNutrition connection](docs/integrations/chatgpt-water.md)
+configured and authorized, try **“I drank 250 mL of water.”** Check the
+entry in the diary. If you use Apple Health, verify the daily total on the
+iPhone separately.
+
+[Food logging](docs/integrations/chatgpt-nutrition.md) takes its own permission.
+Once enabled, you can log breakfast in the same sentence. Missing nutrient
+values stay unknown. If you find the label later, [repair the entry](docs/integrations/private-nutrition-repair.md)
+instead of logging breakfast twice.
+
+With [weekly reports](docs/integrations/adaptive-nutrition.md), ask how
+many complete days went into the average. You can preview a target change
+without applying it. Changes require separate authorization.
+[How Cronicle checks nutrient evidence](docs/integrations/nutrition-intelligence.md)
 
 ## Why we’re building it
 
-A day is more than a checklist. You switch tasks, work around interruptions,
-and finish things you never stopped to write down. A good record makes it
-easier to pick up a thread, recall what you did, and understand how the day
-unfolded. Cronicle should make that record easier to keep.
+A calendar can tell you the repair café ran for three hours. It takes a
+different sort of record to tell you the first forty minutes went into
+finding an extension cord. Next month, put it on the packing list.
 
-Preparation is valuable because of what it makes possible. Cronicle helps
-you notice what is ready, make use of what you already have, and do the
-smallest amount of preparation that lets you begin. Once you’re ready,
-Cronicle should let you get on with the activity.
-
-**Engineer-first, not engineer-only.** Built by engineers, for engineers,
-and designed so that nobody needs to be an engineer to benefit from it.
-Use a conversation or a Watch when those fit. Use a terminal, inspect
-your data, and run Cronicle yourself when you want that control.
+That’s the bargain we want from a logbook. A few words while the details
+are fresh should save you some trouble next time. You can keep that
+record in conversation, inspect the Markdown or run the ledger yourself.
 
 ## GitHub backlog
 
