@@ -1,4 +1,21 @@
-# Coordination and improvement log
+# Using Cronicle by voice
+
+Start with the [chat setup](../README.md#try-cronicle). Check which tools
+the voice session can reach, then try a short handoff.
+
+> Enter Ambient Mode. Review before saving. I’ll set up the benches.
+> Sam will bring the tools. If it rains, I’ll move the tables inside.
+
+Ask **“What’s mine, what’s delegated and what depends on the weather?”**
+Look for one task in each group. Moving the tables can wait for rain.
+Correct the proposed record before approving it, then check the saved
+entry in the destination you chose.
+
+Say **“Pause capture”** to stop. If the host missed a turn, repeat the
+missing detail in text and check the record before trying the save again.
+See [host limitations](capabilities.md) for the live checks still pending.
+
+## Inspect the ledger
 
 Run these examples with an existing Cronicle container.
 

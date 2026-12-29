@@ -73,8 +73,8 @@ function write(page, title, content) {
   const url = canonical(page);
   urls.push(url);
   const description = page === "index.html"
-    ? "Cronicle is an open-source voice task and time tracker for AI chat, Apple Watch, and the terminal. Keep a record of what you did."
-    : `${title} for Cronicle, the open-source voice task and time tracker.`;
+    ? "Cronicle is an open-source logbook for tasks, time and equipment. Start in chat, track work on Apple Watch or run the ledger yourself."
+    : `${title} for Cronicle, the open-source logbook for work in progress.`;
   const nav = [["index.html", "Home"], ["guides/index.html", "Guides"], ["acceptance/index.html", "Acceptance"], ["quality.html", "Quality"]];
   const markup = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -89,16 +89,17 @@ function write(page, title, content) {
   writeFileSync(join(out, page), markup);
 }
 
-write("index.html", "A record of what you did", `<section class="hero"><div><h1>A record of<br>what you did.</h1>
-<p class="lead">Other task managers get in the way by making recording tasks one more source of cognitive overhead. Cronicle listens ambiently, gets out of the way and keeps track of everything you need to kick ass.</p>
-<p>Cronicle’s name blends <em>chronicle</em>, a record of what happened, with <em>cron</em>, the Unix scheduler that reliably runs recurring jobs, year after year. It helps you keep track as you work, then see what you did, where your time went, and what’s still in play.</p>
+write("index.html", "A logbook for work in progress", `<section class="hero"><div><h1>Where was I?</h1>
+<p class="lead">Cronicle is an open-source logbook for work in progress. Pick up where you left off, see where the time went and find the hex key.</p>
+<p>“I spent 12 minutes testing the gear. The droid’s still charging.” Cronicle keeps your time at the bench separate from the droid’s time at the socket.</p>
 <section aria-labelledby="start-in-chat">
 <h2 id="start-in-chat">Start in chat</h2>
 <p>Copy the prompt below and paste it into a new chat.</p>
 <pre class="chat-prompt"><code>Follow the “Start in chat” instructions at ${repo}/releases/latest and use Mise en Place Mode. Check which storage tools this session can use and tell me where my changes will be saved. I'll give you more context on what I'm working on.</code></pre>
 </section>
-<p>Want campaigns that last past today? <a href="guides/basic-memory.html">Connect Basic Memory in ChatGPT or Claude</a>. Verify a test write in the selected project, then read it from a fresh session. ChatGPT Voice and Claude still need separate live trials of automatic capture. Without a writable connector, export the conversation to carry it forward. <a href="guides/notes-format.html">See what it keeps</a>.</p>
-<a class="secondary" href="guides/watch.html">Explore the Watch app</a></div>
+<p>Try “What do I need to open the repair café?” <a href="guides/readiness.html">Mise en Place Mode</a> helps you sort the essentials from the things that can wait.</p>
+<p>In chat alone, say “Export Cronicle” before you leave. For lasting notes, <a href="guides/basic-memory.html">connect Basic Memory</a> and check a test entry from a fresh chat. <a href="guides/platforms.html">Check voice support</a> before relying on automatic saves.</p>
+<a class="secondary" href="guides/start.html">Choose a setup</a></div>
 <aside class="brief" aria-labelledby="example-report">
   <header class="report-header">
     <div><p class="report-label">Fictional example</p><h2 id="example-report">Galactic Repair Café</h2></div>
@@ -157,7 +158,7 @@ write("index.html", "A record of what you did", `<section class="hero"><div><h1>
     <ul><li>Hang the capes after the wash</li><li>Collect the prop droid when it’s charged</li></ul>
   </details>
 </aside></section>
-<section class="strip"><h2>Keep the thread of your day</h2><p>Start with “Catch me up” in a chat. In a real-time voice session, use Ambient Mode for quiet, verified capture in an authorized session. Choose REVIEW to approve updates in batches. Export a copy of your records when you want to move them.</p></section>
+<section class="strip"><h2>Prefer a prompt that ends in $?</h2><p>Run <a href="guides/setup.html">Cronicle in Docker</a> and inspect your work with Taskwarrior and Timewarrior. With the container running, try <code>docker exec cronicle cronicle report activity</code>. The first <code>cronicle</code> names the container. The second runs the command.</p></section>
 <section class="cards"><a href="guides/index.html"><h2>Get started</h2><p>Chat, Watch, voice, and self-hosted setup.</p></a>
 <a href="acceptance/index.html"><h2>See how it’s tested</h2><p>Behavior examples and what needs a real device.</p></a>
 <a href="quality.html"><h2>Review the evidence</h2><p>Test runtimes, confirmed findings, and the security checks.</p></a></section>`);
