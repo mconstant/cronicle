@@ -27,6 +27,7 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
   const names = [
     'get_nutrition_targets', 'get_nutrition_trends',
     'apply_nutrition_adjustment', 'rollback_nutrition_adjustment',
+    'search_supplements', 'log_supplement', 'revise_supplement', 'undo_supplement',
     'search_foods',
     'log_meal',
     'log_beverage',
@@ -44,7 +45,7 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
     tokenHash: sha256('on_fixture'),
     hint: 'ture',
     scopes: [
-      'nutrition:targets', 'nutrition:adjust', 'nutrition:log',
+      'nutrition:supplements', 'nutrition:targets', 'nutrition:adjust', 'nutrition:log',
       'nutrition:search',
       'nutrition:day',
       'nutrition:revise',
@@ -138,6 +139,34 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
     expect(
       mealSchema.properties.items.items.properties.snapshot.properties.nutrients.propertyNames.enum
     ).toEqual(NUTRIENT_CODES);
+    const { POST: createProduct } = await import('@/app/api/v1/supplements/route');
+    const product = await call(createProduct, 'POST', '/x', { cookie: owner.cookie, body: {
+      name: 'Fixture tablet', category:'other', form:'tablet', servingQuantity:2, servingUnit:'tablet',
+      ingredients:[{name:'Caffeine',amount:40,unit:'mg',amountBasis:'nutrient',nutrientCode:'caffeine'}]
+    }});
+    expect(product.status).toBe(201);
+    const catalog = await run('search_supplements',{request_id:id(),query:'Fixture tablet'},true);
+    const [match] = catalog.result.items;
+    expect(match.id).toBe(product.json.supplement.id);
+    const dose = {request_id:id(),record_id:id(),diary_date:'2000-01-04',taken_at:'2000-01-04T06:00:00Z',
+      timezone:'UTC',supplement_id:match.id,label_hash:match.label_hash,amount:1,unit:'tablet'};
+    const doses = async () => (await run('get_nutrition_day',{request_id:id(),diary_date:dose.diary_date},true)).result;
+    await run('log_supplement',dose);
+    expect((await rpc('log_supplement',dose)).state).toBe('read_back_verified');
+    const taken = await doses();
+    expect(taken.items).toEqual([]);
+    expect(taken.coverage.caffeine.known_subtotal).toBe(20);
+    expect(taken.supplement_reconciliation.items).toMatchObject([{record_id:dose.record_id,revision:1,amount:1,unit:'tablet',supplement_id:match.id}]);
+    for (const invalid of [{}, {unit:'g'}, {label_hash:'0'.repeat(64)}, {diary_date:'2000-01-03'}]) {
+      const request_id = id();
+      await rpc('log_supplement',{...dose,record_id:id(),...invalid,request_id});
+      await poll();
+      expect((await rpc('get_nutrition_status',{request_id})).state).toBe('conflict');
+    }
+    await run('revise_supplement',{...dose,request_id:id(),amount:2,expected_revision:1});
+    expect((await doses()).coverage.caffeine.known_subtotal).toBe(40);
+    await run('undo_supplement',{request_id:id(),record_id:dose.record_id,expected_revision:2});
+    expect((await doses()).supplement_reconciliation.items).toEqual([]);
     const date = '2000-01-07';
     const item = {
       snapshot: { name: 'Fixture serving', basis: 'serving', nutrients: { energy: 200 } },
@@ -415,14 +444,34 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
         nutrients: { energy: i === 1 ? 4600 : 2270 } });
     }
     const today = { timezone: 'UTC', diary_date: ago(0) };
+    const { GET: checkIn, POST: decideCheckIn } = await import('@/app/api/v1/checkin/route');
+    const { eq } = await import('drizzle-orm');
+    const native = () => call(checkIn, 'GET', `/x?date=${today.diary_date}`, { cookie: owner.cookie });
+    const decide = (action: 'accept' | 'skip') => call(decideCheckIn, 'POST', '/x', {
+      cookie: owner.cookie, body: { action, date: today.diary_date }
+    });
     const preview = async () => (await run('get_nutrition_targets', { ...today, request_id: id() }, true)).result;
     const before = await preview();
     expect(before.eligible).toBe(true);
     expect(before.proposal.energy).toBeLessThan(2300);
     const apply = { ...today, request_id: id(), expected_revision: before.revision,
       record_id: before.record_id, preview_hash: before.preview_hash };
+    const denied = { ...apply, request_id: id() };
+    await rpc('apply_nutrition_adjustment', denied);
+    const fixtureToken = eq(apiTokens.tokenHash, sha256('on_fixture'));
+    const [token] = await h.db.select().from(apiTokens).where(fixtureToken);
+    await h.db.update(apiTokens).set({ scopes: token.scopes.filter(scope => scope !== 'nutrition:adjust') }).where(fixtureToken);
+    await poll();
+    expect((await rpc('get_nutrition_status', { request_id: denied.request_id })).state).toBe('failed');
+    expect((await native()).json).toMatchObject({ current: targets, last: null, due: true });
+    await h.db.update(apiTokens).set({ scopes: token.scopes }).where(fixtureToken);
     await run('apply_nutrition_adjustment', apply);
     expect((await rpc('apply_nutrition_adjustment', apply)).state).toBe('read_back_verified');
+    const accepted = (await native()).json;
+    expect(accepted).toMatchObject({ due: false, last: { date: today.diary_date, status: 'accepted',
+      applied: { energy: before.proposal.energy } } });
+    for (const action of ['accept', 'skip'] as const) expect((await decide(action)).status).toBe(409);
+    expect((await native()).json.history).toEqual(accepted.history);
     const changed = await preview();
     expect(changed.base).toMatchObject({ water, sodium: 1800, energy: before.proposal.energy });
     expect(changed.eligible).toBe(false);
@@ -433,7 +482,8 @@ it('sends nutrition operations through MCP, Miniflare D1, Python and the pinned 
     await run('rollback_nutrition_adjustment', { ...apply, target_request_id: apply.request_id,
       request_id: id(), expected_revision: changed.revision, preview_hash: changed.preview_hash });
     expect((await preview()).base).toEqual(targets);
-    expect((await h.db.select().from(nutritionTargets)).some(t => t.effectiveFrom === ago(-3))).toBe(true);
+    expect((await native()).json).toMatchObject({ current: targets, history: accepted.history });
+    expect((await h.db.select().from(nutritionTargets)).find(t => t.effectiveFrom === ago(-3))?.targets).toEqual({ water });
   } finally {
     if (mf) await mf.dispose();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));

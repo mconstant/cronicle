@@ -154,7 +154,17 @@ export const nutrition = (() => {
   const entryRequired = ['request_id', 'record_id', 'diary_date', 'meal_slot', 'items'];
   const period = { request_id: uuid, diary_date: date, timezone: string(64) };
   const adjustment = { ...period, record_id: uuid, expected_revision: revision, preview_hash: string(64) };
+  const dose = { ...period, record_id: uuid, supplement_id: uuid, label_hash: string(64),
+    taken_at: string(40), amount: quantity, unit: string(20) };
   const definitions = {
+    search_supplements: [object({ request_id: uuid, query: string(120) }),
+      'Find native supplement products. Verify the exact product, serving and ingredients before logging.'],
+    log_supplement: [object(dose),
+      'Record a confirmed supplement dose in the exact label unit. Include the label hash and timestamp with offset.'],
+    revise_supplement: [object({ ...dose, expected_revision: revision }),
+      'Correct a native dose on its original date at the verified revision.'],
+    undo_supplement: [object({ request_id: uuid, record_id: uuid, expected_revision: revision }),
+      'Undo a verified supplement intake at its current revision.'],
     get_nutrition_targets: [
       object(period),
       'Read base and effective targets, expenditure, weekly readiness and adjustment preview. Use a local date and IANA timezone.'
@@ -221,8 +231,8 @@ export const nutrition = (() => {
       'Read combined totals, field coverage, numeric caffeine and unresolved sources, water, times and one page of entries. Use next_offset with a new request to continue.'
     ],
     revise_entry: [
-      object({ ...entry, expected_revision: revision }, [...entryRequired, 'expected_revision']),
-      'Replace the complete record at the expected revision. For cumulative intake send the new total.'
+      object({ ...entry, expected_revision: revision, correct_from_date: date }, [...entryRequired, 'expected_revision']),
+      'Replace the complete record at the expected revision. For cumulative intake send the new total. A date move requires explicit owner correction and correct_from_date equal to the stored date.'
     ],
     enrich_nutrition_entry: [
       object(
@@ -252,6 +262,7 @@ export const nutrition = (() => {
     ]
   };
   const reads = new Set([
+    'search_supplements',
     'get_nutrition_targets',
     'get_nutrition_trends',
     'search_foods',
@@ -388,7 +399,7 @@ export const nutrition = (() => {
     if (args.timezone && args.timezone !== env.NUTRITION_TIMEZONE)
       return error('Use the configured nutrition timezone.');
     if (args.diary_date) {
-      const defaultZone = args.consumption_time?.timezone || env.NUTRITION_TIMEZONE || 'America/New_York';
+      const defaultZone = args.consumption_time?.timezone || env.NUTRITION_TIMEZONE || 'UTC';
       const zones = new Set((args.items ?? []).map((item) => item.consumption_time?.timezone ?? defaultZone));
       if (!zones.size || args.consumption_time) zones.add(defaultZone);
       for (const timeZone of zones) {
@@ -539,7 +550,7 @@ export const nutrition = (() => {
             version: '1',
             site_version: '1.17.0',
             owner_id: env.WATER_OWNER_ID,
-            timezone: env.NUTRITION_TIMEZONE || 'America/New_York',
+            timezone: env.NUTRITION_TIMEZONE || 'UTC',
             diary_date: env.NUTRITION_REPAIR_DATE,
             tools: ops
           })

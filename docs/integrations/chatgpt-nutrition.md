@@ -14,6 +14,10 @@ For “I ate half a serving of my saved lentil recipe and drank 250 mL of water 
 
 | MCP operation | Diary grant | Result |
 | --- | --- | --- |
+| search_supplements | nutrition:supplements | Native product, ingredients, serving and label hash. |
+| log_supplement, revise_supplement, undo_supplement | nutrition:supplements | Dose tied to an exact product, local date and instant. |
+| get_nutrition_targets, get_nutrition_trends | nutrition:targets | Daily schedule and weekly evidence. |
+| apply_nutrition_adjustment, rollback_nutrition_adjustment | nutrition:adjust | Separately approved preview or reversal. |
 | search_foods | nutrition:search | Up to eight snapshots with IDs, serving definitions and provenance. Search by barcode or name. Select source `usda` for imported USDA foods or `recipes` for owned recipes. |
 | log_meal, log_beverage | nutrition:log | One stable record ID for a food, meal or drink, with up to 32 component entries. A meal can include its drink. |
 | get_nutrition_status | Site tool grant | Exact request receipt. A read result also requires its originating Site grant. |
@@ -85,7 +89,7 @@ To exercise all seven tools across the complete local transport, copy `sites/com
 ## Deployment checklist
 
 1. Record the owner's deployment approval, exact commit, existing Site version, private audience, plugin identity, current worker units, app image digest and Compose override in the private operator record. Check a restorable database backup, D1 recovery options, private listeners and Tailscale Serve/Funnel status. Keep credential files, diary history and the operator record outside the repository.
-2. Build the patched pinned OpenNutrition app away from production using the existing [app-only procedure](chatgpt-water.md). Verify the image's tests and digest. On the existing private Compose project apply the app image and additive migrations through 0024 following the installation's migration policy. Confirm app health, existing water grant and a loopback-only app listener. Use a separate Connected apps token with only the required nutrition scopes. Deselect the default summary grant.
+2. Build the patched pinned OpenNutrition app away from production using the existing [app-only procedure](chatgpt-water.md). Verify the image's tests and digest. On the existing private Compose project apply the app image and additive migrations through 0026 following the installation's migration policy. Confirm app health, existing water grant and a loopback-only app listener. Use a separate Connected apps token with only the required nutrition scopes. Deselect the default summary grant.
 3. Stage the existing owner-private Worker checkout with `python3 integrations/hydration/sites/stage.py --bridge PRIVATE_CHECKOUT`. Confirm the ordered journal, unchanged water migration and additive nutrition migrations through 0002 in the archive. Use the existing Site and MCP plugin. Start with an empty `NUTRITION_TOOLS`. Preserve water runtime settings and service credentials.
 4. In the private Site environment set a distinct high-entropy `NUTRITION_POLLER_TOKEN` and the owner's IANA `NUTRITION_TIMEZONE`. `NUTRITION_TOOLS` is a comma-separated allowlist of the approved MCP names in the table above. A matching owner and a separate poller credential are required. The queue uses the existing configured TTL (120–3600 seconds), 60-second leases and five attempts per phase. Choose a delivery window long enough for both phases.
 5. Install the candidate `poller.py`, `diary.py`, `nutrition_repair_plan.py` and its venv under root-owned `/opt/cronicle-nutrition`. Put `WATER_SITE_ORIGIN`, `WATER_DIARY_URL` and `WATER_OWNER_ID` in `/etc/cronicle-nutrition/worker.env`. These existing names select the same private transport and owner. In that directory place mode-0600 `site-service` (existing Sites service credential), `site-poller` (new nutrition poller secret) and `diary-token` (new scoped diary token). Install and verify the [separate systemd unit](../../integrations/hydration/sites/cronicle-nutrition-worker.service). It runs `poller.py --nutrition` and uses its own private runtime directory. Confirm a stable PID and restart count.
@@ -107,3 +111,51 @@ Persist the chosen record and request UUIDs in the draft before submission. On i
 On the iPhone refresh each affected date in the native app with its Health permissions enabled. Inspect OpenNutrition's source-specific Apple Health samples for water and each exported nutrient, including both dates of a moved entry. Compare amounts to the diary's rounded export and check that repeated refreshes replace the daily sample. Record `apple_health_verified` privately only for dates and fields independently observed. Record pending device verification wherever evidence is missing.
 
 See [adaptive nutrition](adaptive-nutrition.md) for permissions, reports and recovery.
+
+## Candidate diary integrity and supplement checks
+
+Use the pinned upstream revision in the quality workflow. Migrations 0025
+and 0026 add target receipts and planned entries. Back up and rehearse
+restoration in isolation before an authorized upgrade. No existing intake
+moves automatically. During rollback keep both additive migrations, pause
+new plan confirmations and retain the new client outbox. Older builds
+cannot display these plans or safely interpret every pending operation.
+
+Set the same owner zone in OpenNutrition and the private Site. For water
+also set WATER_TIMEZONE on the Site and water worker. Check the device's
+local clock and optional day boundary. UTC is the fallback for unconfigured
+queue date validation. Preserve the consumed local date even if delivery
+crosses midnight. If the intended date is unclear, ask before logging.
+For an explicit date correction supply correct_from_date matching the
+original stored date on revise_entry. Verify both affected dates.
+The native diary refreshes visible data every 30 seconds while online and
+on visibility changes. The dashboard displays plans separately. Confirm a
+planned item only after consumption. Legacy pending writes from older
+clients may lack a plan marker. Reconcile these before reconnecting clients.
+
+Use search_supplements to match the exact product and label. The log,
+revise and undo operations share the nutrition:supplements grant, and
+the Site must separately allow each operation. A dose uses the quantity
+and unit printed on the label, a product UUID, the returned label_hash,
+a timestamp with offset, the configured timezone and local date. The diary
+converts this quantity to native servings. It rejects wrong units, stale
+labels and duplicate product timestamps. Check supplement_reconciliation
+on every day page with nutrition:day. Inspect counts_toward_totals and
+possible_double_count before interpreting combined values. A conflict
+requires fresh evidence. Never substitute a medication or food entry.
+
+### Apple acceptance
+
+Watch supplement logging is outside the CLI and chat release. A paired
+transport and hardware trial remain open. Verify the date, quantity, owner, offline retry and read-back
+after reconnecting before enabling any real shortcut.
+
+The synthetic Health bridge checks export values, correction and removal
+for authorized fields. On an authorized device, check OpenNutrition's
+source, a single daily Water total, a partial serving, a correction, a
+second sync and removal. Compare dates and individual nutrient samples.
+Apple documents replacement of a sample with the same [sync identifier](https://developer.apple.com/documentation/healthkit/hkmetadatakeysyncidentifier)
+and a higher version. [Waterllama's guide](https://waterllama.notion.site/Apple-Watch-Sync-other-devices-205e78a7b8f3496cb377a7583b75d3dc)
+describes Apple Health sharing. It does not establish that Waterllama
+imports this daily total or propagates its edits. Check the receiving app
+separately, and keep a single writer for each drink.

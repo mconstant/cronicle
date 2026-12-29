@@ -3,8 +3,8 @@ import { nutrition } from './nutrition.mjs';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const dayMs = 86400000;
 const maxAttempts = 5;
-const dateFormat = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/New_York',
+const dateFormat = (env) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: env.WATER_TIMEZONE || 'UTC',
   year: 'numeric',
   month: '2-digit',
   day: '2-digit'
@@ -74,7 +74,7 @@ async function payloadTag(key, id, args) {
 const cleared = 'amount_ml=NULL, diary_date=NULL, lease_id=NULL';
 function maintenance(env, now) {
   return [
-    env.DB.prepare('DELETE FROM water_jobs WHERE purge_day <= ?').bind(dateFormat.format(now)),
+    env.DB.prepare('DELETE FROM water_jobs WHERE purge_day <= ?').bind(dateFormat(env).format(now)),
     env.DB.prepare(
       `UPDATE water_jobs SET state=CASE WHEN attempts=0 THEN 'expired' ELSE 'needs_review' END, ${cleared}
       WHERE state IN ('leased','queued') AND
@@ -110,7 +110,7 @@ async function toolCall(env, params, clock) {
     const result = await env.DB.batch([...maintenance(env, now), query]);
     return success(receipt(result.at(-1).results[0], id));
   }
-  const today = dateFormat.format(now);
+  const today = dateFormat(env).format(now);
   if (params.name !== logTool.name || !validDrink(args, today))
     return failure('Invalid tool or water request.');
   const tag = await payloadTag(env.WATER_REPLAY_KEY, id, args);

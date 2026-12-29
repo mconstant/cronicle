@@ -87,8 +87,8 @@ async def record_water(client, origin, token, payload):
 
 
 TARGET_READS = {"get_nutrition_targets", "get_nutrition_trends"}
-NUTRITION_READS = TARGET_READS | {"preview_nutrition_enrichment", "search_foods", "get_nutrition_day"}
-NUTRITION_WRITES = {"apply_nutrition_adjustment", "rollback_nutrition_adjustment", "log_meal", "log_beverage", "revise_entry", "remove_entry", "enrich_nutrition_entry", "rollback_nutrition_enrichment"}
+NUTRITION_READS = TARGET_READS | {"search_supplements", "preview_nutrition_enrichment", "search_foods", "get_nutrition_day"}
+NUTRITION_WRITES = {"log_supplement", "revise_supplement", "undo_supplement", "apply_nutrition_adjustment", "rollback_nutrition_adjustment", "log_meal", "log_beverage", "revise_entry", "remove_entry", "enrich_nutrition_entry", "rollback_nutrition_enrichment"}
 
 
 # Public references are lookup evidence, never diary entries or automatic estimates.
@@ -217,7 +217,7 @@ async def nutrition_exchange(client, config, job):
         if op in TARGET_READS | {"get_nutrition_day"} and result.get("diary_date") != args["diary_date"]:
             raise ValueError("Mismatched day")
         if op in TARGET_READS:
-            target_context(result)
+            target_context(result, config.owner)
         if preview:
             result = preview_fields(args, result["items"])
         elif op == "search_foods":
@@ -276,19 +276,48 @@ def activity_context(rows, day, zone):
             "conflicts": [k for k, v in values.items() if len(v) > 1], "partial": partial}
 
 
-def target_context(result):
+def target_context(result, owner):
     import json
     profile = {}
     if path := os.environ.get("NUTRITION_PROFILE_FILE"):
-        profile = json.loads(Path(path).read_text())
+        source = Path(path)
+        if source.is_symlink() or not source.is_file() or source.stat().st_mode & 0o077:
+            raise ValueError("Use a private regular nutrition profile")
+        profile = json.loads(source.read_text())
+        if not owner or profile.get("owner_id") != owner:
+            raise ValueError("Wrong profile owner")
     day = result["day"]
     effective = day["targets"] or {}
     defaults = profile.get("baseline", {})
-    allowed = ("energy", "protein", "carbohydrate", "fat", "fibre", "fibre_max", "water")
+    allowed = ("energy", "protein", "carbohydrate", "fat", "fibre", "fibre_max", "water", "caffeine")
     result["provisional"] = {k: defaults[k] for k in allowed if k in defaults and k not in effective
-                             and type(defaults[k]) in (int, float) and defaults[k] > 0
+                             and type(defaults[k]) in (int, float) and 0 <= defaults[k] < float("inf") and (defaults[k] or k == "caffeine")
                              and not (k == "fibre_max" and "fibre" in effective)}
     rows = profile.get("activity", [])
     result["activity"] = activity_context(rows, result["diary_date"], result["timezone"])
     for item in result["items"]:
         item["activity"] = activity_context(rows, item["diary_date"], result["timezone"])
+
+    completed = [item["kcal"] for item in result["items"] if item["complete"] and item["kcal"] is not None]
+    weights = [item["trend_kg"] for item in result["items"] if item.get("trend_kg") is not None]
+    if result["items"]:
+        result["week" if len(result["items"]) <= 7 else "period"] = {
+            "days": len(result["items"]), "complete_days": len(completed),
+            "mean_kcal": sum(completed) / len(completed) if completed else None,
+            "trend_change_kg": weights[-1] - weights[0] if len(weights) > 1 else None,
+            "weigh_ins": sum(item.get("weight_kg") is not None for item in result["items"]),
+        }
+    delta = day.get("delta", 0)
+    reason = "manual day override" if day.get("swapped") else "configured daily schedule"
+    explanation = [f"The {reason} changes the base by {delta:+g} kcal." if delta
+                   else "No daily calorie adjustment applies."]
+    explanation.append("Workout energy is not added again.")
+    if result.get("paused"):
+        explanation.append("Adjustments are paused.")
+    elif not result["ready"]:
+        explanation.append("Insufficient complete intake or weight evidence. Keep the current target.")
+    elif result["eligible"]:
+        explanation.append("The maintenance estimate and selected pace support a preview. No change is automatic.")
+    else:
+        explanation.append("Keep the current target until the next eligible check-in.")
+    result["explanation"] = " ".join(explanation)

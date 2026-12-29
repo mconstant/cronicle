@@ -94,9 +94,9 @@ was tested locally. After the rehearsal, an approved persistent worker stayed ac
 
 | Data or permission | Proposed handling |
 | --- | --- |
-| Pending request | One site-scoped owner ID, UUID, integer mL, New York diary date, keyed payload fingerprint, queue state, attempts, lease ID and timing. No diary token or diary origin travels to Sites. |
+| Pending request | One site-scoped owner ID, UUID, integer mL, owner-local diary date, keyed payload fingerprint, queue state, attempts, lease ID and timing. No diary token or diary origin travels to Sites. |
 | Delivery lifetime | The owner must select 120–3600 seconds. The synthetic rehearsal uses 900 seconds. A 60-second lease and up to five attempts fit within this window; delivery also requires an eligible local date. |
-| Completion and replay | On confirmed ack or terminal failure, clear amount, date and lease ID. Keep UUID, owner, fingerprint, state, timing/counters and the validated diary entry ID, if any, until the seventh subsequent New York midnight. An unknown or expired UUID requires private reconciliation before any retry. |
+| Completion and replay | On confirmed ack or terminal failure, clear amount, date and lease ID. Keep UUID, owner, fingerprint, state, timing/counters and the validated diary entry ID, if any, until the seventh subsequent midnight in the configured zone. An unknown or expired UUID requires private reconciliation before any retry. |
 | Access | One fixed gateway visitor can submit. Optional owner-only status by exact UUID and owner-only aggregate queue counts require a separate choice. The poller uses the existing Site service credential and a separate poller credential bound to that owner. No diary-summary scope. |
 | Cleanup and backups | D1 transactions enforce delivery deadlines and run cleanup during claims, acknowledgments, writes and authorized status reads. An idle worker polls every 15 seconds. During total inactivity physical cleanup waits until the next operation. Database deletion does not erase chat history or provider backups. Cloudflare documents 7- or 30-day Time Travel depending on plan; the underlying Sites plan and backup controls for this account are unverified. [D1 recovery](https://developers.cloudflare.com/d1/reference/time-travel/) |
 

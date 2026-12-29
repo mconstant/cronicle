@@ -110,7 +110,7 @@ async function main() {
       return result.structuredContent;
     };
     const localDate = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/New_York',
+      timeZone: 'UTC',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit'

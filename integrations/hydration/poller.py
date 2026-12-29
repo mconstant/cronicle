@@ -63,7 +63,7 @@ def water_payload(job, now):
     day = date.fromisoformat(job["diary_date"])
     if day.isoformat() != job["diary_date"]:
         raise ValueError("Invalid date")
-    validate_date(day, ZoneInfo("America/New_York"))
+    validate_date(day, ZoneInfo(os.environ.get("WATER_TIMEZONE", "UTC")))
     return {"request_id": job["request_id"], "date": day.isoformat(), "amount_ml": job["amount_ml"]}
 
 
