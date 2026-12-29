@@ -575,6 +575,32 @@ def nonempty(value, label):
     return value.strip()
 
 
+READINESS_LEVELS = "blocking essential improvement optional stewardship"
+READINESS_STATES = "pending satisfied waived"
+
+
+def valid_readiness(plan, key):
+    if not isinstance(plan, dict) or plan.get("id") != key or "begun_at" not in plan:
+        return False
+    conditions = plan.get("conditions")
+    if not isinstance(conditions, list):
+        return False
+    seen = set()
+    for row in conditions:
+        if (not isinstance(row, dict) or row.get("level") not in READINESS_LEVELS.split()
+                or row.get("state") not in READINESS_STATES.split()):
+            return False
+        identity = row.get("id")
+        if not isinstance(identity, str) or not identity.strip() or identity in seen:
+            return False
+        seen.add(identity)
+        if row["state"] == "waived":
+            evidence = row.get("evidence")
+            if row["level"] == "blocking" or not isinstance(evidence, str) or not evidence.strip():
+                return False
+    return True
+
+
 def readiness_status(plan):
     remaining = [row["id"] for row in plan["conditions"]
                  if row["level"] in {"blocking", "essential"} and row["state"] == "pending"]
@@ -599,7 +625,7 @@ def readiness(db, data):
             require(condition_id not in seen, "Condition IDs must be unique in the plan.")
             seen.add(condition_id)
             conditions.append({"id": condition_id, "title": nonempty(item["title"], "a condition title"),
-                               "level": choice(item["level"], "blocking essential improvement optional stewardship")})
+                               "level": choice(item["level"], READINESS_LEVELS)})
         if plan:
             original = [{field: item[field] for field in ("id", "title", "level")}
                         for item in plan["conditions"]]
@@ -614,7 +640,7 @@ def readiness(db, data):
         condition_id = nonempty(data["condition"], "a condition ID")
         item = next((row for row in plan["conditions"] if row["id"] == condition_id), None)
         require(item is not None, "Unknown readiness condition.")
-        state = choice(data["state"], "pending satisfied waived")
+        state = choice(data["state"], READINESS_STATES)
         evidence = nonempty(data["evidence"], "reassessment evidence") if "evidence" in data else None
         if state == "waived":
             require(evidence, "Provide evidence explaining the waiver.")
@@ -708,6 +734,231 @@ def routine(db, data):
     row = routine_event(data)
     check_routine_event(row, get(db, "routine", row["id"]))
     return save_once(db, "routine-event", json.dumps([row["id"], row["event_id"]]), row, recorded=True)
+
+
+GEM_KINDS = {"gem", "gem-facet", "gem-opportunity", "gem-experience"}
+GEM_ENERGY = ["low", "steady", "high"]
+
+
+def gem_ids(values, label):
+    require(isinstance(values, list), f"Provide {label} as a list.")
+    return sorted({nonempty(value, label) for value in values})
+
+
+def gem_minutes(value, minimum):
+    require(type(value) is int and value >= minimum, f"Use whole minutes of at least {minimum}.")
+    return value
+
+
+def gem_boolean(value):
+    require(type(value) is bool, "Use true or false.")
+    return value
+
+
+def gem_reflection(data):
+    require(isinstance(data, dict), "Provide a reflection object.")
+    fields(data, "reflection next_time recorded_at")
+    row = {"reflection": nonempty(data.get("reflection"), "a reflection")}
+    if "next_time" in data:
+        row["next_time"] = nonempty(data["next_time"], "an idea for next time")
+    if "recorded_at" in data:
+        row["recorded_at"] = moment(data["recorded_at"]).astimezone(timezone.utc).isoformat()
+    return row
+
+
+def gem_record(kind, data):
+    row = {"id": nonempty(data.get("id"), "an ID")}
+    if kind == "gem":
+        fields(data, "id title links")
+        links = data.get("links", {})
+        require(isinstance(links, dict), "Provide a links object.")
+        fields(links, "north_star aim campaign mission")
+        row["links"] = {key: nonempty(value, key) for key, value in links.items()}
+    elif kind == "gem-facet":
+        fields(data, "id gem title")
+        row["gem"] = nonempty(data.get("gem"), "a Gem ID")
+    elif kind == "gem-opportunity":
+        fields(data, "id title practice facets minutes energy resources advanced readiness")
+        row.update(practice=nonempty(data.get("practice"), "a practice"),
+                   facets=gem_ids(data.get("facets"), "Facet IDs"),
+                   minutes=gem_minutes(data.get("minutes"), 1),
+                   energy=choice(data.get("energy"), " ".join(GEM_ENERGY)),
+                   resources=gem_ids(data.get("resources", []), "resources"),
+                   advanced=gem_boolean(data.get("advanced", False)))
+        if "readiness" in data:
+            row["readiness"] = nonempty(data["readiness"], "a readiness plan ID")
+        require(not row["advanced"] or "readiness" in row, "Advanced opportunities need a readiness plan.")
+    else:
+        fields(data, "id facets title evidence opportunity history occurred_at source reflection")
+        row.update(facets=gem_ids(data.get("facets"), "Facet IDs"),
+                   evidence=nonempty(data.get("evidence"), "reported evidence"),
+                   source=choice(data.get("source", "reported"), "reported"))
+        if "opportunity" in data:
+            row["opportunity"] = nonempty(data["opportunity"], "an opportunity ID")
+        if "history" in data:
+            history = data["history"]
+            require(isinstance(history, dict), "Provide a history link object.")
+            fields(history, "kind id")
+            row["history"] = {"kind": choice(history.get("kind"), "activity routine-event time-entry"),
+                              "id": nonempty(history.get("id"), "a history record ID")}
+        if "occurred_at" in data:
+            row["occurred_at"] = moment(data["occurred_at"]).astimezone(timezone.utc).isoformat()
+        if "reflection" in data:
+            row["reflection"] = gem_reflection(data["reflection"])
+            require("recorded_at" in row["reflection"], "A stored reflection needs its recorded time.")
+    if kind in {"gem-opportunity", "gem-experience"}:
+        require(row["facets"], "Provide at least one Facet ID.")
+    if kind != "gem-experience" or "title" in data:
+        row["title"] = nonempty(data.get("title"), "a title")
+    return row
+
+
+def gem_relationships(lookup, kind, row):
+    if kind == "gem-facet":
+        require(lookup("gem", row["gem"]), f"Unknown Gem {row['gem']}.")
+    for key in row.get("facets", []):
+        require(lookup("gem-facet", key), f"Unknown Facet {key}.")
+    if "readiness" in row:
+        require(lookup("readiness", row["readiness"]), "Unknown readiness plan.")
+    if "opportunity" in row:
+        opportunity = lookup("gem-opportunity", row["opportunity"])
+        require(opportunity, "Unknown opportunity.")
+        require(set(row["facets"]).intersection(opportunity["facets"]),
+                "Link at least one Facet shared with the opportunity.")
+    if "history" in row:
+        link = row["history"]
+        history = lookup(link["kind"], link["id"])
+        require(history, "Unknown history record.")
+        if link["kind"] == "activity":
+            require(history.get("state") == "ended", "Link an ended activity.")
+        if link["kind"] == "routine-event":
+            require(history.get("kind") == "completed", "Link a completed routine event.")
+
+
+def gem_history_links(experiences):
+    linked = {}
+    for row in experiences:
+        if "history" in row:
+            history = row["history"]
+            key = history["kind"], history["id"]
+            require(linked.setdefault(key, row["id"]) == row["id"],
+                    "This history record is already linked to an experience.")
+
+
+def gem_suggestions(db, data):
+    fields(data, "minutes energy resources obligations facets decline include_advanced")
+    minutes = gem_minutes(data["minutes"], 0) if "minutes" in data else None
+    energy = choice(data["energy"], " ".join(GEM_ENERGY)) if "energy" in data else None
+    resources = set(gem_ids(data.get("resources", []), "available resources"))
+    facets = set(gem_ids(data.get("facets", []), "Facet IDs"))
+    for key in facets:
+        require(get(db, "gem-facet", key), f"Unknown Facet {key}.")
+    declined = set(gem_ids(data.get("decline", []), "declined opportunity IDs"))
+    advanced = gem_boolean(data.get("include_advanced", False))
+    obligations = data.get("obligations", [])
+    require(isinstance(obligations, list), "Provide obligations as a list.")
+    remaining = minutes
+    for obligation in obligations:
+        require(isinstance(obligation, dict), "Provide each obligation as an object.")
+        fields(obligation, "title minutes")
+        nonempty(obligation.get("title"), "an obligation title")
+        reserved = gem_minutes(obligation["minutes"], 0) if "minutes" in obligation else None
+        remaining = max(0, remaining - reserved) if remaining is not None and reserved is not None else None
+    result = {"available_minutes": remaining, "opportunities": [], "fallback": "Skip practice for now."}
+    if remaining is None or energy is None:
+        return result
+
+    lessons = {}
+    for experience in records(db, "gem-experience"):
+        lesson = experience.get("reflection", {})
+        opportunity = experience.get("opportunity")
+        if opportunity and "next_time" in lesson:
+            candidate = (moment(lesson["recorded_at"]), experience["id"], lesson["next_time"])
+            if opportunity not in lessons or candidate[:2] > lessons[opportunity][:2]:
+                lessons[opportunity] = candidate
+
+    for option in records(db, "gem-opportunity"):
+        key = option["id"]
+        if (key in declined or (facets and not facets.intersection(option["facets"]))
+                or (option["advanced"] and not advanced)
+                or option["minutes"] > remaining or GEM_ENERGY.index(option["energy"]) > GEM_ENERGY.index(energy)
+                or not resources.issuperset(option["resources"])):
+            continue
+        if "readiness" in option:
+            readiness_plan = get(db, "readiness", option["readiness"])
+            if (not valid_readiness(readiness_plan, option["readiness"])
+                    or readiness_status(readiness_plan)["remaining_required"]):
+                continue
+        if key in lessons:
+            _, experience, next_time = lessons[key]
+            option["lesson"] = {"experience": experience, "next_time": next_time}
+        result["opportunities"].append(option)
+    return result
+
+
+def gem_command(db, action, data):
+    if action == "suggest":
+        return gem_suggestions(db, data)
+    if action == "link":
+        fields(data, "id facets")
+        key = nonempty(data.get("id"), "an experience ID")
+        row = get(db, "gem-experience", key)
+        require(row, "Unknown experience.")
+        facets = gem_ids(data.get("facets"), "Facet IDs")
+        require(facets, "Provide at least one Facet ID.")
+        for facet in facets:
+            require(get(db, "gem-facet", facet), f"Unknown Facet {facet}.")
+        merged = sorted(set(row["facets"]).union(facets))
+        return save(db, "gem-experience", key, row | {"facets": merged}) if merged != row["facets"] else row
+    if action == "reflect":
+        fields(data, "id reflection next_time")
+        key = nonempty(data.get("id"), "an experience ID")
+        row = get(db, "gem-experience", key)
+        require(row, "Unknown experience.")
+        reflection = gem_reflection({name: value for name, value in data.items() if name != "id"})
+        if "reflection" in row:
+            require(recorded_content(row["reflection"]) == reflection,
+                    "This experience already has a different reflection.")
+            return row
+        return save(db, "gem-experience", key, row | {"reflection": reflection | {"recorded_at": timestamp()}})
+
+    kind = {"define": "gem", "facet": "gem-facet", "opportunity": "gem-opportunity",
+            "record": "gem-experience"}[action]
+    if action == "record":
+        fields(data, "id facets title evidence opportunity history occurred_at")
+        if "opportunity" in data:
+            opportunity = get(db, "gem-opportunity", nonempty(data["opportunity"], "an opportunity ID"))
+            require(opportunity, "Unknown opportunity.")
+            data = {"facets": opportunity["facets"], "title": opportunity["title"]} | data
+    row = gem_record(kind, data)
+
+    existing = get(db, kind, row["id"])
+    if kind == "gem-experience" and existing:
+        stored = {name: value for name, value in existing.items() if name != "reflection"}
+        require(set(row["facets"]).issubset(stored["facets"]) and row == stored | {"facets": row["facets"]},
+                "This experience ID has different data.")
+        return existing
+    gem_relationships(lambda target, key: get(db, target, key), kind, row)
+    if kind == "gem-experience" and "history" in row:
+        gem_history_links([*records(db, kind), row])
+    return save_once(db, kind, row["id"], row)
+
+
+def report_gems(db, gem, facet):
+    gems = records(db, "gem")
+    facets = records(db, "gem-facet")
+    if gem:
+        require(any(row["id"] == gem for row in gems), f"Unknown Gem {gem}.")
+        gems = [row for row in gems if row["id"] == gem]
+        facets = [row for row in facets if row["gem"] == gem]
+    if facet:
+        require(any(row["id"] == facet for row in facets), f"Unknown Facet {facet} in this view.")
+        facets = [row for row in facets if row["id"] == facet]
+        gems = [row for row in gems if row["id"] == facets[0]["gem"]]
+    selected = {row["id"] for row in facets}
+    return {"gems": gems, "facets": facets,
+            "opportunities": [row for row in records(db, "gem-opportunity") if selected.intersection(row["facets"])],
+            "experiences": [row for row in records(db, "gem-experience") if selected.intersection(row["facets"])]}
 
 
 def report_routines(db, day):
@@ -861,6 +1112,8 @@ def chronicle(db, day):
 
 def report(db, args):
     kind = args.kind
+    if kind == "gems":
+        return report_gems(db, args.gem, args.facet)
     if kind == "routines":
         return report_routines(db, args.day)
     if kind == "environment":
@@ -969,7 +1222,7 @@ def handoff(db, release):
 
 
 HANDOFF_FENCE = "```json cronicle-handoff"
-KNOWN_KINDS = set("packing decision task measurement observation activity reminder work readiness stock stock-event time-entry routine routine-event environment".split())
+KNOWN_KINDS = set("packing decision task measurement observation activity reminder work readiness stock stock-event time-entry routine routine-event environment".split()) | GEM_KINDS
 TIME_SOURCES = {"measured", "reported", "estimated", "unknown"}
 VOLATILE_TASK_FIELDS = ("id", "urgency", "modified")
 
@@ -1064,7 +1317,9 @@ def check_record(row, tasks):
         check_measurement(data)
         require(data["id"] == row["id"], "Mismatched measurement ID.")
     elif kind == "readiness":
-        readiness_status(data)
+        require(valid_readiness(data, row["id"]), "Invalid readiness plan.")
+    elif kind in GEM_KINDS:
+        require(gem_record(kind, data) == data and data["id"] == row["id"], "Invalid Gems record.")
     elif kind == "routine":
         require(routine_definition(data) == data and data["id"] == row["id"], "Invalid routine record.")
     elif kind in {"routine-event", "environment"}:
@@ -1200,8 +1455,30 @@ def import_tasks(rows):
         task("import", batch.name)
 
 
+def check_gem_handoff(db, payload):
+    gem_rows = [row for row in payload["records"] if row["kind"] in GEM_KINDS]
+    if not gem_rows:
+        return
+    incoming = {(row["kind"], row["id"]): row["data"] for row in payload["records"]}
+    for row in payload["intervals"]:
+        if not trackable(row):
+            incoming.setdefault(("time-entry", row["id"]), row)
+
+    def lookup(kind, key):
+        return get(db, kind, key) or incoming.get((kind, key))
+
+    for row in gem_rows:
+        gem_relationships(lookup, row["kind"], row["data"])
+    experiences = {row["id"]: row for row in records(db, "gem-experience")}
+    for row in gem_rows:
+        if row["kind"] == "gem-experience":
+            experiences.setdefault(row["id"], row["data"])
+    gem_history_links(experiences.values())
+
+
 def import_handoff(db, text):
     payload = parse_handoff(text)
+    check_gem_handoff(db, payload)
     definitions = {row["id"]: row for row in records(db, "routine")}
     for row in payload["records"]:
         if row["kind"] == "routine":
@@ -1632,15 +1909,30 @@ def main():
     for command in mutations:
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
+    gem = commands.add_parser("gem", help="Define Gems, explore practice options, and record experiences.")
+    gem_actions = gem.add_subparsers(dest="gem_action", required=True)
+    for action, description in {
+        "define": "Name something you want to cultivate.",
+        "facet": "Name one aspect of a Gem.",
+        "opportunity": "Describe a practice and what it needs.",
+        "suggest": "Find optional practices for the context you supply.",
+        "record": "Record one experience, with links to its Facets.",
+        "link": "Link an existing experience to more Facets.",
+        "reflect": "Add a reflection and an optional idea for next time.",
+    }.items():
+        action_parser = gem_actions.add_parser(action, help=description, description=description)
+        action_parser.add_argument("json", help="JSON object, or - for stdin")
     capture = commands.add_parser("capture")
     capture.add_argument("action", choices="policy authorize end revoke submit approve dismiss recover status inspect read queue ack revise issues checkpoints".split())
     capture.add_argument("json", nargs="?", default="{}", help="JSON object, or - for stdin")
     reports = commands.add_parser("report")
-    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment measurements packing decisions".split())
+    reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment measurements packing decisions gems".split())
     reports.add_argument("--release")
     reports.add_argument("--format", choices=["json", "text"], default="json")
     reports.add_argument("--day", help="UTC date for daily, chronicle or routines reports (YYYY-MM-DD)")
     reports.add_argument("--experiment", help="Limit the environment report to this experiment ID")
+    reports.add_argument("--gem", help="Limit the Gems report to this Gem ID")
+    reports.add_argument("--facet", help="Limit the Gems report to this Facet ID")
     reports.add_argument("--task")
     reports.add_argument("--active", action="store_true")
     reports.add_argument("--reconcile", action="store_true")
@@ -1678,6 +1970,13 @@ def main():
             data = json.loads(sys.stdin.read() if args.json == "-" else args.json)
             require(isinstance(data, dict), "Expected a JSON object.")
             print(json.dumps(ambient_persistence.dispatch(db, args.action, data)))
+        elif args.command == "gem":
+            data = json.loads(sys.stdin.read() if args.json == "-" else args.json)
+            require(isinstance(data, dict), "Expected a JSON object.")
+            db.execute("BEGIN" if args.gem_action == "suggest" else "BEGIN IMMEDIATE")
+            result = gem_command(db, args.gem_action, data)
+            db.commit()
+            print(json.dumps(result))
         elif args.command in mutations:
             data = json.loads(args.json)
             require(isinstance(data, dict), "Expected a JSON object.")
@@ -1689,6 +1988,10 @@ def main():
             require(args.kind == "daily" or (args.format == "json" and (args.day is None or args.kind in {"chronicle", "routines"})),
                     "--day works with daily, chronicle and routines; text rendering with daily.")
             require(args.experiment is None or args.kind == "environment", "--experiment works with report environment.")
+            require((args.gem is None and args.facet is None) or args.kind == "gems",
+                    "--gem and --facet work with report gems.")
+            if args.kind == "gems":
+                db.execute("BEGIN")
             result = report(db, args)
             if args.format == "text":
                 render_daily(result)
