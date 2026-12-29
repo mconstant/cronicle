@@ -206,7 +206,7 @@ capture.dispatch(db, "submit", json.loads(sys.stdin.read()))
         self.call("end", session_id="test-session", grant_id=self.grant)
         self.assertEqual(self.call("recover")["states"], {"held": 1})
         self.grant = self.authorize(["checkpoint"])
-        receipt = self.call("inspect", operation_id=proposal["operation_id"])
+        receipt = self.call("inspect", operation_id=proposal["operation_id"], grant_id=self.grant)
         self.assertEqual((receipt["state"], receipt["attempts"]), ("verified", 2))
         self.assertEqual(self.read_checkpoint()["version"], 1)
         self.assertEqual(len(self.call("checkpoints", grant_id=self.grant, record_id="route")["checkpoints"]), 1)
@@ -218,7 +218,7 @@ capture.dispatch(db, "submit", json.loads(sys.stdin.read()))
         receipt = self.call("submit", **original)
         revision = {"operation_id": receipt["operation_id"], "grant_id": self.grant,
                     "proposal_revision": receipt["proposal_revision"], "certainty": "clear",
-                    "changes": original["changes"] | {"decision": "Bike"}, "event_id": str(uuid4()), "item_id": "2"}
+                    "turn": original["turn"], "changes": original["changes"] | {"decision": "Bike"}, "event_id": str(uuid4()), "item_id": "2"}
         revised = self.call("revise", **revision)
         self.assertEqual(self.call("revise", **revision), revised)
         self.assertEqual(revised["state"], "review")
@@ -228,6 +228,45 @@ capture.dispatch(db, "submit", json.loads(sys.stdin.read()))
         self.assertEqual(checkpoint["source"]["event_id"], revision["event_id"])
         self.assertEqual(checkpoint["source"]["item_id"], revision["item_id"])
         self.assertEqual(checkpoint["record"]["decision"], "Bike")
+
+        self.call("policy", mode="AUTO")
+        replay = self.checkpoint(revision["changes"], key="other") | {"event_id": revision["event_id"], "item_id": "2"}
+        with self.assertRaises(ValueError):
+            self.call("submit", **replay)
+        self.assertEqual(self.read_checkpoint("other")["revision"], 0)
+        self.assertEqual(self.call("submit", **original)["operation_id"], original["operation_id"])
+
+    def test_checkpoint_revision_and_inspection_require_authority(self):
+        self.call("policy", mode="REVIEW")
+        self.grant = self.authorize(["checkpoint"])
+        original = self.checkpoint()
+        op = self.call("submit", **original)["operation_id"]
+        revision = dict(operation_id=op, grant_id=self.grant, proposal_revision=1,
+                        certainty="clear", changes=original["changes"], event_id=str(uuid4()))
+        for hint in (None, {"final": False}, {"addressee": "other"}, {"intent": "silence"}, {"intent": "brainstorm"}):
+            with self.subTest(hint=hint), self.assertRaises(ValueError):
+                self.call("revise", **(revision if hint is None else revision | {"turn": original["turn"] | hint}))
+        other = self.checkpoint(key="other")
+        self.call("submit", **other)
+        with self.assertRaises(ValueError):
+            self.call("revise", **(revision | {"turn": original["turn"], "event_id": other["event_id"]}))
+        self.assertEqual(self.call("inspect", operation_id=op, grant_id=self.grant)["proposal_revision"], 1)
+        wrong = self.call("authorize", session_id="other", ttl_seconds=300, kinds=["checkpoint"])["grant_id"]
+        self.call("revoke", session_id="test-session")
+        for data in ({}, {"grant_id": self.grant}, {"grant_id": wrong}):
+            with self.subTest(grant=data), self.assertRaises(ValueError):
+                self.call("inspect", operation_id=op, **data)
+
+    def test_checkpoint_failed_correction_keeps_acknowledged_version(self):
+        self.grant = self.authorize(["checkpoint"])
+        first = self.call("submit", **self.checkpoint())
+        before = self.read_checkpoint()
+        change = self.checkpoint({"decision": "Cycle"}, revision=before["revision"], intent="correct")
+        with sqlite3.connect(self.database) as db, patch.object(capture, "append_checkpoint", side_effect=ValueError):
+            self.assertEqual(capture.dispatch(db, "submit", change)["state"], "failed")
+        self.assertEqual(self.call("submit", **change)["state"], "failed")
+        self.assertEqual(self.read_checkpoint(), before)
+        self.assertTrue(self.call("ack", grant_id=self.grant, operation_id=first["operation_id"])["may_acknowledge_saved"])
 
     def test_cable_before_exit_in_four_fresh_processes(self):
         rev = 0

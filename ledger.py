@@ -1633,7 +1633,7 @@ def main():
         commands.add_parser(command).add_argument("json")
     commands.add_parser("status")
     capture = commands.add_parser("capture")
-    capture.add_argument("action", choices="policy authorize end revoke submit approve dismiss recover status inspect read queue ack revise issues".split())
+    capture.add_argument("action", choices="policy authorize end revoke submit approve dismiss recover status inspect read queue ack revise issues checkpoints".split())
     capture.add_argument("json", nargs="?", default="{}", help="JSON object, or - for stdin")
     reports = commands.add_parser("report")
     reports.add_argument("kind", choices="all team personal conditional delegated unassigned upcoming overdue completed deferred activity time improvements unresolved reminders daily chronicle work commitments readiness stock stock-events routines environment measurements packing decisions".split())

@@ -286,10 +286,12 @@ def append_checkpoint(db, op, session, key, before, envelope):
     record = previous | changes | {"id": key}
     intent = envelope["intent"]
     version = before.get("version", 0) + 1
+    L.require("type" in record and "subject" in record, "Supply the checkpoint type and subject.")
     kind = L.choice(record["type"], "decision development")
     L.fields(record, "id type subject " + CHECKPOINT_FIELDS[kind])
     required = "decision" if kind == "decision" else "summary"
     L.nonempty(record["subject"], "the checkpoint subject")
+    L.require(required in record, "Supply the checkpoint content.")
     L.nonempty(record[required], f"the checkpoint {required}")
     for field in CHECKPOINT_FIELDS[kind].split():
         if record.get(field) is not None:
@@ -535,6 +537,8 @@ def dispatch(db, action, data):
         op = identifier(data["operation_id"])
         value = result(db, op)
         value["steps"] = [r[0] for r in db.execute("SELECT step FROM capture_steps WHERE op=? ORDER BY rowid", (op,))]
+        if value["kind"] == "checkpoint":
+            L.require("grant_id" in data, "Inactive checkpoint grant.")
         if "grant_id" in data:
             grant = identifier(data["grant_id"])
             row = db.execute("SELECT o.payload FROM capture_ops o JOIN capture_grants g ON o.session=g.session "
@@ -546,7 +550,7 @@ def dispatch(db, action, data):
         current = result(db, op)
         checkpoint = current["kind"] == "checkpoint"
         allowed = "operation_id grant_id proposal_revision changes certainty inferred_fields"
-        L.fields(data, allowed + (" event_id item_id" if checkpoint else ""))
+        L.fields(data, allowed + (" event_id item_id turn" if checkpoint else ""))
         grant, raw = db.execute("SELECT grant_id,payload FROM capture_ops WHERE id=?", (op,)).fetchone()
         L.require(grant == data["grant_id"] and authorized(db, grant, current["kind"])
                   and current["state"] in ("review", "provisional") and policy(db) != "PAUSED",
@@ -558,12 +562,18 @@ def dispatch(db, action, data):
             "base_revision": old["base_revision"], "turn": {"intent": old.get("intent")},
         })
         if checkpoint:
-            L.require(changed["certainty"] == "clear" and not changed["inferred_fields"],
-                      "A revised checkpoint needs finalized fields and their source turn.")
+            L.require(eligible_checkpoint(data) and data["turn"]["intent"] == old["intent"],
+                      "A revised checkpoint needs a finalized, directed source turn with the original intent.")
+            L.fields(data["turn"], "final addressee intent")
             changed["source_turn"] = {"event_id": identifier(data["event_id"]),
                                       "item_id": identifier(data.get("item_id", "0"))}
         if old != changed:
             L.require(revision == current["proposal_revision"], "Proposal revision changed; inspect again.")
+            if checkpoint:
+                source = changed["source_turn"]
+                reserved = db.execute("INSERT OR IGNORE INTO capture_events VALUES(?,?,?,?)",
+                                      (checkpoint_session(db, grant), source["event_id"], source["item_id"], op))
+                L.require(reserved.rowcount == 1, "Source turn already used.")
             state = "provisional" if changed["certainty"] != "clear" or changed["inferred_fields"] else "review"
             db.execute("UPDATE capture_ops SET payload=?, state=?, native_preflight=0, proposal_revision=proposal_revision+1 WHERE id=?",
                        (encode(changed), state, op))
