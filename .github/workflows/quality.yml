@@ -56,7 +56,8 @@ jobs:
           npm ci --no-audit --no-fund
           cp ../integrations/hydration/sites/combined-diary.test.ts tests/integration/cronicle-transport.test.ts
           npm run typecheck
-          npx vitest run tests/integration/cronicle-{hydration,nutrition,enrichment,health-refresh}.test.ts tests/integration/diary.test.ts tests/integration/opengym-link.test.ts tests/integration/{checkin,day-targets}.test.ts tests/unit/{targets,expenditure,day-targets,native-app,cronicle-coverage,cronicle-added-sugars,calc}.test.ts --maxWorkers=1
+          OPENNUTRITION_ROOT="$PWD" node --test ../integrations/hydration/test_native_diary_repair.mjs
+          npx vitest run tests/integration/cronicle-{hydration,nutrition,enrichment,health-refresh}.test.ts tests/integration/{shopping,imports,autoplan,supplements,diary,opengym-link,checkin,day-targets}.test.ts tests/unit/{supplements,outbox,targets,expenditure,day-targets,native-app,cronicle-coverage,cronicle-added-sugars,calc}.test.ts --maxWorkers=1
       - name: Exercise nutrition, enrichment and rollback through D1, Python and the migrated diary
         working-directory: upstream-water
         run: |

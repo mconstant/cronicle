@@ -34,10 +34,12 @@ run timew export :all Thanksgiving |
     python3 -c 'import json, sys; from datetime import datetime; rows = json.load(sys.stdin); assert any("Make gravy" in row["tags"] and (datetime.strptime(row["end"], "%Y%m%dT%H%M%SZ") - datetime.strptime(row["start"], "%Y%m%dT%H%M%SZ")).total_seconds() == 1800 for row in rows)'
 run routine '{"action":"define","id":"device-charge","title":"Charge when convenient","cadence":"opportunistic"}' | grep -F '"cadence": "opportunistic"'
 run environment '{"id":"baseline","experiment":"workspace","phase":"baseline","metric":"temperature","value":"17.5","unit":"C","source":"thermometer","location":"desk","observed_at":"2026-11-30T09:00:00Z","provenance":"observed"}' | grep -F '"value": "17.5"'
+run gem define '{"id":"bread","title":"Make bread"}' | grep -F '"id": "bread"'
 run notes check /data | grep -F '"ok": true'
 docker run --rm -i -v "$PWD/tests/fixtures:/fixtures:ro" -v "$PWD/tests/acceptance:/acceptance:ro" -v "$PWD/skills:/skills:ro" \
     -e CRONICLE_FIXTURES=/fixtures -e CRONICLE_ACCEPTANCE=/acceptance -e CRONICLE_SKILLS=/skills \
     -e CRONICLE_LEDGER=/usr/local/lib/cronicle/ledger.py "$image" python3 - < tests/ledger.py
+docker run --rm -i -e CRONICLE_LEDGER=/usr/local/lib/cronicle/ledger.py "$image" python3 - < tests/gems.py
 
 docker run --rm -v "$PWD/tests/ambient_persistence.py:/usr/local/lib/cronicle/tests/ambient_persistence.py:ro" \
     "$image" python3 /usr/local/lib/cronicle/tests/ambient_persistence.py

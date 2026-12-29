@@ -16,6 +16,7 @@ Use the [development backlog](../development-backlog.md) to track work.
 | 2026-11-29 | [Lifetime memory prior art](lifetime-memory-prior-art.md) | LLM Wiki, MemGPT/Letta, Hindsight, Honcho and other memory systems |
 | 2026-11-30 | [Continuous readiness](2026-11-30-continuous-readiness.md) | Opportunistic maintenance, repeatable checkpoints, and disagreement between sensors |
 | 2026-12-19 | [Ambient persistence and recovery](2026-12-19-ambient-persistence.md) | December 18 field evidence, independent capture policy, durable admission and verification scope |
+| 2026-12-27 | [Diary integrity and voluntary practice](2026-12-27-integrity.md) | Planned versus eaten, durable decisions and qualitative acceptance |
 
 ## Curate a record
 

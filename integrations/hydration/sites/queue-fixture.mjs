@@ -27,6 +27,8 @@ export function fixture() {
         }
       }
     },
+    WATER_TIMEZONE: 'America/New_York',
+    NUTRITION_TIMEZONE: 'America/New_York',
     WATER_MODE: 'active',
     WATER_OWNER_ID: 'owner',
     WATER_POLLER_TOKEN: 'fixture',

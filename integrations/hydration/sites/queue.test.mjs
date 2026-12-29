@@ -139,3 +139,11 @@ test('queue capacity is enforced atomically, including retained receipts', async
   assert.equal((await f.log()).isError, true);
   assert.equal(f.sql.prepare('SELECT COUNT(*) AS n FROM water_jobs').get().n, 512);
 });
+
+test('water requests respect the configured owner zone at local midnight', async () => {
+  const f = fixture();
+  f.advance(-2 * 3600000);
+  f.env.WATER_TIMEZONE = 'Asia/Tokyo';
+  assert.equal((await f.log()).structuredContent?.state, 'queued');
+  assert.equal((await f.claim()).job.diary_date, f.payload.diary_date);
+});

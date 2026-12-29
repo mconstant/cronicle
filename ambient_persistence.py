@@ -8,6 +8,10 @@ from uuid import UUID, uuid4
 
 import ledger as L
 
+CHECKPOINT_FIELDS = {
+    "decision": "decision",
+    "development": "summary next_step verification repository branch commit model intelligence speed",
+}
 CHANGE_FIELDS = {
     "packing": "title total packed state", "decision": "subject decision", "task": "title project status due wait priority depends",
     "task-meta": "owner ownership delegation condition condition_state commitment",
@@ -16,6 +20,7 @@ CHANGE_FIELDS = {
     "measurement": "object dimension source precision value unit revision",
     "activity": "title kind state start end owner task start_source end_source",
     "reminder": "task at message status", "work": "title total expected_minutes currency milestones completed correction",
+    "checkpoint": "type subject " + " ".join(CHECKPOINT_FIELDS.values()),
 }
 KINDS = set(CHANGE_FIELDS)
 PENDING = ("queued", "applying", "retry")
@@ -32,11 +37,15 @@ CREATE TABLE IF NOT EXISTS capture_ops(
 CREATE TABLE IF NOT EXISTS capture_events(
     session TEXT NOT NULL, event TEXT NOT NULL, item TEXT NOT NULL, op TEXT NOT NULL,
     PRIMARY KEY(session,event,item));
+CREATE INDEX IF NOT EXISTS capture_events_by_op ON capture_events(op);
 CREATE TABLE IF NOT EXISTS capture_steps(
     op TEXT NOT NULL, step TEXT NOT NULL, occurred REAL NOT NULL, PRIMARY KEY(op,step));
 CREATE TABLE IF NOT EXISTS capture_admission_times(op TEXT PRIMARY KEY, seconds REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS capture_metrics(name TEXT PRIMARY KEY, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS capture_ack_counts(allowed INTEGER PRIMARY KEY, count INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS capture_checkpoints(
+    session TEXT NOT NULL,id TEXT NOT NULL,version INTEGER NOT NULL,op TEXT NOT NULL UNIQUE,
+    snapshot TEXT NOT NULL,PRIMARY KEY(session,id,version));
 CREATE TABLE IF NOT EXISTS capture_versions(
     kind TEXT NOT NULL,id TEXT NOT NULL,version INTEGER NOT NULL,PRIMARY KEY(kind,id));
 CREATE TRIGGER IF NOT EXISTS capture_version_insert AFTER INSERT ON records BEGIN
@@ -69,9 +78,13 @@ def policy(db):
     return db.execute("SELECT mode FROM capture_policy").fetchone()[0]
 
 
-def read(db, kind, key):
+def read(db, kind, key, session=None):
     L.require(kind in KINDS, "Unsupported local destination.")
     L.nonempty(key, "a destination record ID")
+    if kind == "checkpoint":
+        row = db.execute("SELECT snapshot FROM capture_checkpoints WHERE session=? AND id=? ORDER BY version DESC LIMIT 1",
+                         (session, key)).fetchone()
+        return json.loads(row[0]) if row else {"record": {}, "revision": 0}
     if kind == "task":
         rows = L.export_tasks(str(UUID(key)))
         record = next((r for r in rows if r["uuid"] == key), {})
@@ -102,6 +115,29 @@ def result(db, op):
 def authorized(db, grant, kind):
     row = db.execute("SELECT kinds FROM capture_grants WHERE id=? AND expires>?", (grant, time.time())).fetchone()
     return row is not None and kind in json.loads(row[0])
+
+
+def checkpoint_session(db, grant):
+    L.require(authorized(db, identifier(grant), "checkpoint"), "Inactive checkpoint grant.")
+    return db.execute("SELECT session FROM capture_grants WHERE id=?", (grant,)).fetchone()[0]
+
+
+def checkpoints(db, session, key=None):
+    if key is None:
+        rows = db.execute("SELECT snapshot FROM capture_checkpoints WHERE session=? AND (id,version) IN "
+                          "(SELECT id,max(version) FROM capture_checkpoints WHERE session=? GROUP BY id) ORDER BY id",
+                          (session, session))
+    else:
+        rows = db.execute("SELECT snapshot FROM capture_checkpoints WHERE session=? AND id=? ORDER BY version",
+                          (session, identifier(key)))
+    snapshots = [json.loads(row[0]) for row in rows]
+    operations = db.execute(
+        "SELECT id FROM capture_ops WHERE session=? AND kind='checkpoint' AND (? IS NULL OR target=?) "
+        "AND state NOT IN ('verified','dismissed') AND NOT EXISTS "
+        "(SELECT 1 FROM capture_steps WHERE op=capture_ops.id AND step='ISSUE_DISMISSED') ORDER BY admitted,id",
+        (session, key, key),
+    )
+    return {"schema_version": 1, "checkpoints": snapshots, "issues": [result(db, op) for (op,) in operations]}
 
 
 def metric(db, name):
@@ -165,12 +201,26 @@ def proposal_data(kind, key, data):
     inferred = data.get("inferred_fields", [])
     L.require(isinstance(inferred, list) and all(isinstance(name, str) and name in changes for name in inferred)
               and len(inferred) == len(set(inferred)), "Mark inferred fields by their names in changes.")
-    return {"base_revision": data["base_revision"], "changes": changes, "certainty": certainty,
-            "reported_fields": sorted(changes.keys() - set(inferred)), "inferred_fields": sorted(inferred)}
+    proposal = {"base_revision": base, "changes": changes, "certainty": certainty,
+                "reported_fields": sorted(changes.keys() - set(inferred)), "inferred_fields": sorted(inferred)}
+    if kind == "checkpoint":
+        identifier(key)
+        proposal["intent"] = data["turn"]["intent"]
+    return proposal
+
+
+def eligible_checkpoint(data):
+    turn = data.get("turn")
+    return (isinstance(turn, dict) and turn.get("final") is True and turn.get("addressee") == "cronicle"
+            and turn.get("intent") in ("finalize", "advance", "correct") and data.get("certainty") == "clear"
+            and not data.get("inferred_fields"))
 
 
 def admit(db, data):
-    L.fields(data, "event_id operation_id grant_id kind record_id base_revision changes certainty inferred_fields item_id")
+    allowed = "event_id operation_id grant_id kind record_id base_revision changes certainty inferred_fields item_id"
+    L.fields(data, allowed + (" turn" if data["kind"] == "checkpoint" else ""))
+    if data["kind"] == "checkpoint":
+        L.fields(data["turn"], "final addressee intent")
     grant, event, op = (identifier(data[k]) for k in ("grant_id", "event_id", "operation_id"))
     key = data["record_id"]
     L.nonempty(key, "a destination record ID")
@@ -230,6 +280,39 @@ def matches(record, expected):
     return all(k in record and encode(record[k]) == encode(v) for k, v in expected.items())
 
 
+def append_checkpoint(db, op, session, key, before, envelope):
+    previous = before["record"]
+    changes = envelope["changes"]
+    record = previous | changes | {"id": key}
+    intent = envelope["intent"]
+    version = before.get("version", 0) + 1
+    L.require("type" in record and "subject" in record, "Supply the checkpoint type and subject.")
+    kind = L.choice(record["type"], "decision development")
+    L.fields(record, "id type subject " + CHECKPOINT_FIELDS[kind])
+    required = "decision" if kind == "decision" else "summary"
+    L.nonempty(record["subject"], "the checkpoint subject")
+    L.require(required in record, "Supply the checkpoint content.")
+    L.nonempty(record[required], f"the checkpoint {required}")
+    for field in CHECKPOINT_FIELDS[kind].split():
+        if record.get(field) is not None:
+            L.nonempty(record[field], field)
+    L.require((intent == "finalize") == (not previous), "Use a new checkpoint ID or update an existing checkpoint.")
+    L.require(not previous or (kind == previous["type"] and record != previous),
+              "A checkpoint update needs changed fields and the original checkpoint type.")
+    L.require(intent != "advance" or kind == "development", "A decision update must be a correction.")
+    event, item = db.execute("SELECT event,item FROM capture_events WHERE op=? ORDER BY rowid LIMIT 1", (op,)).fetchone()
+    source = envelope.get("source_turn", {"event_id": event, "item_id": item})
+    snapshot = {
+        "schema_version": 1, "record": record, "version": version, "revision": f"{version}-{digest([session, record])}",
+        "base_revision": before["revision"],
+        "changed_fields": sorted(field for field in changes if field not in previous or previous[field] != changes[field]),
+        "source": source | {"operation_id": op, "intent": intent},
+        "recorded_at": L.timestamp(),
+    }
+    db.execute("INSERT INTO capture_checkpoints VALUES(?,?,?,?,?)", (session, key, version, op, encode(snapshot)))
+    return snapshot
+
+
 def apply_local(db, op, kind, key, changes, before):
     data = changes | {"id": key}
     expected = data.copy()
@@ -280,8 +363,8 @@ def deliver(db, op):
     # Admission is durable before any side effect. An interrupted Taskwarrior command
     # can complete outside SQLite; its stable UUID and intended fields reconcile it.
     db.execute("BEGIN IMMEDIATE")
-    row = db.execute("SELECT grant_id,kind,target,payload,state,native_preflight,proposal_revision FROM capture_ops WHERE id=?", (op,)).fetchone()
-    grant, kind, key, raw, state, native_preflight, proposal_revision = row
+    row = db.execute("SELECT grant_id,kind,target,payload,state,native_preflight,proposal_revision,session FROM capture_ops WHERE id=?", (op,)).fetchone()
+    grant, kind, key, raw, state, native_preflight, proposal_revision, session = row
     if state not in PENDING:
         db.commit()
         return
@@ -317,8 +400,9 @@ def deliver(db, op):
     changes = envelope["changes"]
     db.execute("SAVEPOINT domain_write")
     try:
-        before = read(db, kind, key)
+        before = read(db, kind, key, session)
         expected = task_expectations(key, changes) if kind == "task" else {}
+        checkpoint = None
         if kind == "task" and envelope["base_revision"] == 0:
             L.require("title" in changes and "status" not in changes, "Task creation needs a title and pending state.")
             expected["status"] = "pending"
@@ -335,11 +419,15 @@ def deliver(db, op):
                 L.upsert_task(changes | {"id": key})
             else:
                 L.upsert_task(changes | {"create_id": key})
+        elif kind == "checkpoint":
+            checkpoint = append_checkpoint(db, op, session, key, before, envelope)
+            expected = changes | {"id": key}
         else:
             expected = apply_local(db, op, kind, key, changes, before["record"])
         step(db, op, "WRITTEN")
-        after = read(db, kind, key)
+        after = read(db, kind, key, session)
         L.require(matches(after["record"], expected), "Changed-field read-back mismatch.")
+        L.require(checkpoint is None or after == checkpoint, "Checkpoint read-back mismatch.")
         step(db, op, "VERIFIED")
         step(db, op, "COMMITTED")
         db.execute("UPDATE capture_ops SET state='verified',reason=NULL,finished=?,revision=? WHERE id=?",
@@ -421,13 +509,26 @@ def dispatch(db, action, data):
                 "acknowledgments_allowed": ack.get(1, 0), "unverified_acknowledgments_prevented": ack.get(0, 0),
                 "host_false_save_acknowledgments": None}
     elif action == "read":
-        L.fields(data, "kind record_id")
-        value = read(db, data["kind"], data["record_id"])
+        kind = data["kind"]
+        L.fields(data, "kind record_id grant_id" if kind == "checkpoint" else "kind record_id")
+        session = checkpoint_session(db, data["grant_id"]) if kind == "checkpoint" else None
+        value = read(db, kind, data["record_id"], session)
+    elif action == "checkpoints":
+        L.fields(data, "grant_id record_id")
+        value = checkpoints(db, checkpoint_session(db, data["grant_id"]), data.get("record_id"))
     elif action == "ack":
-        L.fields(data, "operation_id")
-        receipt = result(db, identifier(data["operation_id"]))
+        op = identifier(data["operation_id"])
+        receipt = result(db, op)
+        session = None
+        if receipt["kind"] == "checkpoint":
+            L.fields(data, "operation_id grant_id")
+            session = checkpoint_session(db, data["grant_id"])
+            L.require(db.execute("SELECT 1 FROM capture_ops WHERE id=? AND session=?", (op, session)).fetchone(),
+                      "Inactive checkpoint grant.")
+        else:
+            L.fields(data, "operation_id")
         allowed = receipt["state"] == "verified" and receipt["revision"] == read(
-            db, receipt["kind"], receipt["record_id"])["revision"]
+            db, receipt["kind"], receipt["record_id"], session)["revision"]
         db.execute("INSERT INTO capture_ack_counts VALUES(?,1) ON CONFLICT(allowed) DO UPDATE SET count=count+1",
                    (int(allowed),))
         value = receipt | {"may_acknowledge_saved": allowed}
@@ -436,6 +537,8 @@ def dispatch(db, action, data):
         op = identifier(data["operation_id"])
         value = result(db, op)
         value["steps"] = [r[0] for r in db.execute("SELECT step FROM capture_steps WHERE op=? ORDER BY rowid", (op,))]
+        if value["kind"] == "checkpoint":
+            L.require("grant_id" in data, "Inactive checkpoint grant.")
         if "grant_id" in data:
             grant = identifier(data["grant_id"])
             row = db.execute("SELECT o.payload FROM capture_ops o JOIN capture_grants g ON o.session=g.session "
@@ -443,9 +546,11 @@ def dispatch(db, action, data):
             L.require(row and authorized(db, grant, value["kind"]), "Inactive grant.")
             value["proposal"] = json.loads(row[0])
     elif action == "revise":
-        L.fields(data, "operation_id grant_id proposal_revision changes certainty inferred_fields")
         op = identifier(data["operation_id"])
         current = result(db, op)
+        checkpoint = current["kind"] == "checkpoint"
+        allowed = "operation_id grant_id proposal_revision changes certainty inferred_fields"
+        L.fields(data, allowed + (" event_id item_id turn" if checkpoint else ""))
         grant, raw = db.execute("SELECT grant_id,payload FROM capture_ops WHERE id=?", (op,)).fetchone()
         L.require(grant == data["grant_id"] and authorized(db, grant, current["kind"])
                   and current["state"] in ("review", "provisional") and policy(db) != "PAUSED",
@@ -453,9 +558,24 @@ def dispatch(db, action, data):
         revision = data["proposal_revision"]
         L.require(type(revision) is int and revision > 0, "Supply the displayed proposal revision.")
         old = json.loads(raw)
-        changed = proposal_data(current["kind"], current["record_id"], data | {"base_revision": old["base_revision"]})
+        changed = proposal_data(current["kind"], current["record_id"], data | {
+            "base_revision": old["base_revision"], "turn": {"intent": old.get("intent")},
+        })
+        if checkpoint:
+            L.require(eligible_checkpoint(data) and data["turn"]["intent"] == old["intent"],
+                      "A revised checkpoint needs a finalized, directed source turn with the original intent.")
+            L.fields(data["turn"], "final addressee intent")
+            changed["changes"] = old["changes"] | changed["changes"]
+            changed["reported_fields"] = sorted(changed["changes"])
+            changed["source_turn"] = {"event_id": identifier(data["event_id"]),
+                                      "item_id": identifier(data.get("item_id", "0"))}
         if old != changed:
             L.require(revision == current["proposal_revision"], "Proposal revision changed; inspect again.")
+            if checkpoint:
+                source = changed["source_turn"]
+                reserved = db.execute("INSERT OR IGNORE INTO capture_events VALUES(?,?,?,?)",
+                                      (checkpoint_session(db, grant), source["event_id"], source["item_id"], op))
+                L.require(reserved.rowcount == 1, "Source turn already used.")
             state = "provisional" if changed["certainty"] != "clear" or changed["inferred_fields"] else "review"
             db.execute("UPDATE capture_ops SET payload=?, state=?, native_preflight=0, proposal_revision=proposal_revision+1 WHERE id=?",
                        (encode(changed), state, op))
@@ -478,6 +598,9 @@ def dispatch(db, action, data):
             if kind in kinds and state not in ("verified", "dismissed") and (action == "issues" or state in ("review", "provisional")):
                 value.append(result(db, op))
     elif action == "submit":
+        if data.get("kind") == "checkpoint" and not eligible_checkpoint(data):
+            db.commit()
+            return {"state": "ignored", "speech": "silent"}
         op = admit(db, data)
         db.commit()
         db.execute("INSERT OR IGNORE INTO capture_admission_times VALUES(?,?)", (op, time.monotonic() - started))

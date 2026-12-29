@@ -39,3 +39,40 @@ class Weekly(unittest.IsolatedAsyncioTestCase):
             write, verify = [c.args[2] for c in exchange.await_args_list[-2:]]
             self.assertEqual(write["payload"], verify["payload"])
             self.assertEqual(verify["state"], "diary_recorded")
+
+    async def test_timer_uses_worker_owner_for_preview(self):
+        import os
+        from unittest.mock import patch
+        import weekly
+        with patch.dict(os.environ, {"NUTRITION_TIMEZONE":"UTC", "WATER_OWNER_ID":"fixture",
+                                     "TARGET_TOKEN_FILE":"unused"}, clear=True), \
+             patch.object(weekly, "private_token", return_value="synthetic"), \
+             patch.object(weekly, "https_setting", return_value="https://example.invalid"), \
+             patch.object(weekly, "weekly", return_value="recommendation_only") as timer:
+            await weekly.main()
+            self.assertEqual(timer.await_args.args[1].owner, "fixture")
+            self.assertIsNone(timer.await_args.args[4])
+
+    def test_owner_bound_goals_and_weekly_explanations(self):
+        import json, os, tempfile
+        from unittest.mock import patch
+        from diary import target_context
+        day = "2025-04-02"
+        with tempfile.NamedTemporaryFile(mode="w") as f:
+            json.dump({"owner_id":"one","baseline":{"caffeine":85,"water":1800,"energy":2000},
+                       "activity":[{"date":day,"timezone":"UTC","complete":True,"completed_workouts":2}]*2}, f)
+            f.flush()
+            with patch.dict(os.environ, NUTRITION_PROFILE_FILE=f.name):
+                data = {"diary_date":day,"timezone":"UTC","day":{"targets":{"energy":2050},"delta":50},
+                        "items":[{"diary_date":"2025-04-01","complete":False,"kcal":400},
+                                 {"diary_date":"2025-03-31","complete":True,"kcal":1900}],
+                        "eligible":False,"ready":False}
+                with self.assertRaises(ValueError):
+                    target_context(data, "other")
+                target_context(data, "one")
+                self.assertEqual(data["provisional"], {"caffeine":85,"water":1800})
+                self.assertEqual(data["week"]["mean_kcal"],1900)
+                self.assertEqual(data["week"]["complete_days"],1)
+                self.assertIn("50",data["explanation"])
+                self.assertEqual(data["day"]["targets"]["energy"],2050)
+                self.assertEqual(data["activity"]["values"]["completed_workouts"],2)

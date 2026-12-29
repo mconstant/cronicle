@@ -9,7 +9,7 @@ on:
 
 # The nutrition release writes only its immutable version tag. Main owns latest.
 concurrency:
-  group: cronicle-container-${{ github.event_name == 'pull_request' && github.run_id || github.ref == 'refs/tags/v1.19.0' && 'nutrition-v1.19.0' || 'publication' }}
+  group: cronicle-container-${{ github.event_name == 'pull_request' && github.run_id || github.ref == 'refs/tags/v1.20.0' && 'nutrition-v1.20.0' || 'publication' }}
   queue: max
 
 permissions:
@@ -20,10 +20,10 @@ jobs:
     uses: ./.github/workflows/quality.yml
     with:
       check_apple: >-
-        ${{ github.ref != 'refs/tags/v1.19.0' &&
+        ${{ github.ref != 'refs/tags/v1.20.0' &&
         !(github.event_name == 'push' && github.ref_name == github.event.repository.default_branch &&
-        contains(github.event.head_commit.message, 'Cronicle-CI: cli-chat-v1.19.0')) &&
-        !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.19.0') }}
+        contains(github.event.head_commit.message, 'Cronicle-CI: cli-chat-v1.20.0')) &&
+        !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.20.0') }}
   publish:
     needs: quality
     runs-on: ubuntu-latest
@@ -137,10 +137,10 @@ jobs:
 
   watch:
     if: >-
-      github.ref != 'refs/tags/v1.19.0' &&
+      github.ref != 'refs/tags/v1.20.0' &&
       !(github.event_name == 'push' && github.ref_name == github.event.repository.default_branch &&
-      contains(github.event.head_commit.message, 'Cronicle-CI: cli-chat-v1.19.0')) &&
-      !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.19.0')
+      contains(github.event.head_commit.message, 'Cronicle-CI: cli-chat-v1.20.0')) &&
+      !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/cli-chat-v1.20.0')
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -175,10 +175,10 @@ jobs:
   release:
     if: >-
       !cancelled() && github.ref_type == 'tag' && needs.publish.result == 'success' &&
-      (needs.watch.result == 'success' || (github.ref == 'refs/tags/v1.19.0' && needs.watch.result == 'skipped'))
+      (needs.watch.result == 'success' || (github.ref == 'refs/tags/v1.20.0' && needs.watch.result == 'skipped'))
     needs: [publish, watch]
     env:
-      CLI_CHAT_ONLY_TAG: v1.19.0
+      CLI_CHAT_ONLY_TAG: v1.20.0
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -141,3 +141,10 @@ for prompt in "$chat" "$standard" "$developer" "$hermes" "$(cat skills/cronicle/
         exit 1
     fi
 done
+
+# Inspect the actual release text and both installed skills.
+for prompt in "$chat" "$(cat skills/cronicle/SKILL.md)" "$(cat skills/cronicle-chat/SKILL.md)"; do
+    for term in 'capture checkpoints' 'search_supplements' 'log_supplement' 'revise_supplement' 'undo_supplement' 'get_nutrition_targets' 'get_nutrition_trends' 'apply_nutrition_adjustment' 'rollback_nutrition_adjustment' 'cronicle report gems'; do
+        grep -Fq "$term" <<< "$prompt"
+    done
+done
