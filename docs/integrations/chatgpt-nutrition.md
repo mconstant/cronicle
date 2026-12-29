@@ -131,7 +131,11 @@ original stored date on revise_entry. Verify both affected dates.
 The native diary refreshes visible data every 30 seconds while online and
 on visibility changes. The dashboard displays plans separately. Confirm a
 planned item only after consumption. Legacy pending writes from older
-clients may lack a plan marker. Reconcile these before reconnecting clients.
+clients may lack a plan marker. When the original zone or cutoff could make
+the date a future day, the updated outbox keeps the meal as a plan or
+flags the dose for review. Check these before reconnecting older clients.
+Food imports containing future dates are refused as a whole. Scheduled
+food appears on shopping lists and separately in JSON exports.
 
 Use search_supplements to match the exact product and label. The log,
 revise and undo operations share the nutrition:supplements grant, and

@@ -732,9 +732,46 @@ index bcab2ae..3129102 100644
  ]
 
 diff --git a/src/app/(app)/supplements/page.tsx b/src/app/(app)/supplements/page.tsx
-index 955a2cf..4369077 100644
+index 955a2cf..5dbf4cc 100644
 --- a/src/app/(app)/supplements/page.tsx
 +++ b/src/app/(app)/supplements/page.tsx
+@@ -11,7 +11,7 @@ import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, error
+ import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
+ import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
+ import { addDays, localISO } from '@/lib/client/format'
+-import { repeatIntakePayload } from '@/lib/client/supplements'
++import { repeatIntakePayload, restoreDoseTime, doseMessage } from '@/lib/client/supplements'
+ import type { Intake, StackItem, Supplement } from '@/lib/client/types'
+ import type { MessageKey } from '@/i18n'
+
+@@ -49,9 +49,9 @@ export default function SupplementsPage() {
+
+   async function take(i: StackItem, time: string | null, servings: number) {
+     try {
+-      await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date, scheduledTime: time } })
++      const result = await api<{ queued?: boolean }>('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date, scheduledTime: time } })
+       refresh()
+-      toast(t('supp.taken'))
++      toast(t(doseMessage(result)))
+     } catch (e) {
+       toast((e as ApiError).code === 'already_taken' ? t('supp.alreadyTaken') : errorText(e, t), true)
+     }
+@@ -74,12 +74,12 @@ export default function SupplementsPage() {
+   }
+   async function removeIntake(h: Intake) {
+     try {
+-      await api(`/api/v1/intakes/${h.id}`, { method: 'DELETE' })
+-      toast(t('common.deleted'), false, {
++      const removed = await api<{ queued?: boolean }>(`/api/v1/intakes/${h.id}`, { method: 'DELETE' })
++      toast(removed.queued ? t('sync.pending') : t('common.deleted'), false, {
+         label: t('common.undo'),
+         run: () =>
+           void (h.supplementId
+-            ? api('/api/v1/intakes', { body: { supplementId: h.supplementId, servings: h.servings, date: h.date, scheduledTime: h.scheduledTime ?? undefined, countsTowardTotals: h.countsTowardTotals } })
++            ? api('/api/v1/intakes', { body: { supplementId: h.supplementId, servings: h.servings, date: h.date, ...restoreDoseTime(h.takenAt, h.snapshot.timeUnknown), scheduledTime: h.scheduledTime ?? undefined, countsTowardTotals: h.countsTowardTotals } })
+                 .then(refresh)
+                 .catch((e) => toast(errorText(e, t), true))
+             : undefined),
 @@ -96,7 +96,7 @@ export default function SupplementsPage() {
      setRepeatingIds(new Set(repeatingRef.current))
      try {
@@ -744,6 +781,15 @@ index 955a2cf..4369077 100644
          hint: { name: h.snapshot.name },
        })
        if (r.intake) {
+@@ -105,7 +105,7 @@ export default function SupplementsPage() {
+       }
+       refresh()
+       toast(
+-        r.queued ? t('sync.pending') : t('supp.taken'),
++        t(doseMessage(r)),
+         false,
+         r.intake?.id
+           ? {
 @@ -206,7 +206,7 @@ export default function SupplementsPage() {
                  <div className="lrow">
                    <span className="lrow-m">
@@ -753,6 +799,18 @@ index 955a2cf..4369077 100644
                    </span>
                    {canRepeat && (
                      <button
+@@ -381,9 +381,9 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement:
+     try {
+       // counts as the next scheduled dose of the day that is still open
+       const next = item?.today.doses.find((d) => !d.taken)?.time ?? null
+-      await api('/api/v1/intakes', { body: { supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next } })
++      const result = await api<{ queued?: boolean }>('/api/v1/intakes', { body: { supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next } })
+       onChanged()
+-      toast(t('supp.taken'))
++      toast(t(doseMessage(result)))
+       onClose()
+     } catch (e) {
+       toast(errorText(e, t), true)
 diff --git a/src/app/api/v1/body-weights/route.ts b/src/app/api/v1/body-weights/route.ts
 index 59f052a..2f041e5 100644
 --- a/src/app/api/v1/body-weights/route.ts
@@ -2252,18 +2310,10 @@ index 4e10d49..cbc0645 100644
 +  }
 +}
 diff --git a/src/lib/client/outbox.ts b/src/lib/client/outbox.ts
-index 4bd287e..1ebf060 100644
+index 4bd287e..6ea7499 100644
 --- a/src/lib/client/outbox.ts
 +++ b/src/lib/client/outbox.ts
-@@ -3,6 +3,7 @@
- // the write is stored here (per user, in localStorage), shown at once in the day it belongs to
- // (marked as pending), and sent when the connection is back. Every write carries an
- // Idempotency-Key from its first attempt, so a retry never logs anything twice.
-+import { localISO } from './format'
- import { apiFetch } from './transport'
- import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
- import { VOLUME_UNITS } from '@/lib/nutrients/units'
-@@ -27,12 +28,15 @@ export interface Op {
+@@ -27,12 +27,15 @@ export interface Op {
    label?: string
    /** on its way to the server right now (from this or another tab) */
    sending?: boolean
@@ -2279,7 +2329,7 @@ index 4bd287e..1ebf060 100644
    ['POST', /^\/api\/v1\/diary\/entries$/],
    ['PATCH', /^\/api\/v1\/diary\/entries\/[^/]+$/],
    ['DELETE', /^\/api\/v1\/diary\/entries\/[^/]+$/],
-@@ -94,6 +98,7 @@ export function setOutboxUser(id: string | null) {
+@@ -94,6 +97,7 @@ export function setOutboxUser(id: string | null) {
    publish()
    if (ops.length) void flush()
  }
@@ -2287,7 +2337,7 @@ index 4bd287e..1ebf060 100644
  export const outboxReady = () => user !== null
  export const pendingOps = () => ops
 
-@@ -123,7 +128,7 @@ export function enqueue(op: Op): unknown {
+@@ -123,7 +127,7 @@ export function enqueue(op: Op): unknown {
    const waiting = pendingTarget(op.path)
    if (waiting) {
      const orig = ops.find((o) => o.id === waiting)
@@ -2296,7 +2346,7 @@ index 4bd287e..1ebf060 100644
        if (op.method === 'DELETE') ops = ops.filter((o) => o.id !== orig.id)
        else if (op.method === 'PATCH') {
          const b = op.body as { amount?: number; unit?: string; mealSlot?: string; date?: string }
-@@ -320,12 +325,14 @@ export async function flush(force = false): Promise<void> {
+@@ -320,12 +324,14 @@ export async function flush(force = false): Promise<void> {
    if (!ops.length) return
    if (!force && Date.now() < retryAt) return
    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
@@ -2312,7 +2362,7 @@ index 4bd287e..1ebf060 100644
    syncing = true
    lastError = null
    publish()
-@@ -337,12 +344,13 @@ async function send(): Promise<void> {
+@@ -337,12 +343,13 @@ async function send(): Promise<void> {
      backoff = Math.min(backoff * 2, 120_000)
    }
    const release = (id: string) => {
@@ -2327,7 +2377,7 @@ index 4bd287e..1ebf060 100644
        load()
        let op = ops[0]
        if (!op) break
-@@ -356,13 +364,18 @@ async function send(): Promise<void> {
+@@ -356,13 +363,25 @@ async function send(): Promise<void> {
          }
          op = retarget(op, waiting, ids[waiting])
        }
@@ -2336,9 +2386,16 @@ index 4bd287e..1ebf060 100644
        save()
 +      // Pre-upgrade jobs have a creation instant but no frozen planning flag.
 +      // Keep the old bytes for receipt lookup. Only a fresh insert uses this hint.
-+      const input = op.body as {planned?:boolean;date?:string;toDate?:string} | undefined
-+      const legacyPlan = op.method === 'POST' && (op.path.startsWith('/api/v1/diary/') || op.path === '/api/v1/intakes') &&
-+        input?.planned === undefined && (input?.toDate ?? input?.date ?? '') > localISO(new Date(op.at))
++      const input = op.body as {planned?:boolean;date?:string;toDate?:string;timezone?:string} | undefined
++      // Legacy jobs lack the original device zone and diary cutoff. Compare
++      // against the earliest possible diary day (UTC-12, cutoff up to 06:00).
++      // An ambiguous meal remains a plan. A dose needs explicit review.
++      const earliest = new Date(op.at - 18 * 3_600_000)
++      const target = input?.toDate ?? input?.date
++      const legacyPlan = op.method === 'POST' && (
++        (op.path.startsWith('/api/v1/diary/') && input?.planned === undefined) ||
++        (op.path === '/api/v1/intakes' && !input?.timezone)
++      ) && !!target && (!Number.isFinite(earliest.getTime()) || target > earliest.toISOString().slice(0, 10))
        let res: Response
        try {
          res = await apiFetch(op.path, {
@@ -2348,7 +2405,7 @@ index 4bd287e..1ebf060 100644
            body: op.body !== undefined ? JSON.stringify(op.body) : undefined,
            credentials: 'same-origin',
            signal: AbortSignal.timeout(15000),
-@@ -373,6 +386,12 @@ async function send(): Promise<void> {
+@@ -373,6 +392,12 @@ async function send(): Promise<void> {
          return
        }
        const data = (await res.json().catch(() => null)) as { entry?: { id?: string }; error?: { code?: string; message?: string } } | null
@@ -2361,6 +2418,23 @@ index 4bd287e..1ebf060 100644
        const code = data?.error?.code
        // signed out, or signed in as someone else in another tab: keep it for its own account
        if (res.status === 401 || code === 'wrong_account') {
+diff --git a/src/lib/client/supplements.ts b/src/lib/client/supplements.ts
+index 7acd810..c02ef40 100644
+--- a/src/lib/client/supplements.ts
++++ b/src/lib/client/supplements.ts
+@@ -33,3 +33,12 @@ export function repeatIntakePayload(
+     countsTowardTotals: intake.countsTowardTotals,
+   }
+ }
++
++// Keep an explicit undefined so queue admission cannot substitute the undo instant.
++export function restoreDoseTime(takenAt: string, unknown?: boolean) {
++  return { takenAt: unknown ? undefined : takenAt }
++}
++
++export function doseMessage(result: { queued?: boolean }) {
++  return result.queued ? 'sync.pending' : 'supp.taken'
++}
 diff --git a/src/lib/client/types.ts b/src/lib/client/types.ts
 index c44d31d..162f253 100644
 --- a/src/lib/client/types.ts
@@ -6016,10 +6090,10 @@ index d4e2300..a29986a 100644
  })
 
 diff --git a/tests/unit/outbox.test.ts b/tests/unit/outbox.test.ts
-index 4331d20..717783f 100644
+index 4331d20..aaab506 100644
 --- a/tests/unit/outbox.test.ts
 +++ b/tests/unit/outbox.test.ts
-@@ -98,3 +98,121 @@ describe('sending', () => {
+@@ -98,3 +98,138 @@ describe('sending', () => {
      vi.unstubAllGlobals()
    })
  })
@@ -6140,4 +6214,38 @@ index 4331d20..717783f 100644
 +    expect(new Headers(calls[0].headers).get('x-outbox-plan')).toBe('1')
 +    expect(calls[0].body).toBe(JSON.stringify(original.body))
 +  } finally {vi.unstubAllGlobals()}
++})
++
++it.each(['2025-01-02T07:30:00Z', '2025-01-02T01:00:00Z'])('holds an ambiguous legacy copy as a plan after zone or cutoff changes at %s', async at => {
++  const { flush } = await import('@/lib/client/outbox')
++  const old = op({ path: '/api/v1/diary/copy', at: Date.parse(at), body: { fromDate: '2025-01-01', toDate: '2025-01-02' } })
++  const seen: RequestInit[] = []
++  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
++    seen.push(init)
++    return Response.json({ entries: [] })
++  })
++  try {
++    enqueue(old)
++    await flush(true)
++    expect(new Headers(seen[0].headers).get('x-outbox-plan')).toBe('1')
++    expect(new Headers(seen[0].headers).get('idempotency-key')).toBe(old.id)
++    expect(seen[0].body).toBe(JSON.stringify(old.body))
++  } finally { vi.unstubAllGlobals() }
++})
+diff --git a/tests/unit/supplements.test.ts b/tests/unit/supplements.test.ts
+index 284d53b..4ccba9b 100644
+--- a/tests/unit/supplements.test.ts
++++ b/tests/unit/supplements.test.ts
+@@ -130,3 +130,12 @@ describe('repeatIntakePayload', () => {
+     expect(repeatIntakePayload({ supplementId: null, servings: 1, countsTowardTotals: true }, '2026-12-09')).toBeNull()
+   })
+ })
++
++it('retains known and unknown times on undo and labels offline results pending', async () => {
++  const { restoreDoseTime, doseMessage } = await import('@/lib/client/supplements')
++  const takenAt = '2025-09-12T08:00:00Z'
++  expect(restoreDoseTime(takenAt, false)).toEqual({ takenAt })
++  expect(restoreDoseTime(takenAt, true)).toStrictEqual({ takenAt: undefined })
++  expect(doseMessage({ queued: true })).toBe('sync.pending')
++  expect(doseMessage({ queued: false })).toBe('supp.taken')
 +})
